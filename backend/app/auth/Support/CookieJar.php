@@ -48,8 +48,10 @@ final class CookieJar
 
     private function options(int $ttl, string $path, bool $httpOnly): array
     {
+        // ThinkPHP 的 Cookie::set() 语义：expire 是相对秒数（内部 time()+expire），
+        // 不是绝对时间戳。传负数表示立即过期（清除）。
         return [
-            'expire'   => time() + $ttl,
+            'expire'   => $ttl,
             'path'     => $path,
             'secure'   => (bool) config('auth.cookie.secure'),
             'httponly' => $httpOnly,
