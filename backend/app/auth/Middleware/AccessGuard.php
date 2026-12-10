@@ -18,7 +18,6 @@ final class AccessGuard
     private const PASSWORD_CHANGE_ALLOWED = [
         'POST api/v1/auth/change-password',
         'POST api/v1/auth/logout',
-        'GET api/v1/auth/sessions',
     ];
 
     public function handle(Request $request, Closure $next): Response
