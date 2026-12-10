@@ -62,9 +62,16 @@ try {
     $after->execute([$sid]);
     $row = $after->fetch(PDO::FETCH_ASSOC) ?: [];
 
-    $audit = $pdo->prepare('SELECT event_type FROM auth_audit_log WHERE target_id = ? ORDER BY id DESC LIMIT 1');
-    $audit->execute([$sid]);
+    // 用本 Worker 的 request_id 精确归属审计，避免读到其他 Worker 的记录
+    $rid = (string) ($payload['request_id'] ?? ('r2e-' . $workerId));
+    $audit = $pdo->prepare('SELECT event_type FROM auth_audit_log WHERE request_id = ? LIMIT 1');
+    $audit->execute([$rid]);
     $event = (string) ($audit->fetchColumn() ?: '');
+    $branch = match ($event) {
+        'refresh_grace'   => 'S2',
+        'refresh_success' => 'S1',
+        default           => 'UNKNOWN',
+    };
 
     $finish([
         'ok'                    => true,
@@ -73,6 +80,7 @@ try {
         'pid'                   => getmypid(),
         'branch'                => $event === 'refresh_grace' ? 'S2' : 'S1',
         'issued_refresh_hash8'  => substr(hash('sha256', (string) $result['refresh']), 0, 8),
+        'issued_refresh_sha256' => hash('sha256', (string) $result['refresh']),
         'session_current_hash8' => substr((string) ($row['current_token_hash'] ?? ''), 0, 8),
         'grace_used'            => (int) ($row['grace_used'] ?? 0),
         'rotated_at'            => $row['rotated_at'] ?? null,

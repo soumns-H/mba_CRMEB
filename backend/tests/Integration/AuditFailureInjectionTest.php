@@ -59,9 +59,33 @@ final class AuditFailureInjectionTest extends BaseTestCase
         // 无审计写入
         $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM auth_audit_log')->fetchColumn());
 
-        // Trigger 已删除，恢复后正常轮换
+        // Trigger 已删除，但熔断仍需拦截（真实 HTTP 由 AccessGuard 检查）
         $this->assertFalse($this->hasTrigger(), 'Trigger 必须删除');
-        $result = app(\app\auth\Service\RefreshService::class)->refresh($token, '127.0.0.1', 'phpunit', 'it-e04b');
+        $blocked = false;
+        try {
+            app(\app\auth\Service\Breaker::class)->assertHealthy();
+        } catch (ApiException $e) {
+            $blocked = $e->getHttpStatus() === 503;
+        }
+        $this->assertTrue($blocked, '熔断期间必须拒绝认证请求');
+
+        // 通过正式恢复命令处理 pending，不手工删除台账
+        $backend = dirname(__DIR__, 2);
+        $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($backend . '/think') . ' auth:audit-recover 2>&1';
+        exec($cmd, $o1, $c1);
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM auth_pending_op')->fetchColumn(), '恢复命令应清空 pending');
+        $this->assertSame(1, $this->auditCount('refresh_replay'), '恢复应写入且仅写一条重放审计');
+
+        sleep((int) config('auth.breaker_cooldown') + 1);
+        exec($cmd, $o2, $c2);
+        $this->assertSame(0, $c2, '冷却后恢复命令应成功解除熔断');
+        $this->assertSame('healthy', $this->pdo->query('SELECT state FROM auth_runtime_state WHERE id=1')->fetchColumn());
+
+        // 恢复后使用新会话验证正常轮换
+        $user2 = $this->createUser('tu_audit_ok', 'Qa-Test-Pass-2026!');
+        $token2 = str_repeat('y', 43);
+        $this->createSession($user2, $token2);
+        $result = app(\app\auth\Service\RefreshService::class)->refresh($token2, '127.0.0.1', 'phpunit', 'it-e04b');
         $this->assertIsString($result['refresh']);
         $this->assertSame(1, $this->auditCount('refresh_success'), '恢复后应有成功审计');
     }
