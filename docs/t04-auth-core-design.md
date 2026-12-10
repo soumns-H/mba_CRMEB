@@ -1,10 +1,10 @@
-# T04 · 身份认证与授权核心服务详细设计（v1.0-rc6，冻结候选）
+# T04 · 身份认证与授权核心服务详细设计（v1.0 · 定稿）
 
 | 项 | 值 |
 |---|---|
-| 版本 | **v1.0-rc6 · 冻结候选**（评审通过即冻结为 T04 V1.0 基线） |
-| 上一版 | v1.0-rc5（评审：R91–R98） |
-| 状态 | **只设计**。不写代码、不装依赖、不执行 DDL / Seeder |
+| 版本 | **v1.0 · 定稿**（终审：有条件通过，F01–F08 已收口） |
+| 上一版 | v1.0-rc6（终审：有条件通过） |
+| 状态 | **设计冻结**。实施未授权：不写代码、不装依赖、不执行 DDL / Seeder |
 | 上游 | T02 v0.2.4、T03 v0.6（8 表 66 字段，不因 T04 改动） |
 | T04 自有新增 | `auth_audit_log`、`auth_runtime_state`、`auth_pending_op` 三张表 + `sys.audit.read` 权限码 |
 | 基线完整性 | **本文档自包含**：不依赖"同 vX"拼接；T04 全部设计在此 |
@@ -1339,11 +1339,23 @@ COMMIT
 
 | 要求 | 规定 |
 |---|---|
-| PHP | **≥ 8.0**（不再依赖 `fsync` 目录） |
+| PHP | **≥ 8.0**（rc6 起不再依赖目录 `fsync`） |
 | 架构 | 64 位（`PHP_INT_SIZE === 8`） |
-| 数据库 | 必须可用；状态读写走事务 |
-| 平台 | Windows / Linux **同一套实现**，无文件持久化差异 |
+| 数据库 | MySQL 8.0+ 必须可用；状态读写走事务；**禁止把状态查询打到延迟从库** |
+| 平台 | **Windows / Linux 同一套实现**：状态在数据库，无文件锁、无目录 fsync、无平台差异 |
+| 部署形态 | V1.0 **仅支持单机多 Worker**；多机/多活不在范围内（需另行设计共享一致性方案） |
+| Worker 前置 | 每个 Worker 连同一个主库；恢复命令由单实例定时任务运行即可（行锁保证并发安全） |
 | 迁移 | `auth_runtime_state` 种子行由 T04 Migration 写入 |
+
+**平台验收门槛（D-T04-16 条件）**
+
+| 项 | 验收方式 |
+|---|---|
+| 状态一致性 | 两个 Worker 并发触发/解除，最终状态与 pending 一致 |
+| 数据库故障 | 停库后认证全部 503；恢复后无需重启即可恢复判定 |
+| 备份恢复 | 回滚到旧备份后，执行一次 `auth:audit-recover` 复核并确认状态 |
+| Windows / Linux | 同一套用例两端跑通（不再有文件系统差异项） |
+
 ### 7.6 保留与清理
 
 | 项 | 规定 |
@@ -1428,17 +1440,90 @@ COMMIT
 | HTTP 状态 | 401 认证 / 403 权限或 CSRF / 415 媒体类型 / 429 限流 / 503 依赖或熔断 |
 | Cookie | `Set-Cookie` 仅登录、刷新；清除仅登出、改密 |
 
+### 10.1 通用约定
+
+| 项 | 约定 |
+|---|---|
+| 传输 | `application/json; charset=utf-8` |
+| 响应体 | `{code, message, data, request_id}`；`data` 只能是对象或 `null` |
+| 请求 ID | `X-Request-Id`（8–64 `[A-Za-z0-9_-]`），响应头回显 |
+| ID | 用户/会话/菜单 ID 在 JSON 中一律为**字符串**（十进制规范化） |
+| 时间 | ISO-8601 UTC，如 `2026-12-10T10:00:00Z` |
+| 未知字段 | 请求中忽略；响应不会出现未声明字段 |
+
+### 10.2 端点索引
+
 | 方法 | 路径 | 类型 | 请求 | 响应 data |
 |---|---|---|---|---|
-| POST | `/api/v1/auth/login` | public | `{username, password}` | `{access_token, expires_in, user:{id,username,nickname,must_change_password}}` |
-| POST | `/api/v1/auth/refresh` | refresh_cookie | Cookie + CSRF | `{access_token, expires_in}` |
-| POST | `/api/v1/auth/logout` | authenticated | — | `null` |
-| GET | `/api/v1/auth/me` | authenticated | — | `{user, permissions[], menus[]}` |
-| POST | `/api/v1/auth/change-password` | authenticated | `{old_password, new_password}` | `null` |
-| GET | `/api/v1/auth/sessions` | authenticated | — | `{list:[...]}`（仅本人） |
-| DELETE | `/api/v1/auth/sessions/{sid}` | authenticated | — | `null`（仅本人） |
-| DELETE | `/api/v1/auth/users/{uid}/sessions/{sid}` | permission `sys.session.revoke` | — | `null` |
-| GET | `/api/v1/system/audit` | permission `sys.audit.read` | 见 §7.7 | `{list,total,page,page_size}` |
+| POST | `/api/v1/auth/login` | public | JSON | 登录结果 |
+| POST | `/api/v1/auth/refresh` | refresh_cookie | Cookie + CSRF | 新 Access |
+| POST | `/api/v1/auth/logout` | authenticated | 无 | `null` |
+| GET | `/api/v1/auth/me` | authenticated | 无 | 用户+权限+菜单 |
+| POST | `/api/v1/auth/change-password` | authenticated | JSON | `null` |
+| GET | `/api/v1/auth/sessions` | authenticated | 无 | 会话列表 |
+| DELETE | `/api/v1/auth/sessions/{sid}` | authenticated | 无 | `null` |
+| DELETE | `/api/v1/auth/users/{uid}/sessions/{sid}` | permission `sys.session.revoke` | 无 | `null` |
+| GET | `/api/v1/system/audit` | permission `sys.audit.read` | Query | 审计分页 |
+
+### 10.3 字段级契约
+
+#### POST `/api/v1/auth/login`
+
+| 字段 | 类型 | 必填 | 约束 |
+|---|---|---|---|
+| `username` | string | 是 | 3–64，`^[a-z0-9._-]+$` |
+| `password` | string | 是 | 1–128 字节 |
+
+响应 `data`：`access_token`(string)、`expires_in`(int=900)、`user.id`(string)、`user.username`(string)、`user.nickname`(string)、`user.must_change_password`(bool)。
+
+错误：`AUTH_INVALID_CREDENTIALS`(401)、`AUTH_LOGIN_LOCKED`(429)。
+
+#### POST `/api/v1/auth/refresh`
+
+请求：Cookie `ms_rt`（prod `__Secure-ms_rt`）+ `X-CSRF-Token`（= `ms_csrf`/`__Host-ms_csrf`）。
+
+响应 `data`：`access_token`(string)、`expires_in`(int=900)；同时轮换两枚 Cookie。
+
+错误：`AUTH_TOKEN_INVALID`、`AUTH_REFRESH_REPLAY`、`AUTH_SESSION_REVOKED`、`AUTH_CSRF_FAILED`、`AUTH_ORIGIN_REJECTED`、415。
+
+#### POST `/api/v1/auth/logout`
+
+无 body；`data: null`；清除两枚 Cookie。错误：`AUTH_TOKEN_INVALID`、`AUTH_SESSION_REVOKED`。
+
+#### GET `/api/v1/auth/me`
+
+`data`：`user{id,username,nickname,must_change_password}`、`permissions[]`(string)、`menus[]`(树)。
+
+菜单节点：`id`(string)、`parent_id`(string)、`type`(`directory|menu`)、`name`、`path`、`component`、`icon`、`sort`(int)、`visible`(bool)、`children`(array，叶子为 `[]`)。
+
+#### POST `/api/v1/auth/change-password`
+
+| 字段 | 类型 | 必填 | 约束 |
+|---|---|---|---|
+| `old_password` | string | 是 | 1–128 |
+| `new_password` | string | 是 | 12–128，且 ≠ `old_password` |
+
+`data: null`；成功后清 Cookie 并要求重新登录。错误：401、422。
+
+#### GET `/api/v1/auth/sessions`
+
+`data.list[]`：`id`(ULID)、`login_ip`、`user_agent`、`device_label`、`created_at`、`last_seen_at`、`absolute_expires_at`、`current`(bool)。
+
+#### DELETE `/api/v1/auth/sessions/{sid}`
+
+`sid` 为 26 位 ULID；仅本人。`data: null`。错误：`AUTH_FORBIDDEN`、404。
+
+#### DELETE `/api/v1/auth/users/{uid}/sessions/{sid}`
+
+需 `sys.session.revoke`；`data: null`；目标已终止时幂等返回成功。错误：`AUTH_FORBIDDEN`、404。
+
+#### GET `/api/v1/system/audit`
+
+Query：`from`/`to`（默认最近 7 天，跨度 ≤90 天）、`event_type`、`actor_user_id`、`request_id`、`page`/`page_size`（默认 1/20，≤100）。
+
+`data`：`list[]`、`total`(int)、`page`(int)、`page_size`(int)。
+
+`list[]` 元素：`id`(string)、`event_type`、`actor_user_id`(string|null)、`target_type`、`target_id`、`result`(`success|failure`)、`request_id`、`ip`、`created_at`、`meta`(object|null)。
 
 ---
 
@@ -1567,11 +1652,11 @@ COMMIT
 | D-T04-10 | `sys.audit.read` 权限码 | **批准** |
 | D-T04-11 | `sys_user.id ≤ PHP_INT_MAX` + **`PHP_INT_SIZE===8` 启动检查** | **批准**（条件已满足） |
 | D-T04-12 | 审计保留期 **180 天**（`AUTH_AUDIT_RETENTION_DAYS` 可调） | **批准**（V1.0 默认值） |
-| **D-T04-13** | 两阶段意图 + **DB 状态表** + 单事务重放 + **恢复重跑 B1–B11** | **待批准**（rc6，R99） |
-| **D-T04-14** | Cookie：Refresh `__Secure-`；CSRF 生产 `__Host-`；**Cookie Pair 精确解析 + 重复拒绝** | **待批准**（rc6） |
-| **D-T04-15** | `operation_id` + **含 `meta` 的一致性核对** | **待批准**（rc6） |
-| **D-T04-16** | 运行环境：PHP ≥ 8.0、64 位、数据库可用 | **待批准**（rc6 简化，无文件持久化） |
-| **D-T04-17** | **持久熔断状态协议（DB）**：`auth_runtime_state` + `auth_pending_op`、行锁、trip 先行、release 由 CLI 独占 | **待批准**（含验收 AP/AQ/AR/AS） |
+| **D-T04-13** | 两阶段意图 + **DB 状态表** + 单事务重放 + **恢复重跑 B1–B11** | **批准**（F02） |
+| **D-T04-14** | Cookie：Refresh `__Secure-`；CSRF 生产 `__Host-`；**Cookie Pair 精确解析 + 重复拒绝** | **批准**（F02） |
+| **D-T04-15** | `operation_id` + **含 `meta` 的一致性核对** | **批准**（F02） |
+| **D-T04-16** | 运行环境：PHP ≥ 8.0、64 位、数据库可用 | **条件批准**：平台实测作为实施门槛（F05） |
+| **D-T04-17** | **持久熔断状态协议（DB）**：`auth_runtime_state` + `auth_pending_op`、行锁、trip 先行、release 由 CLI 独占 | **批准**（F02，含验收 AP/AQ/AR/AS） |
 
 ---
 
@@ -1594,3 +1679,33 @@ COMMIT
 ## 17. 本轮不做什么
 
 不写代码、不装依赖、不建表、不执行 Seeder；不实现 T06 接口。
+---
+
+## 18. 设计冻结记录（F01–F08 收口）
+
+| 项 | 内容 |
+|---|---|
+| 终审结论 | **有条件通过**；T04 收口后冻结为 V1.0 设计基线 |
+| 冻结日期 | 2026-12-10 |
+| 审查基线 | GitHub `main` @ `5b2cad0`（当时为 rc5），后续以本文件 v1.0 为准 |
+
+**收口对照**
+
+| 编号 | 事项 | 处理 |
+|---|---|---|
+| F01 | GitHub 仍为 rc5 | ✅ rc6 已合入主线并推送 |
+| F02 | D13–D17 状态未批准 | ✅ D13/D14/D15/D17 批准；D16 条件批准 |
+| F03 | T02 D-T02-17 未追认 | ✅ 已更新为 Approved |
+| F04 | 缺少字段级 API 契约 | ✅ §10.1–§10.3 已补齐 |
+| F05 | 平台持久化边界 | ✅ §7.5.7 已明确（DB 状态、单机多 Worker、双平台同实现） |
+| F06 | composer.lock 缺失且被忽略 | ✅ 已入库并从 `.gitignore` 移除 |
+| F07 | 后端测试不可重现 | ⏳ 实施阶段补充（T01 遗留 L5） |
+| F08 | README 过时 | ✅ 已更新 |
+| F09 | 前端认证协调机制 | → T05，不阻断 T04 |
+
+**冻结后规则**
+
+1. 不再重新评审已冻结模块（T02/T03/T04）。
+2. 发现真实缺陷只改对应代码或条款，不推翻整体设计。
+3. 新增需求进入 V1.1 或后续版本。
+4. 本冻结**不构成实施授权**：DDL、依赖安装、Seeder、业务代码仍需单独批准。
