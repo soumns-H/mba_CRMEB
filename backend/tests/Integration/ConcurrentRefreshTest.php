@@ -84,9 +84,11 @@ final class ConcurrentRefreshTest extends BaseTestCase
         $this->assertTrue($ra['ok'] || $rb['ok'], '至少一个 Worker 应成功');
 
         // 每个成功者都给出了指纹
+        // 每个成功 Worker 的分支必须可判定（S1/S2），UNKNOWN 视为失败
         foreach ([$ra, $rb] as $r) {
             if ($r['ok']) {
                 $this->assertMatchesRegularExpression('/^[0-9a-f]{8}$/', $r['issued_refresh_hash8']);
+                $this->assertContains($r['branch'], ['S1', 'S2'], '成功 Worker 的分支必须为 S1 或 S2');
             }
         }
 
