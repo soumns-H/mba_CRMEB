@@ -21,7 +21,7 @@
     ],
     "require": {
         "php": ">=8.0.0",
-        "predis/predis": "^2.2",
+        "predis/predis": "^3.7.1",
         "topthink/framework": "^8.0",
         "topthink/think-orm": "^3.0",
         "topthink/think-migration": "3.1"

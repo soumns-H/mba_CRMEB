@@ -1,0 +1,8 @@
+﻿  [PASS] 获取 Redis handler
+  [PASS] set
+  [PASS] get 回读
+  [PASS] TTL 命中
+  [PASS] delete 生效
+  [PASS] incr（限流计数）
+  [PASS] 清理探针键
+  [RESULT] ALL PASS

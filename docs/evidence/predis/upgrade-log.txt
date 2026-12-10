@@ -1,0 +1,20 @@
+./composer.json has been updated
+Running composer update predis/predis
+Loading composer repositories with package information
+Updating dependencies
+Lock file operations: 0 installs, 1 update, 0 removals
+  - Upgrading predis/predis (v2.4.1 => v3.7.1)
+Writing lock file
+Installing dependencies from lock file (including require-dev)
+Package operations: 0 installs, 1 update, 0 removals
+  - Downloading predis/predis (v3.7.1)
+  - Upgrading predis/predis (v2.4.1 => v3.7.1): Extracting archive
+Generating autoload files
+> @php think service:discover
+Succeed!
+> @php think vendor:publish
+File D:\deepseek-harness\default-workspace\mba_CRMEB\management-system\backend\config\trace.php exist!
+Succeed!
+3 packages you are using are looking for funding.
+Use the `composer fund` command to find out more!
+No security vulnerability advisories found.

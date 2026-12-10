@@ -1,0 +1,39 @@
+﻿{
+    "advisories": {
+        "predis/predis": [
+            {
+                "advisoryId": "PKSA-b567-hr8h-6y87",
+                "packageName": "predis/predis",
+                "affectedVersions": ">=0.7.2,<=3.7.0",
+                "title": "Quadratic-time regex in MONITOR event parsing allows CPU exhaustion",
+                "cve": null,
+                "link": "https://github.com/predis/predis/security/advisories/GHSA-8hxw-46gv-qcm9",
+                "reportedAt": "2026-11-03T17:40:52+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-8hxw-46gv-qcm9"
+                    }
+                ],
+                "severity": "medium"
+            },
+            {
+                "advisoryId": "PKSA-f9j7-4qg7-xnh7",
+                "packageName": "predis/predis",
+                "affectedVersions": "<=3.6.0",
+                "title": "AbstractAggregateConnection::write() Re-Parses Its Buffer on `\\r\\n`, Enabling Redis Command Injection on Cluster/Replication Connections",
+                "cve": null,
+                "link": "https://github.com/predis/predis/security/advisories/GHSA-v32q-pmmw-cf38",
+                "reportedAt": "2026-09-17T20:44:11+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-v32q-pmmw-cf38"
+                    }
+                ],
+                "severity": "critical"
+            }
+        ]
+    },
+    "abandoned": []
+}
