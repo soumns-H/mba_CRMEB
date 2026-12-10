@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * PHPUnit 引导：加载应用与测试基类。
- * 环境隔离断言在 BaseTestCase::setUp() 中执行。
+ * PHPUnit 引导与测试基类。
+ * 隔离原则：所有校验通过后才允许清理；连接参数来自 .env，不使用硬编码回退。
  */
 
 $root = dirname(__DIR__);
@@ -16,39 +16,19 @@ abstract class BaseTestCase extends PHPUnit\Framework\TestCase
 {
     protected const TEST_DB = 'ms_test';
     protected const TEST_REDIS_DB = 15;
-    protected const REDIS_PREFIX = 'ms_batch2_test:';
-
-    /** 仅清理这些认证表 */
-    protected const CLEAN_TABLES = [
-        'auth_session',
-        'auth_audit_log',
-        'auth_pending_op',
-    ];
+    protected const REDIS_PREFIXES = ['ms_batch2_test:', 'rl:login:'];
+    protected const CLEAN_TABLES = ['auth_session', 'auth_audit_log', 'auth_pending_op'];
 
     protected PDO $pdo;
+    protected array $env = [];
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->env = $this->readEnv();
 
-        $this->pdo = new PDO(
-            'mysql:host=127.0.0.1;dbname=' . self::TEST_DB . ';charset=utf8mb4',
-            'root',
-            'root',
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-        );
-
-        $actual = $this->pdo->query('SELECT DATABASE()')->fetchColumn();
-        if ($actual !== self::TEST_DB) {
-            $this->fail('环境隔离失败：数据库不是 ' . self::TEST_DB);
-        }
-
-        $redisDb = (int) config('auth.test.redis_db');
-        $select = (int) config('cache.stores.redis.select', 0);
-        if ($redisDb !== self::TEST_REDIS_DB || $select !== self::TEST_REDIS_DB) {
-            $this->fail('环境隔离失败：Redis DB 配置不是 ' . self::TEST_REDIS_DB . '（实际 select=' . $select . '）');
-        }
-
+        $this->assertDatabaseIsolation();
+        $this->assertRedisIsolation();
         $this->cleanDatabase();
         $this->cleanRedis();
     }
@@ -59,8 +39,78 @@ abstract class BaseTestCase extends PHPUnit\Framework\TestCase
         parent::tearDown();
     }
 
+    private function readEnv(): array
+    {
+        $file = dirname(__DIR__) . '/.env';
+        $env = [];
+        foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+            $line = trim($line);
+            if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
+                continue;
+            }
+            [$k, $v] = explode('=', $line, 2);
+            $env[trim($k)] = trim(trim($v), "\"'");
+        }
+        foreach (['DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASS', 'REDIS_HOST', 'REDIS_PORT'] as $k) {
+            if (!array_key_exists($k, $env)) {
+                $this->fail("环境隔离失败：.env 缺少 {$k}，禁止使用默认连接");
+            }
+        }
+        return $env;
+    }
+
+    private function assertDatabaseIsolation(): void
+    {
+        $this->pdo = new PDO(
+            sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $this->env['DB_HOST'], $this->env['DB_PORT'], self::TEST_DB),
+            $this->env['DB_USER'],
+            $this->env['DB_PASS'],
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+        );
+
+        if ($this->pdo->query('SELECT DATABASE()')->fetchColumn() !== self::TEST_DB) {
+            $this->fail('环境隔离失败：PDO 未连接到 ' . self::TEST_DB);
+        }
+
+        // ThinkPHP 实际连接（应用初始化后建立），不是读配置
+        $rows = think\facade\Db::query('SELECT DATABASE() AS db');
+        $db = $rows[0]['db'] ?? null;
+        if ($db !== self::TEST_DB) {
+            $this->fail('环境隔离失败：ThinkPHP Db 指向 ' . var_export($db, true) . '，不是 ' . self::TEST_DB);
+        }
+    }
+
+    private function assertRedisIsolation(): void
+    {
+        if ((int) config('auth.test.redis_db') !== self::TEST_REDIS_DB
+            || (int) config('cache.stores.redis.select', 0) !== self::TEST_REDIS_DB) {
+            $this->fail('环境隔离失败：Redis 配置未指向 DB ' . self::TEST_REDIS_DB);
+        }
+
+        $appClient = think\facade\Cache::store('redis')->handler();
+        $raw = new Predis\Client([
+            'scheme'   => 'tcp',
+            'host'     => $this->env['REDIS_HOST'],
+            'port'     => (int) $this->env['REDIS_PORT'],
+            'database' => self::TEST_REDIS_DB,
+        ]);
+
+        $probe = self::REDIS_PREFIXES[0] . 'isolation:' . bin2hex(random_bytes(8));
+        try {
+            $appClient->set($probe, '1');
+            if ((string) $raw->get($probe) !== '1') {
+                $this->fail('环境隔离失败：应用 Redis 连接与 DB ' . self::TEST_REDIS_DB . ' 不是同一实例/库');
+            }
+        } finally {
+            $appClient->del($probe);
+            $raw->del($probe);
+        }
+    }
+
     private function cleanDatabase(): void
     {
+        // 清理前再次确认
+        $this->assertDatabaseIsolation();
         foreach (self::CLEAN_TABLES as $table) {
             $this->pdo->exec('DELETE FROM ' . $table);
         }
@@ -71,25 +121,27 @@ abstract class BaseTestCase extends PHPUnit\Framework\TestCase
 
     private function cleanRedis(): void
     {
+        $this->assertRedisIsolation();
         $client = think\facade\Cache::store('redis')->handler();
-        $cursor = '0';
-        do {
-            [$cursor, $keys] = $client->scan($cursor, ['MATCH' => self::REDIS_PREFIX . '*', 'COUNT' => 100]);
-            foreach ((array) $keys as $key) {
-                $client->del($key);
-            }
-        } while ((string) $cursor !== '0');
+        foreach (self::REDIS_PREFIXES as $prefix) {
+            $cursor = '0';
+            do {
+                [$cursor, $keys] = $client->scan($cursor, ['MATCH' => $prefix . '*', 'COUNT' => 100]);
+                foreach ((array) $keys as $key) {
+                    $client->del($key);
+                }
+            } while ((string) $cursor !== '0');
+        }
     }
 
     // ---------- fixtures ----------
 
     protected function createUser(string $username, string $password, bool $mustChange = false): int
     {
-        $hash = password_hash($password, PASSWORD_ARGON2ID);
         $stmt = $this->pdo->prepare(
             'INSERT INTO sys_user (username, password_hash, nickname, status, must_change_password) VALUES (?,?,?,1,?)'
         );
-        $stmt->execute([$username, $hash, $username, $mustChange ? 1 : 0]);
+        $stmt->execute([$username, password_hash($password, PASSWORD_ARGON2ID), $username, $mustChange ? 1 : 0]);
         return (int) $this->pdo->lastInsertId();
     }
 
@@ -98,26 +150,17 @@ abstract class BaseTestCase extends PHPUnit\Framework\TestCase
         $sid = \app\auth\Support\Random::ulid();
         $now = gmdate('Y-m-d H:i:s');
         $row = array_merge([
-            'id'                  => $sid,
-            'user_id'             => $userId,
-            'current_token_hash'  => hash('sha256', $refreshToken),
-            'prev_token_hash'     => null,
-            'rotated_at'          => null,
-            'grace_used'          => 0,
-            'last_seen_at'        => $now,
+            'id' => $sid, 'user_id' => $userId,
+            'current_token_hash' => hash('sha256', $refreshToken),
+            'prev_token_hash' => null, 'rotated_at' => null, 'grace_used' => 0,
+            'last_seen_at' => $now,
             'absolute_expires_at' => gmdate('Y-m-d H:i:s', time() + 28800),
-            'status'              => 'active',
-            'login_ip'            => '127.0.0.1',
-            'user_agent'          => 'phpunit',
-            'device_label'        => '',
-            'created_at'          => $now,
-            'updated_at'          => $now,
+            'status' => 'active', 'login_ip' => '127.0.0.1', 'user_agent' => 'phpunit',
+            'device_label' => '', 'created_at' => $now, 'updated_at' => $now,
         ], $overrides);
-
         $cols = implode(',', array_keys($row));
         $marks = implode(',', array_fill(0, count($row), '?'));
-        $this->pdo->prepare("INSERT INTO auth_session ({$cols}) VALUES ({$marks})")
-            ->execute(array_values($row));
+        $this->pdo->prepare("INSERT INTO auth_session ({$cols}) VALUES ({$marks})")->execute(array_values($row));
         return $sid;
     }
 
