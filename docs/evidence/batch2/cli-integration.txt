@@ -1,0 +1,27 @@
+﻿  [PASS] I1 登录成功
+  [PASS] I1 会话落库
+  [PASS] I1 审计写入
+  [PASS] I2 密码错误被拒 (用户名或密码错误)
+  [PASS] I2 失败审计
+  [PASS] I3 会话校验
+  [PASS] I6 刷新轮换
+  [PASS] I6 current 已轮换
+  [PASS] I6 prev 保留
+  [PASS] I7 宽限内重试
+  [PASS] I8 重放被识别
+  [PASS] I8 会话已撤销
+  [PASS] I8 重放审计
+  [PASS] I8 状态 tripped
+  [PASS] I8 pending 成功后清空
+  [PASS] C6 熔断期间 503
+  [PASS] C6 pending>0 也 503
+  [PASS] C7 pending 清空 (recovered=0)
+  [PASS] C7 冷却后解除
+  [PASS] I12 改密成功
+  [PASS] I12 全部会话撤销
+  [PASS] I12 新密码可登录
+  [PASS] I12 密码已还原
+  [PASS] P1 权限解析默认拒绝
+  [PASS] P2 未声明路由拒绝
+
+结果：25 通过 / 0 失败

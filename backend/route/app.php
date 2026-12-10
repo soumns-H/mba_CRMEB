@@ -30,3 +30,5 @@ Route::group('api/v1', function () {
 // ExceptionHandle 会按 API / 非 API 分流（A4 已实测）。
 // miss 会接管所有未匹配请求并绕过默认分发，反而有打挂欢迎页的风险。
 // 严禁在此处产出响应：一旦 return json()，非 API 路径会被误伤成 JSON。
+
+require __DIR__ . '/auth.php';

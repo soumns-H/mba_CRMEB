@@ -1,0 +1,2 @@
+﻿php=8.4.17
+predis=3.8.0 jwt=7.3.x phpunit=13.5.2

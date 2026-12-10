@@ -1,0 +1,143 @@
+<?php
+
+namespace app\auth\Service;
+
+use app\auth\Repository\SessionRepository;
+use app\auth\Repository\UserRepository;
+use app\auth\Support\Clock;
+use app\auth\Support\CookieJar;
+use app\auth\Support\Csrf;
+use app\auth\Support\Errors;
+use app\auth\Support\JwtIssuer;
+use app\auth\Support\Random;
+use app\auth\Support\RateLimiter;
+use app\auth\Support\RefreshToken;
+use app\support\ApiException;
+use think\facade\Db;
+
+/** 登录：限流 → 验密 → 锁内复核 → 会话上限 → 建会话 → 签发 → 审计。 */
+final class LoginService
+{
+    public function __construct(
+        private UserRepository $users,
+        private SessionRepository $sessions,
+        private JwtIssuer $issuer,
+        private RateLimiter $limiter,
+        private AuditWriter $audit,
+        private Clock $clock,
+        private CookieJar $cookies,
+        private Csrf $csrf
+    ) {
+    }
+
+    public function login(string $username, string $password, string $ip, string $ua, string $requestId): array
+    {
+        $username = strtolower(trim($username));
+        if (!$this->limiter->attempt($username . '|' . $ip)) {
+            throw new ApiException(Errors::LOGIN_LOCKED, '登录尝试过多，请稍后再试', 429);
+        }
+
+        $user = $this->users->findByUsername($username);
+        $hash = $user['password_hash'] ?? self::dummyHash();
+        $ok = $user !== null && password_verify($password, (string) $hash) && (int) $user['status'] === 1;
+
+        if (!$ok) {
+            $this->audit->writeDetached([
+                'event_type'    => 'login_failure',
+                'actor_user_id' => null,
+                'target_type'   => 'user',
+                'target_id'     => $username,
+                'result'        => 'failure',
+                'request_id'    => $requestId,
+                'ip'            => $ip,
+                'user_agent'    => substr($ua, 0, 255),
+            ]);
+            throw new ApiException(Errors::INVALID_CREDENTIALS, '用户名或密码错误', 401);
+        }
+
+        $now = $this->clock->now();
+        $utc = gmdate('Y-m-d H:i:s', $now);
+
+        Db::startTrans();
+        try {
+            $locked = $this->users->lockById((int) $user['id']);
+            if ($locked === null || (int) $locked['status'] !== 1
+                || !password_verify($password, (string) $locked['password_hash'])) {
+                Db::rollback();
+                throw new ApiException(Errors::INVALID_CREDENTIALS, '用户名或密码错误', 401);
+            }
+
+            $this->sessions->markExpired((int) $locked['id'], $utc, (int) config('auth.idle_ttl'));
+            while ($this->sessions->countActive((int) $locked['id']) >= (int) config('auth.max_sessions')) {
+                $oldest = $this->sessions->activeForUser((int) $locked['id'])[0] ?? null;
+                if ($oldest === null) {
+                    break;
+                }
+                $this->sessions->revoke($oldest['id'], 'max_sessions', $utc);
+            }
+
+            $sid = Random::ulid();
+            $refresh = RefreshToken::generate();
+            $this->sessions->create([
+                'id'                 => $sid,
+                'user_id'            => (int) $locked['id'],
+                'current_token_hash' => RefreshToken::hash($refresh),
+                'prev_token_hash'    => null,
+                'rotated_at'         => null,
+                'grace_used'         => 0,
+                'last_seen_at'       => $utc,
+                'absolute_expires_at' => gmdate('Y-m-d H:i:s', $now + (int) config('auth.absolute_ttl')),
+                'status'             => 'active',
+                'login_ip'           => $ip,
+                'user_agent'         => substr($ua, 0, 255),
+                'device_label'       => '',
+                'created_at'         => $utc,
+                'updated_at'         => $utc,
+            ]);
+
+            $tokens = $this->issuer->issue((int) $locked['id'], $sid);
+            $this->users->touchLogin((int) $locked['id'], $utc);
+            $this->audit->write([
+                'event_type'    => 'login_success',
+                'actor_user_id' => (int) $locked['id'],
+                'target_type'   => 'session',
+                'target_id'     => $sid,
+                'result'        => 'success',
+                'request_id'    => $requestId,
+                'ip'            => $ip,
+                'user_agent'    => substr($ua, 0, 255),
+            ]);
+
+            Db::commit();
+        } catch (ApiException $e) {
+            Db::rollback();
+            throw $e;
+        } catch (\Throwable $e) {
+            Db::rollback();
+            throw new ApiException(Errors::INVALID_CREDENTIALS, '登录失败', 401, null, $e);
+        }
+
+        $this->limiter->clear($username . '|' . $ip);
+
+        return [
+            'tokens'  => $tokens,
+            'refresh' => $refresh,
+            'csrf'    => $this->csrf->issue(),
+            'user'    => [
+                'id'                   => (string) $user['id'],
+                'username'             => (string) $user['username'],
+                'nickname'             => (string) $user['nickname'],
+                'must_change_password' => (int) $user['must_change_password'] === 1,
+            ],
+        ];
+    }
+
+    private static function dummyHash(): string
+    {
+        static $hash = null;
+        if ($hash === null) {
+            $hash = password_hash(bin2hex(random_bytes(16)), PASSWORD_ARGON2ID);
+        }
+        return $hash;
+    }
+}

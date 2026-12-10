@@ -1,0 +1,13 @@
+{
+  "keys": [
+    {
+      "kid": "2026-12-a",
+      "status": "signing",
+      "public_key": "2026-12-a.pub.pem",
+      "private_key": "2026-12-a.key.pem",
+      "bits": 3072,
+      "not_before": "2026-12-01T00:00:00Z",
+      "not_after": "2027-06-01T00:00:00Z"
+    }
+  ]
+}
