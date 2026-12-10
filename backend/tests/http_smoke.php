@@ -48,26 +48,27 @@ function req(string $method, string $path, array $opts = []): array
         $headers[] = 'Cookie: ' . implode('; ', $pairs);
     }
 
+    $headerText = '';
     curl_setopt_array($ch, [
         CURLOPT_CUSTOMREQUEST  => $method,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HEADER         => true,
         CURLOPT_TIMEOUT        => 15,
+        CURLOPT_HTTP_VERSION   => CURL_HTTP_VERSION_1_0,
         CURLOPT_HTTPHEADER     => $headers,
+        CURLOPT_HEADERFUNCTION => function ($ch, string $line) use (&$headerText): int {
+            $headerText .= $line;
+            return strlen($line);
+        },
     ]);
     if (isset($opts['body'])) {
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($opts['body'], JSON_UNESCAPED_UNICODE));
     }
 
     $t0 = microtime(true);
-    $raw = (string) curl_exec($ch);
+    $body = (string) curl_exec($ch);
     $elapsed = round((microtime(true) - $t0) * 1000);
     $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $hsize = (int) curl_getinfo($ch, CURLINFO_HEADER_SIZE);
     curl_close($ch);
-
-    $headerText = substr($raw, 0, $hsize);
-    $body = substr($raw, $hsize);
 
     if (preg_match_all('/^Set-Cookie:\s*([^=]+)=([^;\r\n]*)/mi', $headerText, $m, PREG_SET_ORDER)) {
         foreach ($m as $set) {
