@@ -50,11 +50,12 @@ if ($barrier !== '') {
 }
 
 try {
+    $rid = (string) ($payload['request_id'] ?? ('r2e-' . $workerId));
     $result = app(\app\auth\Service\RefreshService::class)->refresh(
         $token,
         '127.0.0.1',
         'worker-' . $workerId,
-        'r2e-' . $workerId
+        $rid
     );
 
     $sid = (string) ($pre['id'] ?? '');
@@ -63,7 +64,6 @@ try {
     $row = $after->fetch(PDO::FETCH_ASSOC) ?: [];
 
     // 用本 Worker 的 request_id 精确归属审计，避免读到其他 Worker 的记录
-    $rid = (string) ($payload['request_id'] ?? ('r2e-' . $workerId));
     $audit = $pdo->prepare('SELECT event_type FROM auth_audit_log WHERE request_id = ? LIMIT 1');
     $audit->execute([$rid]);
     $event = (string) ($audit->fetchColumn() ?: '');
