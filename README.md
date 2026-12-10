@@ -137,7 +137,7 @@ T04 冻结新增的 T04 自有表：`auth_audit_log`、`auth_runtime_state`、`a
 | T02 | 认证授权语义契约 | 冻结 |
 | T03 | 数据库详细设计 | 冻结 |
 | T04 | 认证授权核心设计 | 冻结 |
-| 实施 1 | Migration + Seeder（8 表 + T04 表） | 未授权 |
+| 实施 1 | Migration + Seeder（8 表 + T04 表） | **已授权（批次 1），待执行** |
 | 实施 2 | 认证核心（登录 / 刷新 / 会话 / 密码 / RBAC） | 未授权 |
 | T05 | 前端认证接入（内存 Access + single-flight Refresh） | 未开始 |
 | T06 | 用户 / 角色 / 权限 / 菜单 / 审计界面 | 未开始 |
@@ -163,3 +163,29 @@ T04 冻结新增的 T04 自有表：`auth_audit_log`、`auth_runtime_state`、`a
 - 业务错误码与 HTTP 状态分离，不向客户端泄露内部异常。
 - 前端统一处理超时、取消、网络错误与响应格式错误。
 - 日志写入失败不得破坏正常业务响应。
+
+---
+
+## 10. 提交与推送规范（强制）
+
+**任何修改与新增都必须提交并推送到两个远端**，不允许只留在本地。
+
+| 项 | 规则 |
+|---|---|
+| 远端 | `gitee`（master）+ `github`（main）**双推**，缺一不可 |
+| 分支同步 | `master` 推送后，`review/t04-rc6` 一并快进到同一提交 |
+| 提交粒度 | 一个批次 / 一个完整改动一个提交，附带可复核说明 |
+| 提交信息 | `type(scope): summary`，type 用 `docs` / `feat` / `fix` / `chore` / `test` |
+| 证据 | 实施类批次必须附可复现证据（命令输出、schema dump、测试结果） |
+| 提交前 | 工作区必须干净，`git status` 无未跟踪的临时文件 |
+| 禁止 | 提交 `.env`、`vendor/`、`node_modules/`、`runtime/`、明文密钥 |
+
+**双推命令**
+
+```powershell
+git push gitee master
+git push github master:main
+git push gitee master:review/t04-rc6
+git push github master:review/t04-rc6
+```
+
