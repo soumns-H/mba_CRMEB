@@ -1,0 +1,44 @@
+﻿  [PASS] V1 11 张业务表齐全（另有 migrations）
+  [PASS] V2 sys_user 字段数 11
+  [PASS] V3 sys_user 主键 id
+  [PASS] V4 sys_user 唯一键 uk_username
+  [PASS] V5 sys_user 普通索引 idx_status
+  [PASS] V2 sys_role 字段数 10
+  [PASS] V3 sys_role 主键 id
+  [PASS] V4 sys_role 唯一键 uk_code,uk_super
+  [PASS] V5 sys_role 普通索引 idx_status
+  [PASS] V2 sys_permission 字段数 7
+  [PASS] V3 sys_permission 主键 id
+  [PASS] V4 sys_permission 唯一键 uk_code
+  [PASS] V5 sys_permission 普通索引 idx_module,idx_deprecated
+  [PASS] V2 sys_menu 字段数 13
+  [PASS] V3 sys_menu 主键 id
+  [PASS] V4 sys_menu 唯一键 uk_path
+  [PASS] V5 sys_menu 普通索引 idx_parent,idx_status
+  [PASS] V2 sys_user_role 字段数 3
+  [PASS] V3 sys_user_role 主键 user_id,role_id
+  [PASS] V5 sys_user_role 普通索引 idx_role
+  [PASS] V2 sys_role_permission 字段数 3
+  [PASS] V3 sys_role_permission 主键 role_id,permission_id
+  [PASS] V5 sys_role_permission 普通索引 idx_permission
+  [PASS] V2 sys_role_menu 字段数 3
+  [PASS] V3 sys_role_menu 主键 role_id,menu_id
+  [PASS] V5 sys_role_menu 普通索引 idx_menu
+  [PASS] V2 auth_session 字段数 16
+  [PASS] V3 auth_session 主键 id
+  [PASS] V4 auth_session 唯一键 uk_current_token,uk_prev_token
+  [PASS] V5 auth_session 普通索引 idx_user_status,idx_user_seen,idx_absolute_expires
+  [PASS] V2 auth_audit_log 字段数 12
+  [PASS] V3 auth_audit_log 主键 id
+  [PASS] V4 auth_audit_log 唯一键 uk_operation
+  [PASS] V5 auth_audit_log 普通索引 idx_event_created,idx_actor_created,idx_request,idx_created_at
+  [PASS] V2 auth_runtime_state 字段数 5
+  [PASS] V3 auth_runtime_state 主键 id
+  [PASS] V2 auth_pending_op 字段数 14
+  [PASS] V3 auth_pending_op 主键 operation_id
+  [PASS] V5 auth_pending_op 普通索引 idx_created,idx_session
+  [PASS] V6 super_uniq 生成列 STORED，表达式含 is_super
+  [PASS] V8 无外键
+  [PASS] V2 总字段数 97
+
+结果：64 项检查，全部通过

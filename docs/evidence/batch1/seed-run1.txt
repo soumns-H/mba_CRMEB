@@ -1,0 +1,55 @@
+﻿== SysRoleSeeder ==
+
+ == SysRoleSeeder: seeding
+  [role] created super_admin
+  [role] created ops
+ == SysRoleSeeder: seeded 1.2492s
+
+All Done. Took 1.2546s
+== SysPermissionSeeder ==
+
+ == SysPermissionSeeder: seeding
+  [permission] created=21 updated=0 total=21
+ == SysPermissionSeeder: seeded 0.2250s
+
+All Done. Took 0.2301s
+== SysMenuSeeder ==
+
+ == SysMenuSeeder: seeding
+  [menu] created /system
+  [menu] created /system/users
+  [menu] created /system/roles
+  [menu] created /system/menus
+  [menu] created /system/permissions
+  [menu] ensured 5 menus
+ == SysMenuSeeder: seeded 0.2765s
+
+All Done. Took 0.2835s
+== SysRolePermissionSeeder ==
+
+ == SysRolePermissionSeeder: seeding
+  [role_permission] super_admin total=19 added=19
+ == SysRolePermissionSeeder: seeded 0.1976s
+
+All Done. Took 0.2036s
+== SysRoleMenuSeeder ==
+
+ == SysRoleMenuSeeder: seeding
+  [role_menu] super_admin total=5 added=5
+ == SysRoleMenuSeeder: seeded 0.2010s
+
+All Done. Took 0.2063s
+== SysAdminUserSeeder ==
+
+ == SysAdminUserSeeder: seeding
+  [admin] created (password not printed)
+ == SysAdminUserSeeder: seeded 0.4347s
+
+All Done. Took 0.4415s
+== AuthRuntimeStateSeeder ==
+
+ == AuthRuntimeStateSeeder: seeding
+  [runtime_state] ok
+ == AuthRuntimeStateSeeder: seeded 0.0565s
+
+All Done. Took 0.0612s

@@ -1,0 +1,18 @@
+﻿Found 2 security vulnerability advisories affecting 1 package:
+Package: predis/predis
+Severity: medium
+Advisory ID: PKSA-b567-hr8h-6y87
+CVE: NO CVE
+Title: Quadratic-time regex in MONITOR event parsing allows CPU exhaustion
+URL: https://github.com/predis/predis/security/advisories/GHSA-8hxw-46gv-qcm9
+Affected versions: >=0.7.2,<=3.7.0
+Reported at: 2026-11-03T17:40:52+00:00
+--------
+Package: predis/predis
+Severity: critical
+Advisory ID: PKSA-f9j7-4qg7-xnh7
+CVE: NO CVE
+Title: AbstractAggregateConnection::write() Re-Parses Its Buffer on `\r\n`, Enabling Redis Command Injection on Cluster/Replication Connections
+URL: https://github.com/predis/predis/security/advisories/GHSA-v32q-pmmw-cf38
+Affected versions: <=3.6.0
+Reported at: 2026-09-17T20:44:11+00:00
