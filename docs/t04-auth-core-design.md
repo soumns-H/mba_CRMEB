@@ -1,13 +1,23 @@
-# T04 · 身份认证与授权核心服务详细设计（v1.0-rc5，冻结候选）
+# T04 · 身份认证与授权核心服务详细设计（v1.0-rc6，冻结候选）
 
 | 项 | 值 |
 |---|---|
-| 版本 | **v1.0-rc5 · 冻结候选**（评审通过即冻结为 T04 V1.0 基线） |
-| 上一版 | v1.0-rc4（评审：P0-1/P0-2 + P1-1..9） |
+| 版本 | **v1.0-rc6 · 冻结候选**（评审通过即冻结为 T04 V1.0 基线） |
+| 上一版 | v1.0-rc5（评审：R91–R98） |
 | 状态 | **只设计**。不写代码、不装依赖、不执行 DDL / Seeder |
 | 上游 | T02 v0.2.4、T03 v0.6（8 表 66 字段，不因 T04 改动） |
-| T04 自有新增 | `auth_audit_log` 表（含 `operation_id`）、`sys.audit.read` 权限码 |
+| T04 自有新增 | `auth_audit_log`、`auth_runtime_state`、`auth_pending_op` 三张表 + `sys.audit.read` 权限码 |
 | 基线完整性 | **本文档自包含**：不依赖"同 vX"拼接；T04 全部设计在此 |
+
+## v1.0-rc5 → v1.0-rc6 差异清单
+
+| # | 级别 | 修改项 | rc5 | rc6 |
+|---|---|---|---|---|
+| **R99** | **P0（结构简化）** | 熔断状态存储 | `runtime/auth/` 文件协议（`healthy.ok` + `UNHEALTHY` + sidecar 锁 + 目录 fsync） | **数据库表** `auth_runtime_state` + `auth_pending_op`；行锁 + 事务；跨平台一致 |
+
+**触发原因（S1 实测）**：本机 Windows 上 PHP **无法打开目录流做 `fsync`**（`fopen($dir,'r')` 失败），文件方案承诺的"落盘可验证"在该平台不成立；同时实测 `flock` 排他锁可保证并发写不丢失（800/800，对照组 246/800）。
+
+**净效果**：删除约 200 行文件协议（锁文件、原子替换、fsync 顺序、bootstrap、哨兵人工清除），改为两张表 + 行锁；Windows/Linux 同一套实现。
 
 ## v1.0-rc4 → v1.0-rc5 差异清单
 
@@ -166,6 +176,7 @@ RBAC → PermissionResolverInterface
 | 统一锁顺序 | **`sys_user` → `auth_session`** |
 | 双表用例 | 登录、刷新、改密、管理员重置、用户禁用、管理员撤销会话 |
 | **禁止反向** | 持有 `auth_session` 锁后不得再取 `sys_user` 锁 |
+| 熔断相关 | 恢复时顺序为 `auth_pending_op` → `sys_user` → `auth_session`；登记（trip）只写状态表，不参与该顺序 |
 | 锁内复核 | 先读后写必须在锁内用最新数据复核 |
 | 无锁读 | 仅用于定位主键，不作授权或终态依据 |
 | 时间基准 | 锁内重新取 **UTC 墙上时钟**；不得复用进锁前快照 |
@@ -210,7 +221,7 @@ app/auth/{Controller,Service,Repository,Support,Middleware}
 ### 2.1 登录
 
 ```text
-⓪ 入口熔断检查（R59）：UNHEALTHY 或 pending 非空 → **503，不进入后续步骤**（不建会话）
+⓪ 入口熔断检查（R59/R99）：`state=tripped` 或 `pending>0`，或状态查询失败 → **503，不进入后续步骤**（不建会话）
 ① Controller：username 格式（ASCII 小写 3–64）、password 非空
 ② Service：
    1. 限流检查（§2.6）：已锁定 → 429 AUTH_LOGIN_LOCKED
@@ -245,7 +256,7 @@ app/auth/{Controller,Service,Repository,Support,Middleware}
 | 格式 | `^[1-9][0-9]{0,19}$`；禁止空串、正负号、前导零、空白 |
 | 数据库 | `sys_user.id BIGINT UNSIGNED` |
 | 应用约束 | **`sys_user.id ≤ PHP_INT_MAX`**（D-T04-11） |
-| **运行环境** | **`PHP_INT_SIZE === 8`** 且 **`PHP_VERSION_ID >= 80100`**（`fsync`）；启动检查，不满足拒绝启动（R25/R58） |
+| **运行环境** | **`PHP_INT_SIZE === 8`** 且 **`PHP_VERSION_ID >= 80000`**；启动检查，不满足拒绝启动（R25/R99） |
 | 比较 | 双方规范化后**字符串严格比较**，禁止隐式数值转换 |
 | 越界 | 抛实现错误并记日志，不静默截断 |
 
@@ -386,7 +397,7 @@ digest = SHA-256(字节)；与缓存版本不同才重新解析 + 校验
 ```text
 1. 解析访问类型；未声明 → 403
 2. **审计熔断检查（全局前置，R68）**
-   UNHEALTHY 存在 / pending 非空 / 冷却中 → 503
+   `state=tripped` / `pending>0` / 查询失败 → 503
    ★ 必须在 public 放行之前，否则 public 路由绕过熔断
 3. public → 放行
 4. refresh_cookie → §2.4.1
@@ -890,7 +901,7 @@ isSuper(u) = ∃ r ∈ R(u): is_super=1 ∧ status(r)=1
 
 ```text
 1. 访问类型（未声明 → 403）
-2. **审计熔断检查（全局，R68）**：UNHEALTHY / pending / 冷却中 → 503
+2. **审计熔断检查（全局，R68/R99）**：`state=tripped` / `pending>0` / 查询失败 → 503
    ★ 解析类型在熔断之前；熔断在 public 放行之前（与 §2.2.5 一致）
 3. public → 放行（此时已通过熔断检查）
 4. refresh_cookie → 校验后放行
@@ -1090,390 +1101,249 @@ CREATE TABLE `auth_audit_log` (
 |---|---|---|---|
 | `refresh_replay` | 撤销未完成，会话仍 active | **是** | 攻击者驱动的强制撤销，丢失即安全漏洞 |
 | 管理员单会话撤销（`admin_revoked`） | 撤销未完成 | **是** | 人工安全处置，必须最终生效 |
-| `session_timeout` | 会话未被标记过期 | 否 | 下次请求会重新判定，自愈 |
-| `session_evicted` | 淘汰未执行 | 否 | 登录可重试 |
-| `login_success` | 登录未完成（无会话） | 否 | 回滚即可，无残留 |
-| `refresh_success` | 轮换未发生 | 否 | 回滚即可，旧 Refresh 仍有效 |
-| `password_changed` / `password_reset_by_admin` | 密码与会话均未变 | 否 | 可重试，状态自洽 |
-| `user_disabled` / `role_*` | 配置未变 | 否 | T06 可重试 |
+| `session_timeout` / `session_evicted` | 会话未被标记 | 否 | 下次请求重新判定，自愈 |
+| `login_success` / `refresh_success` | 无残留 | 否 | 回滚即可 |
+| `password_*` / `user_disabled` / `role_*` | 状态未变 | 否 | 可重试 |
 
-**操作模型（R55/R60）**
+**操作模型**
 
-| intent_type | 来源 | 目标 | 恢复行为 |
-|---|---|---|---|
-| `replay_candidate` | Refresh 预判 | 单个 `session_id` + `user_id` | **重新判定 B9**：命中才撤销，不中则取消 |
-| `admin_revoke` | 管理员操作 | 单个 `session_id` + `user_id` | **直接完成撤销** |
+| intent_type | 来源 | 恢复时行为 |
+|---|---|---|
+| `replay_candidate` | Refresh 预判 | **重新判定 B9**，不中则取消 |
+| `admin_revoke` | 管理员操作 | **直接完成撤销** |
 
-> 两者共用 `revoke_session` 的执行动作，区别只在**恢复时是否重判**。
+> 多会话批量撤销（禁用、全端登出、改密）**不入台账**，回滚后状态自洽；将来纳入需新增 `revoke_user_sessions` 类型。
 
-**明确不做**：多会话批量撤销（用户禁用、全端登出、改密撤销全部会话）**不进入台账**——它们随业务事务回滚后状态完全一致，重试即可。若将来要把它们纳入，必须新增 `revoke_user_sessions` 类型与目标字段，**不得复用单会话结构**。
+#### 7.5.1 状态存储：数据库表（R99，依据 S1 实测）
 
-#### 7.5.1 状态协议：台账失效凭证 + 末尾放行（R91/R92）
+**为什么不用文件协议**：实测（S1）显示当前 Windows 环境**无法对目录流 `fsync`**，文件方案承诺的"落盘后可验证"在该平台不成立；改用 InnoDB 事务，跨平台、跨 Worker 一致，且崩溃恢复由 redo log 保证。
 
-**核心思想**：HTTP **默认不信任"没有故障信号"**，只信任**显式放行凭证**。
+**新增两张表（T04 自有 Migration）**
 
-```text
-runtime/auth/
-├── healthy.ok            # 放行凭证：存在且校验通过才允许放行
-├── audit_breaker.json    # 台账：pending + cooldown
-├── UNHEALTHY             # 硬故障标记（台账无法写入时）
-└── audit_breaker.lock    # 稳定 sidecar 锁
+```sql
+CREATE TABLE `auth_runtime_state` (
+  `id`          TINYINT UNSIGNED NOT NULL COMMENT '固定为1',
+  `state`       VARCHAR(16)  NOT NULL DEFAULT 'healthy' COMMENT 'healthy|tripped',
+  `generation`  BIGINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '每次恢复+1',
+  `tripped_at`  DATETIME     NULL DEFAULT NULL COMMENT '最近触发时间',
+  `updated_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin COMMENT='认证运行时状态（单行）';
+
+CREATE TABLE `auth_pending_op` (
+  `operation_id`          VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `intent_type`           VARCHAR(32) NOT NULL COMMENT 'replay_candidate|admin_revoke',
+  `request_id`            VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `session_id`            CHAR(26)    NOT NULL,
+  `user_id`               BIGINT UNSIGNED NOT NULL,
+  `actor_user_id`         BIGINT UNSIGNED NULL DEFAULT NULL,
+  `end_reason`            VARCHAR(32) NOT NULL,
+  `event_type`            VARCHAR(48) NOT NULL,
+  `presented_token_hash`  CHAR(64)    NULL DEFAULT NULL,
+  `observed_hash_slot`    VARCHAR(8)  NULL DEFAULT NULL,
+  `observed_rotated_at`   DATETIME    NULL DEFAULT NULL,
+  `observed_grace_used`   TINYINT UNSIGNED NULL DEFAULT NULL,
+  `created_at`            DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `attempts`              INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (`operation_id`),
+  KEY `idx_created` (`created_at`),
+  KEY `idx_session` (`session_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin COMMENT='待完成的认证安全操作';
+
+INSERT INTO `auth_runtime_state` (`id`,`state`) VALUES (1,'healthy');
 ```
 
-| 文件 | 语义 |
+**放行条件（单次查询即可判定）**
+
+```sql
+SELECT s.state,
+       EXISTS(SELECT 1 FROM auth_pending_op LIMIT 1) AS has_pending
+  FROM auth_runtime_state s WHERE s.id = 1;
+```
+
+| 条件 | 说明 |
 |---|---|
-| `healthy.ok` | `{ "ledger_hash": "<sha256>", "released_at": <ts>, "generation": <n> }`；**只有解除熔断的最后一刻才创建** |
-| `audit_breaker.json` | 待处理操作与冷却 |
-| `UNHEALTHY` | 硬失败标记，优先级最高 |
+| 查到状态行 | **查不到 → 503**（不得默认 healthy） |
+| `state = 'healthy'` | 未被熔断 |
+| `has_pending = 0` | 没有未完成的安全操作 |
 
-**HTTP 放行条件（全部满足才放行，否则 503）**
+> 用 `EXISTS ... LIMIT 1` 而非 `COUNT(*)`：pending 积压时不必全量计数，命中索引即可返回。
 
-```text
-1. UNHEALTHY 不存在
-2. healthy.ok 存在、可解析
-3. healthy.ok.ledger_hash == SHA-256(当前台账字节)
-4. 台账 pending 为空
-5. 冷却已过
-```
+**`generation` 的用途（明确，不做隐藏语义）**
 
-> 关键：**"没有哨兵 + pending 为空" 不足以放行**；没有有效 `healthy.ok` 就一律 503。这样"删除哨兵后 fsync 失败"的中间状态不会被误判为健康——因为凭证尚未写入。
+| 项 | 规定 |
+|---|---|
+| 递增时机 | **仅在解除熔断成功时 +1** |
+| 用途 | 观测与审计（同一次 tripped 周期内不变）；便于排查“什么时候恢复过” |
+| **不用于** | 不用它做并发控制——并发正确性由 **行锁 + 事务内复核** 保证；旧恢复任务即使读到旧 generation，也会在行锁内被复核挡下 |
 
-**触发熔断：写台账即可，凭证自动失效（R91）**
+**数据库生命周期的一致性要求**
 
-凭证里存的是**台账摘要**，所以台账一改，旧凭证立刻校验失败——**不需要显式删除凭证**，也就不存在"凭证已删、台账未写"的中间态。
+| 场景 | 要求 |
+|---|---|
+| MySQL 崩溃重启 | 状态与 pending 都在同一事务体系内，重启后以已提交数据为准；未提交的 trip 视为未发生（本次请求已 503） |
+| 备份恢复 | 恢复到较旧备份可能“丢掉 tripped 或 pending” → 恢复后**必须执行一次 `auth:audit-recover` 复核**，并在运维清单中注明 |
+| 主从切换 | 认证写路径要求读写一致（同一实例或强一致读）；**禁止把状态查询打到延迟从库** |
+| 表被误清空 | 状态行缺失 → **503**；由恢复命令补种子行并复核后才能放行 |
+
+**`presented_token_hash` 的敏感性**
+
+- 它是 Refresh 凭据的摘要，按**敏感认证材料**对待；
+- 只允许出现在 `auth_pending_op`，**禁止**写入 `auth_audit_log.meta`、应用日志、异常上下文；
+- 恢复命中或取消后随该行删除。
+
+> **数据库不可用 ⇒ 查询失败 ⇒ 503**。原文件方案里"台账与哨兵都写失败"的兜底问题，在 DB 方案中自然消失：状态就存在 DB 里，DB 挂了谁也读不到。
+
+#### 7.5.2 触发熔断（意图先行）
 
 ```text
 ① 判定需要关键安全操作（replay / admin revoke）
 ② 生成 operation_id
-③ 台账写入 pending（原子替换 + fsync 文件与父目录）
-   ├─ 成功 → 凭证因 ledger_hash 不匹配而立即失效 → 所有 Worker 503
-   └─ 失败 → ④
-④ 尝试写 UNHEALTHY（+ fsync 文件与父目录）
-   ├─ 成功 → 503
-   └─ 失败 → ⑤
-⑤ 台账与哨兵都无法持久化
-   → 返回 503 + **critical 日志** + `/health` 不健康
-   → **部署层必须摘除该实例**
-⑥ 开事务 → 锁 sys_user → 锁 auth_session → 撤销 + 审计 → COMMIT
-⑦ 提交确认后删除 pending
+③ 短事务（不含业务写）：
+     BEGIN
+       INSERT INTO auth_pending_op (...)
+       UPDATE auth_runtime_state SET state='tripped',
+              tripped_at = COALESCE(tripped_at, NOW()) WHERE id=1
+     COMMIT
+   ├─ 成功 → 所有 Worker 的下一次状态查询即 503
+   └─ 失败 → 返回 503；DB 故障时全部请求同样 503，无需额外哨兵
+④ 业务事务：锁 sys_user → 锁 auth_session → 撤销 + 审计（带 operation_id）→ COMMIT
+⑤ 提交确认后删除 pending 行
 ```
 
 | 崩溃点 | 状态 | 恢复 |
 |---|---|---|
 | ③ 之前 | 无变化 | 无 |
-| ③ 成功、⑥ 之前 | pending 存在 / 凭证失效 | 恢复补做 |
-| ⑥ 提交、⑦ 之前 | 数据库已撤销 + 审计，pending 残留 | 命中幂等分支 → 删 pending |
-| ③ 失败、④ 成功 | 哨兵存在 | 人工按 §7.5.4 处理 |
-| ③④ 都失败 | 无持久信号 | 当前请求 503 + critical；**部署层摘流量**（残余风险，见下） |
+| ③ 提交、④ 之前 | pending 存在、state=tripped | 恢复补做 |
+| ④ 提交、⑤ 之前 | 已撤销+审计，pending 残留 | 命中幂等分支 → 删 pending |
+| ③ 失败 | 无 pending、state 仍 healthy | 本次请求 503；数据库操作未开始，下次刷新重新判定 |
 
-> 注意：③ 失败意味着**数据库操作从未开始**，Session 仍为原状态；刷新请求本身已被拒绝。因此"没有全局熔断"不构成状态不一致——下次刷新会重新判定。
-
-**解除熔断（R91：凭证最后写）**
-
-```text
-① 持排他锁
-② 确认 pending 为空、冷却已过、最近一次恢复无一致性冲突
-③ 删除 UNHEALTHY（如存在）+ fsync 父目录
-④ **最后**写 healthy.ok（临时文件 → fsync → rename → fsync 父目录）
-⑤ 重新读取三份状态并校验；失败 → 回到"无凭证"状态（继续保持 503）
-⑥ 释放锁
-```
-
-> 任何一步失败都停留在"无凭证"→ 继续 503。只有 ④ 成功且 ⑤ 校验通过，才真正恢复。
-
-**谁执行解除（R91）**
-
-| 角色 | 职责 |
-|---|---|
-| `auth:audit-recover` | 排空 pending 后**负责**执行解除：删哨兵 → 写 `healthy.ok` → 复读校验 |
-| HTTP 请求 | **不在线写凭证**：即使本次请求删除了最后一条 pending，也必须保持 503，等待 CLI/定时任务解除 |
-| 定时任务 | 可周期性调用 recover（如每 30s 一次），但**不得**跳过 §7.5.1 的检查直接写凭证 |
-
-**启动引导（bootstrap）**
-
-| 启动时状态 | 处理 |
-|---|---|
-| 无 `healthy.ok`、无 `UNHEALTHY`、`pending` 为空、台账可解析 | 持排他锁写初始 `healthy.ok`（含当前 `ledger_hash`），然后才对外服务 |
-| 无 `healthy.ok` 但 `pending` 非空 | **不写凭证**，保持 503，等待恢复 |
-| 台账损坏 / 锁不可用 / 目录不可写 | **拒绝启动** |
-
-> 因为熔断路径**先写台账再动数据库**，"无凭证 + 无 pending"只可能出现在"解除熔断写到一半"，重跑解除即可，不会被 bootstrap 误当成健康态放行。
-
-**不可证明最终状态时的处理（R92）**
-
-| 情形 | 处理 |
-|---|---|
-| 台账写入成功 | 凭证 `ledger_hash` 失配 → **所有 Worker 503**，无需其他动作 |
-| 台账写入失败、哨兵写入成功 | 503（哨兵存在） |
-| 台账与哨兵都写入失败 | 返回 503 + critical；`/health` 不健康；**部署层摘流量**；数据库操作未开始，状态自洽 |
-| 启动时目录不可写 | 拒绝启动（fail-fast） |
-| 运行中目录变为只读/磁盘满 | 同上第三条；环境故障，非可自动恢复状态 |
-
-> 诚实说明残余风险：若文件系统在运行期完全不可写，任何应用内协议都无法向其他 Worker 传播状态；此时唯一可靠的止损是**部署层健康检查 + 摘流量**。该要求写入部署清单，不作为代码能解决的问题。
-#### 7.5.2 台账与锁文件（R54/R63）
-
-```text
-runtime/auth/
-├── healthy.ok                      # 放行凭证（解除熔断时最后写入）
-├── audit_breaker.json              # 台账（可被原子替换）
-├── audit_breaker.lock              # 独立稳定锁文件（永不替换、永不删除）
-├── audit_breaker.<op>.<rand>.tmp   # 临时文件（与台账同目录）
-└── UNHEALTHY                       # 硬故障哨兵
-```
-
-**为什么必须用独立锁文件**：`flock` 锁的是**打开的文件描述**，不是路径。若直接锁 `audit_breaker.json` 再用 `rename` 替换它，另一个 Worker 会打开**新文件**并获得**另一把锁**，两个写入者同时改台账 → 丢 pending。
-
-| 规则 | 内容 |
-|---|---|
-| 锁对象 | **始终锁定 `audit_breaker.lock`**，不锁台账本身 |
-| 锁文件生命周期 | **不随台账替换、不删除后重建**；启动时只创建一次（`O_CREAT`） |
-| 读 | 持锁后**重新读取**台账最新内容（不信任进锁前缓存） |
-| 写 | **同目录**写唯一临时文件 → `fsync` → `rename` 替换 → **`fsync` 该目录**（POSIX） |
-| 临时文件位置 | ~~`tmp/` 子目录~~ → **与台账同一目录**（R63：跨目录会让目录 fsync 变成两次，且不利于原子性证明） |
-| 临时文件名 | 唯一（`audit_breaker.<operation_id>.<rand>.tmp`） |
-| 释放 | 替换完成后再 `flock(LOCK_UN)` |
-| 失败 | 任一步失败 → fail-closed（写 UNHEALTHY + 503） |
-
-**台账字段（R61：补 `actor_user_id`）**
-
-```jsonc
-{
-  "version": 1,
-  "cooldown_until": 1733832000,
-  "pending": [
-    { "operation_id": "01J...", "intent_type": "replay_candidate",
-      "request_id": "req-abc123",
-      "session_id": "01J...", "user_id": "42", "actor_user_id": null,
-      "end_reason": "replay_detected", "event_type": "refresh_replay",
-      "presented_token_hash": "<sha256 hex>",
-      "observed_hash_slot": "prev", "observed_rotated_at": 1733831960,
-      "observed_grace_used": 0,
-      "created_at": 1733831970, "attempts": 1 }
-  ]
-}
-```
-
-| 字段 | replay_candidate | admin_revoke |
-|---|---|---|
-| `actor_user_id` | **null**（请求未认证，**不得**记攻击者声明的身份） | **管理员 user_id** |
-| `presented_token_hash` | 必填（恢复时重新核对） | null |
-| `observed_hash_slot` / `observed_rotated_at` / `observed_grace_used` | 必填（观测快照） | null |
-
-**敏感字段约束**：`presented_token_hash` 只存在于 `runtime/auth/` 台账；**不得**进入审计表、普通日志、异常上下文；文件权限限服务账号；意图完成/取消后随条目一并清除。
-
-#### 7.5.3 幂等恢复与并发（R56/R60/R61/R75/R77）
-
-**恢复流程（按 intent_type 分支，审计行为随分支而定）**
+#### 7.5.3 幂等恢复与并发（R56/R60/R61/R75/R77/R84/R88/R89）
 
 ```text
 对每个 pending（按 created_at 升序）：
-  ① BEGIN（只读核对）
-  ② SELECT operation_id,event_type,target_type,target_id,
-            actor_user_id,request_id,result,meta
-       FROM auth_audit_log WHERE operation_id = ?
-     ├─ 存在 → 按 §下"终态核对"判定一致 → 一致则提交后删 pending；
-     │          不一致 → 保持熔断 + 告警，不删
+  ① BEGIN
+  ② SELECT ... FROM auth_pending_op WHERE operation_id=? FOR UPDATE
+     ├─ 不存在（已被并发处理）→ COMMIT 跳过
+     └─ 存在 → 继续
+  ③ SELECT operation_id,...,meta FROM auth_audit_log
+       WHERE operation_id=? FOR UPDATE
+     ├─ 已存在 → 按"一致性核对"判定 → 一致则删 pending；不一致保持熔断
      └─ 不存在 → 继续
-  ③ 锁 sys_user → 锁 auth_session
-  ③.5 **锁后复查 operation_id（R89）**——用锁定读读最新已提交记录：
-       SELECT operation_id,event_type,target_type,target_id,
-              actor_user_id,request_id,result,meta
-         FROM auth_audit_log WHERE operation_id = ? FOR UPDATE;
-       ├─ 出现记录（并发 Worker 刚提交）→ 走同一套一致性核对
-       │     ├─ 一致 → 提交后删 pending
-       │     └─ 不一致 → 保持熔断 + 保留 pending
-       └─ 仍不存在 → 继续 ④/⑤
-       ★ 不得沿用 ② 的旧快照结论
-
-**事务隔离语义（R97）**
-
-| 查询 | 地位 |
-|---|---|
-| ② 初始查询 | **仅优化路径**（快速判断是否已完成），不作为并发一致性依据 |
-| ③.5 锁后 `FOR UPDATE` | **唯一权威结果**：锁定读必须看到**最新已提交**记录，不受 ② 的一致性快照影响 |
-| ② 命中即返回的路径 | 仍需在**锁内**复核 Session 实际终态与 `meta` 后才能删 pending；不得用未加锁的状态做最终核对 |
-
-  ④ replay_candidate：**按与在线阶段二完全相同的顺序重跑（R88）**
-     1) Session 存在性 + 归属 + 既有终态
-     2) 用户存在性 / 启用状态
-     3) Refresh 摘要是否仍可定位
-     4) 绝对过期 / 空闲过期
-     5) 仅当仍可能 B9 且 hash_slot=prev → rotated_at / Δ
-     6) 宽限判定
-     ├─ Session 不存在 或 归属不一致 → 数据异常：**保留 pending + 熔断 + 告警**
-     ├─ Session 已终止 → 取消候选：不覆盖原归因、不写重放审计、空事务提交、删 pending
-     ├─ **用户不存在**（数据完整性异常）→ 保留 pending + 告警，交人工核实
-     ├─ **用户已禁用**（明确状态，足以排除 B9）→ **取消候选**，不写 refresh_replay；
-     │      Session 的正常终止由在线请求或既有状态流程负责，CLI 不越界
-     ├─ hash_slot=current（摘要已换代）→ 取消候选，删 pending
-     ├─ 绝对超期 / 空闲超期 → **CLI 只取消候选**，不执行终态写入、不写 `session_timeout`
-     │     （业务清理仍由 HTTP 请求路径负责）
-     ├─ rotated_at 为空 → 数据异常：保留 pending，告警
-     ├─ Δ < 0 → 时钟异常：保留 pending，告警
-     └─ **仅当** prev 有效 ∧ active ∧ 用户正常 ∧ 宽限不成立 → B9：
-           撤销（replay_detected）+ INSERT refresh_replay 审计 + COMMIT → 删 pending
-
-  ⑤ admin_revoke：
-     ├─ Session 仍 active → 撤销，end_reason=admin_revoked
-     │    + INSERT session_revoked 审计（reason=admin_revoked）
-     ├─ 已终止 → **不改状态与原因**
-     │    + INSERT 审计（reason=already_terminated，from_reason=实际 end_reason）
-     └─ **目标缺失/异常（R95）**：Session 行不存在、User 行不存在、
-          Session 与 User 归属不一致、台账 actor_user_id 与审计不一致
-          → **保留 pending + 熔断 + 告警**，转人工核实
-          → 不得当作"已完成撤销"，不得改写 actor_user_id 归因
-     + COMMIT → 删 pending
+  ④ 锁 sys_user → 锁 auth_session
+  ⑤ 按 intent_type 分派（与在线判定的顺序完全一致）：
+     replay_candidate：
+       1) Session 存在性/归属/既有终态
+       2) 用户存在性/启用
+       3) 摘要是否仍可定位
+       4) 绝对/空闲超期
+       5) 仅当仍可能 B9 且 slot=prev → rotated_at / Δ
+       6) 宽限判定
+       ├─ Session 不存在/归属不一致 → 数据异常：保留 pending + 熔断 + 告警
+       ├─ Session 已终止 → 取消候选（不覆盖归因、不写 replay 审计）
+       ├─ 用户不存在 → 保留 pending，人工核实
+       ├─ 用户已禁用 → 取消候选（不写 replay）
+       ├─ 摘要已换代 → 取消候选
+       ├─ 超期 → 取消候选（CLI 不做业务清理）
+       ├─ rotated_at 空 / Δ<0 → 保留 pending + 告警
+       └─ 仅 prev 有效 ∧ active ∧ 用户正常 ∧ 宽限不成立 → 撤销 + refresh_replay 审计
+     admin_revoke：
+       ├─ active → 撤销（admin_revoked）+ 审计
+       ├─ 已终止 → 不覆盖归因；审计 already_terminated + from_reason
+       └─ Session/User 缺失或归属异常 → 保留 pending + 熔断 + 人工
+  ⑥ 需要写入的分支：撤销 + 审计同一事务 → COMMIT
+  ⑦ **提交确认后**删除 pending 行（DELETE，独立语句）
 ```
 
-**关键点（R75）**：取消候选意图时**绝不能写 `refresh_replay` 审计**——否则会出现"Session 没被撤销，却留下一条重放成功审计"，且 `operation_id` 被占用后无法再区分真重放与误判。
-
-**在线执行与恢复必须一致**：§2.4.6 的取消分支同样不写审计；两者共用同一段判定逻辑。
-
-**统一一致性核对（R61/R77）**——所有"已存在 operation_id"路径：
-
-| 字段 | 要求 |
-|---|---|
-| `operation_id` | 相同 |
-| `event_type` | 相同 |
-| `target_type` | 相同 |
-| `target_id` | 相同（session_id） |
-| `actor_user_id` | 相同（两者都 null 亦算相同） |
-| `request_id` | 相同 |
-| `result` | 必须 `success` |
-| **`meta.reason`** | 与 intent_type 的预期一致（见下） |
-| **`meta.from_reason`** | 仅 `already_terminated` 时必需 |
-| Session 终态 | 见下"终态核对" |
-
-**终态核对（R70/R76，不能只看 `status ≠ active`）**
-
-| intent_type | 允许的 Session 终态 | 审计 |
-|---|---|---|
-| `replay_candidate`（真命中） | `revoked` 且 `end_reason=replay_detected` | `reason=replay_detected` |
-| `admin_revoke`（执行时 active） | `revoked` 且 `end_reason=admin_revoked` | `reason=admin_revoked` |
-| `admin_revoke`（执行时已终止） | 任意既有终态（**不覆盖**） | `reason=already_terminated` + `from_reason=<实际 end_reason>` |
-
-> 台账里的 `end_reason` 是**期望原因**，不保证等于实际原因；审计以实际结果为准。
-
-**并发 1062**：先回滚，再开新事务走同一套核对；一致 → 删 pending；不一致 → 保持熔断。
+**一致性核对（所有"已存在 operation_id"路径）**：`operation_id / event_type / target_type / target_id / actor_user_id / request_id` 全等，`result=success`，`meta.reason`（及 `already_terminated` 时的 `from_reason`）与终态匹配，Session 终态符合对应允许集。
 
 | 约束 | 内容 |
 |---|---|
-| 删除时机 | **只在数据库确认提交之后** |
-| 不一致 | 不自动修复、不删条目、保持熔断 |
+| 删除时机 | 只在数据库确认提交之后 |
+| 不一致 | 不自动修复、不删 pending、保持熔断 |
+| 并发 | pending 行 `FOR UPDATE` 串行化同一 operation_id；不同 operation_id 互不阻塞 |
 | 重试上限 | 单条连续失败 5 次 → 停止机会式重试，只告警 |
 
 #### 7.5.3.1 管理员撤销的在线路径（R76）
-
-不只在恢复时才分两种终态；**正常事务同样处理**：
 
 ```text
 BEGIN → 锁 sys_user → 锁 auth_session
 ├─ active   → UPDATE status=revoked, end_reason=admin_revoked, ended_at=now
 │             + INSERT session_revoked（reason=admin_revoked）
-└─ 已终止   → 不改 status/end_reason/ended_at（保留历史）
-              + INSERT session_revoked（reason=already_terminated,
-                                        from_reason=<实际 end_reason>）
+└─ 已终止   → 不改状态与原因
+              + INSERT session_revoked（reason=already_terminated, from_reason=实际原因）
 COMMIT
 ```
 
-原因：管理员发起撤销后、取得锁之前，可能已被超时或重放请求终止。若此时仍写 `admin_revoked`，归因就与事实不符。
-#### 7.5.4 检查位置与 fail-closed
+#### 7.5.4 放行检查与 fail-closed
 
-| 位置 | 检查内容 |
+| 位置 | 检查 |
 |---|---|
-| **AccessGuard 入口（解析 Bearer 之前）** | 按 §7.5.1 的五项放行条件判定；任一不满足 → 503 |
-| **登录入口（public）** | **同样检查**：熔断期间登录 503，**不创建 Session** |
-| SessionValidator | 防御性复查 |
-| 刷新入口 | 同样复查 |
-| CLI `auth:audit-recover` | **唯一允许绕过 HTTP 熔断检查**的通道 |
-
-**锁获取失败与等待上限（R96）**
+| AccessGuard 入口（解析 Bearer 之前） | `assertHealthy()`：state=healthy 且 pending=0，否则 503 |
+| 登录入口（public） | **同样检查**；熔断期间不创建 Session |
+| SessionValidator / 刷新入口 | 防御性复查 |
+| CLI `auth:audit-recover` | 唯一不经过 HTTP 检查的通道 |
 
 | 场景 | 处理 |
 |---|---|
-| HTTP 取共享锁失败（`flock` 返回 false / 文件不可打开） | **直接 503**；**严禁**退化为无锁读取 |
-| HTTP 等待共享锁超时（CLI 长时间持锁） | 等待窗口建议 **≤500ms**，超时即 503（fail-closed），不无限等待 |
-| 锁文件缺失 | 视为异常 → 503；**不得**动态重建锁文件后继续（重建会破坏互斥） |
-| CLI 持锁时长 | 单次恢复持有排他锁应尽量短；批量恢复时分批、每批之间释放，避免饿死 HTTP |
+| 状态查询本身失败（DB 不可用/超时） | **503**，不放行 |
+| 查询结果为 tripped 或 pending>0 | 503 |
+| 缓存 | **不允许跨请求缓存**；每次请求实时查询（单行主键 + 计数，代价可忽略） |
 
-**读状态必须持共享锁（R90）**
+#### 7.5.5 解除熔断（R91）
 
-HTTP Worker 读取熔断状态时**必须对 `audit_breaker.lock` 加共享锁**，在锁内一次性读取 `UNHEALTHY` + `healthy.ok` + 台账 + 冷却（§7.5.1 五项），读完释放。
-
-| 操作 | 锁 |
-|---|---|
-| HTTP 读取熔断状态 | **共享锁（LOCK_SH）**，锁内完成五项判断 |
-| 台账写入 / 删除 pending | **排他锁（LOCK_EX）** |
-| CLI 恢复 / 创建或删除 `UNHEALTHY` | **排他锁（LOCK_EX）**，**持有到所有文件操作与目录 fsync 完成** |
-
-**为什么**：若 HTTP 只检查文件是否存在而不加锁，CLI 删除 `UNHEALTHY` 后、目录 fsync 完成前的窗口里，其他 Worker 可能同时看到"无哨兵 + 无 pending + 冷却已过"而提前放行——因此**凭证必须在锁内最后写入**，HTTP 也必须在锁内读取。
-
-**持久化顺序（R90）**
-
-| 动作 | 要求 |
-|---|---|
-| 创建 `UNHEALTHY` | 写文件 + `fsync` 文件 + `fsync` 父目录 **全部成功**后，才视为"已进入持久熔断" |
-| 删除 `UNHEALTHY` | 删除 + `fsync` 父目录成功后，才视为"已恢复" |
-| **删除后 fsync 失败** | **不写放行凭证** → 无凭证即 503；必要时重建哨兵 |
-| 写放行凭证 | 临时文件 → `fsync` → `rename` → `fsync` 父目录；**最后**写 |
-| 凭证写入或复读校验失败 | 继续保持 503；可重试 |
-| 释放锁 | 只有最终状态已持久化成功后才释放 |
-
-> `public` 只表示"无需认证"，**不代表"不受安全熔断约束"**。
-
-**"刚刚登记 pending 的本次请求"可继续（R82）**
-
-| 场景 | 处理 |
-|---|---|
-| 请求 A 在 §2.4.6 阶段一登记了 pending，随后进入阶段二 | **允许 A 完成自己的阶段二**（不得被自身写入的 pending 拦截） |
-| 其他新请求 | 一律 503 |
-| 实现方式 | 请求内携带一个"本请求已登记"的标记（内存变量，非文件），Entry 检查时放行该标记对应的 `operation_id` |
-| 边界 | 只有**同一请求、同一 operation_id** 可放行；不能放行其他请求 |
-
-**`UNHEALTHY` 的清除（R83）**
-
-| 项 | 规定 |
-|---|---|
-| 谁清除 | `php think auth:audit-recover`（运维/定时任务）；**应用请求不得删除** |
-| 清除前置条件 | ① 台账 `pending` 为空；② 冷却已过；③ 最近一次恢复无一致性冲突；④ 锁文件可正常加锁 |
-| 清除顺序 | 删除 `UNHEALTHY` → `fsync` 父目录 → **写 `healthy.ok`（最后）** → 复读校验 → 释放锁（§7.5.1） |
-| 删除失败 | **保持熔断**，返回/记录错误；下次任务重试 |
-| 无法自动恢复 | 例如台账损坏、审计记录不一致、密钥缺失 → **保持熔断**，按下方"人工恢复流程"处理 |
-
-**人工恢复流程（R85）——禁止先删台账**
+只有恢复命令执行，HTTP 请求**从不**写状态：
 
 ```text
-1. 保持熔断：所有 HTTP 入口继续 503，不因"要恢复服务"而放行
-2. 只读备份：复制 audit_breaker.json / UNHEALTHY / 相关审计记录到独立位置
-   —— 原始文件**不得修改或删除**（先取证，后处置）
-3. 逐条核对：对每个 operation_id 核对
-   ├─ Session 当前 status / end_reason / ended_at
-   ├─ 是否存在对应审计记录（含 meta.reason / from_reason）
-   └─ 台账字段与业务事实是否一致
-4. 未完成的操作：修复或**重建合法的 pending 条目**，交给 auth:audit-recover 执行
-5. 已完成的操作：按 R61/R77 核对一致性，登记"已处置"
-6. 全部条目都有明确处置结论后，写出**新台账**（旧台账留档）
-7. 最后才由 auth:audit-recover 按 R83 规则解除 UNHEALTHY，并 fsync 父目录
+① BEGIN
+② SELECT * FROM auth_runtime_state WHERE id=1 FOR UPDATE
+   ├─ 已是 healthy → 直接 COMMIT 返回（幂等）
+   └─ tripped → 继续
+③ 确认 pending 计数 = 0
+④ 确认 NOW() >= tripped_at + AUTH_BREAKER_COOLDOWN_SECONDS（默认 30s）
+⑤ UPDATE auth_runtime_state SET state='healthy', generation=generation+1,
+        tripped_at=NULL WHERE id=1
+⑥ COMMIT
 ```
 
-| 禁止 | 说明 |
+| 失败 | 处理 |
 |---|---|
-| 先删 pending 再恢复 | 会丢失待完成的安全操作 |
-| 把"人工确认"当作"可以清空台账" | 确认不等于已完成 |
-| 无法核实时清除记录 | 部分条目无法核实 → **保持熔断**，不得为恢复服务而抹掉安全记录 |
-| 观测 | 熔断持续时长、`pending` 条数、最老条目年龄必须可告警 |
+| pending 未清空 / 冷却未到 | 不解除，保持 tripped |
+| 事务失败 | 回滚，保持 tripped；下次重试 |
+| 并发两个恢复命令 | 行锁串行化；后者看到已 healthy，直接返回 |
 
-#### 7.5.5 运行环境与文件持久化（R54/R58）
+**必须有定时任务（运维要求）**
+
+`auth:audit-recover` 需要被**周期性调用**（建议每 30s），否则一次熔断后服务会一直 503，直到有人手动执行。
+
+| 命令行为 | 说明 |
+|---|---|
+| 先排空 pending | 逐条按 §7.5.3 恢复；单条失败不阻塞其他条目 |
+| 再尝试解除 | pending 为空且冷却已过 → 执行 §7.5.5 的 release |
+| 退出码 | 全部成功 0；有条目失败或未达解除条件 → 非 0，供监控告警 |
+| 并发 | 多个实例同时跑是安全的（行锁 + 幂等） |
+
+#### 7.5.6 人工恢复流程（R85 适配）
+
+```text
+1. 保持熔断（HTTP 仍 503）
+2. 只读导出：auth_pending_op 全部行 + 相关 auth_audit_log 记录（不改原始数据）
+3. 逐条核对：operation_id → Session 终态 / 审计记录 / meta
+4. 未完成的：修正数据或补写 pending 行，交由 auth:audit-recover 执行
+5. 已完成的：按一致性规则核对，确认可删除 pending
+6. 全部处置后：执行恢复命令收敛，再由其解除状态
+7. 无法核实 → 保持 tripped，不得为恢复服务而删除待处理记录
+```
+
+#### 7.5.7 运行环境（R94/R99）
 
 | 要求 | 规定 |
 |---|---|
-| PHP 版本 | **`PHP_VERSION_ID >= 80100`**（`fsync()` 自 8.1 起提供） |
-| 架构 | **`PHP_INT_SIZE === 8`** |
-| 文件系统 | 临时文件与台账必须在**同一目录/同一文件系统**，否则 `rename` 不是原子替换 |
-| 目录权限 | `runtime/auth/` 仅服务账号可读写；**不得被 Web 直接访问** |
-| 持久化 | 文件 `fsync` + **父目录 `fsync`**（POSIX）；Windows 需专项验证实际落盘行为 |
-| 启动自检 | 目录可读写、锁可用、`fsync` 可用、同目录、非 Web 暴露、**能写 `healthy.ok`**；任一失败**拒绝启动** |
-| 多机 | 仅覆盖单机多 Worker；多机需共享存储或数据库台账（另立设计） |
+| PHP | **≥ 8.0**（不再依赖 `fsync` 目录） |
+| 架构 | 64 位（`PHP_INT_SIZE === 8`） |
+| 数据库 | 必须可用；状态读写走事务 |
+| 平台 | Windows / Linux **同一套实现**，无文件持久化差异 |
+| 迁移 | `auth_runtime_state` 种子行由 T04 Migration 写入 |
 ### 7.6 保留与清理
 
 | 项 | 规定 |
@@ -1585,6 +1455,7 @@ HTTP Worker 读取熔断状态时**必须对 `audit_breaker.lock` 加共享锁**
 | `AUTH_TRUSTED_ORIGINS` / `AUTH_TRUSTED_PROXIES` | 白名单 / CIDR |
 | `AUTH_ARGON2_*` | 参数化 |
 | `AUTH_AUDIT_RETENTION_DAYS=180` | 可调 |
+| `AUTH_BREAKER_COOLDOWN_SECONDS=30` | 解除熔断的最短冷却 |
 
 ---
 
@@ -1598,6 +1469,8 @@ HTTP Worker 读取熔断状态时**必须对 `audit_breaker.lock` 加共享锁**
 | 撤销会话（本人） | ✅ | `auth_session` | 1213 一次 |
 | 撤销会话（管理员）/ 用户禁用 | ✅ | `sys_user` → `auth_session` | 1213 一次 |
 | Session 超时复核 | ✅（仅疑似超时） | `auth_session`（不取用户锁） | 1213 一次 |
+| 登记熔断意图 | ✅ 短事务 | `auth_runtime_state` 单行 + `auth_pending_op` 插入 | 不重试（失败即 503） |
+| 解除熔断（CLI） | ✅ | `auth_runtime_state` 行锁 | 下一次重试 |
 | `/auth/me`、RBAC 判定、审计查询 | ❌ | — | — |
 
 **统一错误处理**：1213 重试一次；1205 回滚 503；其他回滚；退出后 `$transTimes` 归零。
@@ -1608,14 +1481,14 @@ HTTP Worker 读取熔断状态时**必须对 `audit_breaker.lock` 加共享锁**
 
 | 场景 | 行为 |
 |---|---|
-| MySQL 不可用 | 503 |
+| MySQL 不可用 | 503（含熔断状态查询失败） |
 | Redis 不可用 | 仅登录 fail-closed；已有 Session 不受影响 |
 | Registry 读取失败 | 503（fail-closed），不用旧密钥 |
 | 无 signing 密钥 | 签发接口 503 `AUTH_SIGNING_UNAVAILABLE`；验签照常 |
 | 密钥位数/权限不符 | 启动失败 |
-| A 类审计失败：`refresh_replay` | **意图先行 + 台账**；事务失败 → 保留 pending → 503；**补做成功并写回放行凭证**才恢复 |
-| A 类审计失败：管理员单会话撤销 | **意图先行 + 台账**；同上（同需凭证恢复） |
-| A 类审计失败：其他事件（登录成功、刷新成功、改密、重置、超时、淘汰、禁用、`role_*`） | **业务事务回滚 → 503**；不入台账；由客户端/管理员重试 |
+| A 类审计失败：`refresh_replay` | **意图先行**（pending 行 + state=tripped 同事务）；事务失败 → 保留 pending → 503；恢复补做后由 CLI 解除 |
+| A 类审计失败：管理员单会话撤销 | 同上（同样进入 pending，恢复补做） |
+| A 类审计失败：其他事件（登录成功、刷新成功、改密、重置、超时、淘汰、禁用、`role_*`） | **业务事务回滚 → 503**；不写 pending；由客户端/管理员重试 |
 | B 类审计失败 | 记日志继续；`super_access` 拒绝放行 |
 | 时钟异常（负时间差） | 503 + 告警；**不撤销、不记 replay** |
 
@@ -1632,23 +1505,23 @@ HTTP Worker 读取熔断状态时**必须对 `audit_breaker.lock` 加共享锁**
 | E 密码 | 改密撤会话、强制改密、重置不改时间 |
 | F 授权 | 403、超管审计、未声明类型、废弃权限码被拒 |
 | G 菜单 | 并集、`visible=0`、父级无权限整树排除、**父缺失/环检测** |
-| H 审计 | A/B 分类；**重放审计失败 → 回滚 + 503 + 持久熔断**；**熔断到期不自动放行**；**补做成功且写入放行凭证后才解除**；台账文件损坏 → fail-closed；并发写不丢条目（R40）；只读账号；**禁记字段断言**；`meta` 白名单（14 键/单条≤12）与 2KB；清理走 `idx_created_at`；`audit_read` 留痕 |
+| H 审计 | A/B 分类；**重放审计失败 → 回滚 + 503 + 持久熔断**；**熔断到期不自动放行**；**pending 清空且冷却过后由 CLI 解除**；状态查询失败 → fail-closed；并发登记不丢条目（R40）；只读账号；**禁记字段断言**；`meta` 白名单（14 键/单条≤12）与 2KB；清理走 `idx_created_at`；`audit_read` 留痕 |
 | I 密钥 | 轮换 16min；**仅验签态可撤销并可验签**；**全部 revoked 仍可启动且任何 kid 401**（R41）；**mtime 不变也生效**；kid 文件不可原地替换；3072/位数校验；重复键矩阵（嵌套/Unicode/转义/深度/非法 UTF-8）；jku/x5u/HS256；**请求内使用同一密钥快照** |
 | J 限流 | 只计失败；阈值后**新请求** 429（在途可完成）；成功清零失败**不改变登录结果**；Redis 故障 503；XFF 全可信回退；非法 XFF 忽略（R44） |
 | K Seeder | 权限码幂等、运营配置不被覆盖、1062/1213/1205 注入 |
 | L 时间 | **`now >= exp+30` 即过期**；`iat/nbf` 30s 容差；宽限 `0≤Δ≤10s` 且负值告警；**`exp+29` 接受、`exp+30` 拒绝**；库与应用层共用 `JWT_LEEWAY`（R72） |
 | M Cookie | 属性齐全；登出/改密清除；**清除与创建属性一致**；CSRF 43 字符与常量时间比较；**CSRF `Path=/` 且 SPA 页面能 `document.cookie` 读到**（R50） |
-| **N 持久熔断** | **先落意图再开事务**：在台账写入后、事务前 kill 进程 → 重启后仍熔断，恢复能补做（R47）；**提交后崩溃** → 重放命中 `operation_id` 不重复写审计（R48）；`UNHEALTHY` 存在即 503，即使台账为空（R49）；**flock 不可用 → fail-closed + UNHEALTHY**；台账损坏 → 503 |
+| **N 持久熔断** | **先登记意图再开事务**：pending 提交后、业务事务前 kill 进程 → 重启后 state=tripped、恢复能补做；**业务提交后崩溃** → 重放命中 `operation_id` 不重复写审计（R47/R48/R99） |
 | **O 密钥加载** | **全部 revoked 时不加载任何密钥文件**：删除/移动 PEM 后仍能启动且任何 kid 401（R51） |
 | **P 意图两阶段** | 只读预判命中 → **撤销前 pending 已落盘**；终判不再命中 → 意图被安全取消且无写入；**反向竞争**（预判未中、锁内变 B9）→ 回滚后登记意图再重试（R53） |
-| **Q 锁文件** | 两个 Worker 并发追加不同 pending **不丢条目**；`rename` 前后并发写入不互相覆盖；锁文件**从未被替换**；台账损坏 → 503（R54） |
+| **Q 并发登记** | 两个 Worker 并发登记**不同** operation_id → 两条都在，无丢失；同一 operation_id 并发恢复 → 行锁串行化，仅一条生效（R54/R99） |
 | **R 台账范围** | `refresh_replay`、管理员单会话撤销 → 入台账；`login_success`/`refresh_success`/`password_*`/`user_disabled`/`role_*`/超时/淘汰 → **不入**（R55） |
 | **S 并发恢复** | 两 Worker 同时恢复同一 `operation_id`：后者 1062 → 回滚 → 重查 → 四字段一致 → 删 pending；不一致 → 保持熔断告警（R56） |
 | **T Cookie 前缀** | `ms_rt` 用 `__Secure-` 前缀可正常下发（Path 非 `/`）；`__Host-` 用于 `ms_rt` 被拒（R57） |
-| **U 运行环境** | PHP < 8.1 / 非 64 位 / 目录不可写 / 跨文件系统 / 锁不可用 → **启动失败**（R58） |
+| **U 运行环境** | PHP < 8.0 / 非 64 位 → 启动失败；数据库不可用 → 所有认证请求 503（R99） |
 | **V 候选意图恢复** | 阶段一写入 `replay_candidate` 后进程崩溃，期间并发刷新改变状态 → 恢复**重新判定 B9**：不中则**取消意图、不撤销**（R60）；`admin_revoke` 则直接完成 |
 | **W 一致性核对** | 已存在 `operation_id` 但 `actor_user_id`/`request_id`/`target_id` 不一致 → **保持熔断**，不删 pending（R61） |
-| **X Windows 持久化** | Windows 下锁、`rename` 覆盖、目录同步三项按实测结果验收；不得以"PHP 版本够"替代（R63/R66） |
+| **X 跨平台一致** | Windows 与 Linux 行为一致（无文件持久化路径）；同一套测试在两端结果相同（R99） |
 | **Y Cookie 生产约束** | 生产 `ms_csrf` 必须 `__Host-`；同名重复 → 拒绝；名称不符环境 → 拒绝；**Domain 属性检测不作为验收项**（不可检测，靠部署前提）（R93） |
 | **Z 时钟异常** | `now < rotated_at` → 503 + 告警；**不撤销会话、不写 `refresh_replay`**（R65） |
 | **AA 时钟优先** | 阶段一 Δ<0 → **不登记 pending**；恢复时 Δ<0 → **保留 pending 与熔断**，不撤销、不清除（R69） |
@@ -1662,14 +1535,14 @@ HTTP Worker 读取熔断状态时**必须对 `audit_breaker.lock` 加共享锁**
 | **AI Cookie 可检测性** | 重复同名可检测（原始 Cookie 头计数）；**Domain 属性不可检测**；子域隔离靠部署约束（R78） |
 | **AJ 哈希比较** | 条件更新用 `CAST(... AS BINARY)`；并发改密时影响 0 行且不影响登录（R79） |
 | **AK 候选恢复全量复核** | 候选 pending 存在期间 Session 被超时/并发终止、用户被禁用、或事务已提交但 pending 未删 → 恢复时 **B1–B11 复核**：非 B9 一律取消候选，**不写 `refresh_replay`**（R84） |
-| **AL 人工恢复** | 备份只读、禁止先删台账；未核实条目 → 保持熔断；全部处置后由 `auth:audit-recover` 解除哨兵（R85） |
+| **AL 人工恢复** | 只读导出 pending 与审计、禁止先删 pending；未核实条目 → 保持 tripped；全部处置后由 `auth:audit-recover` 解除（R85/R99） |
 | **AM Cookie 解析** | 按 Cookie Pair 精确匹配；值中含同名子串不得误判；格式非法 → 拒绝（R86） |
-| **AN 并发恢复锁后复核** | A 先提交、B 取得锁后必须用 `FOR UPDATE` 发现 A 的 `operation_id`；`meta` 不一致 → 保持熔断并保留 pending（R89） |
-| **AO 熔断读写原子可见性** | HTTP 共享锁读、CLI 排他锁写；POSIX 与 Windows 分别验证（R90） |
-| **AP 删除哨兵后 fsync 失败** | 删除 `UNHEALTHY` 后父目录 fsync 失败 → **无 `healthy.ok`**，所有 Worker 持续 503（R91） |
-| **AQ 凭证写入失败** | `healthy.ok` 写失败/校验不通过 → 持续 503，不得出现"无哨兵 + 无 pending + 放行"（R91） |
-| **AR 双重持久化失败** | **台账与哨兵都写入失败** → 返回 503 + critical + `/health` 不健康；数据库操作未开始，状态自洽（部署层摘流量）（R92） |
-| **AS 锁获取失败** | HTTP 共享锁失败或等待超时 → **503**，禁止无锁读取；锁文件缺失 → 503（R96） |
+| **AN 并发恢复** | A 先提交、B 取得 pending 行锁后必须发现 A 已写入的审计；`meta` 不一致 → 保持 tripped 并保留 pending（R89/R99） |
+| **AO 状态可见性** | trip 事务提交后，其他 Worker 的下一次请求立即 503；release 提交后立即放行；无中间态（R99） |
+| **AP trip 后崩溃** | 登记 pending 并置 tripped 后、业务事务前 kill → 重启后仍 503，恢复可补做（R99） |
+| **AQ release 失败** | 解除熔断事务失败/未满足前置 → 保持 tripped；不得出现"pending 空但 state 仍 tripped 却被放行"（R99） |
+| **AR 登记失败** | `INSERT pending` 失败（DB 故障）→ 所有认证请求 503（状态查询同样失败）；DB 恢复后重试可见（R99） |
+| **AS 状态查询失败** | 状态查询报错/超时 → **503**，禁止"查询失败即放行"；不得跨请求缓存（R99） |
 | **AT 恢复目标缺失** | `admin_revoke` 恢复时 Session/User 缺失或归属异常 → **保留 pending**、保持熔断（R95） |
 | **AU 锁后复核优先** | 初始查询与锁后 `FOR UPDATE` 结果不同 → **以锁后结果为准**；初始命中也要在锁内复核终态（R97） |
 | **AV Cookie 环境混用** | 环境与 Cookie 名称不匹配 → 拒绝；prod 配置开发名称 → 启动失败（R98） |
@@ -1694,11 +1567,11 @@ HTTP Worker 读取熔断状态时**必须对 `audit_breaker.lock` 加共享锁**
 | D-T04-10 | `sys.audit.read` 权限码 | **批准** |
 | D-T04-11 | `sys_user.id ≤ PHP_INT_MAX` + **`PHP_INT_SIZE===8` 启动检查** | **批准**（条件已满足） |
 | D-T04-12 | 审计保留期 **180 天**（`AUTH_AUDIT_RETENTION_DAYS` 可调） | **批准**（V1.0 默认值） |
-| **D-T04-13** | 两阶段意图 + 台账 + 单事务重放 + sidecar 锁 + **恢复重跑 B1–B11** | **待批准**（rc3，R84） |
-| **D-T04-14** | Cookie：Refresh `__Secure-`；CSRF 生产 `__Host-`；**Cookie Pair 精确解析 + 重复拒绝** | **待批准**（rc3，R86） |
-| **D-T04-15** | `operation_id` + **含 `meta` 的一致性核对** | **待批准**（rc3，R77/R84） |
-| **D-T04-16** | 运行环境与持久化 | **条件待确认**（平台实测作为实施门槛） |
-| **D-T04-17** | **持久熔断状态协议**：`healthy.ok` 放行凭证（ledger_hash 自失效）+ 末尾放行 + 共享/排他锁 + 失败兜底与部署摘流量（R91/R92/R96） | **待批准**（含验收 AP/AR/AS） |
+| **D-T04-13** | 两阶段意图 + **DB 状态表** + 单事务重放 + **恢复重跑 B1–B11** | **待批准**（rc6，R99） |
+| **D-T04-14** | Cookie：Refresh `__Secure-`；CSRF 生产 `__Host-`；**Cookie Pair 精确解析 + 重复拒绝** | **待批准**（rc6） |
+| **D-T04-15** | `operation_id` + **含 `meta` 的一致性核对** | **待批准**（rc6） |
+| **D-T04-16** | 运行环境：PHP ≥ 8.0、64 位、数据库可用 | **待批准**（rc6 简化，无文件持久化） |
+| **D-T04-17** | **持久熔断状态协议（DB）**：`auth_runtime_state` + `auth_pending_op`、行锁、trip 先行、release 由 CLI 独占 | **待批准**（含验收 AP/AQ/AR/AS） |
 
 ---
 
@@ -1706,13 +1579,13 @@ HTTP Worker 读取熔断状态时**必须对 `audit_breaker.lock` 加共享锁**
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R-T04-01 | 每请求 2 次查库 | 压测后再议缓存 |
-| R-T04-02 | 熔断导致认证整体不可用 | **pending 收敛 + 冷却结束 + 写入放行凭证**才恢复；未恢复持续 503；监控 pending 数量与最老条目年龄 |
+| R-T04-01 | 每请求 3 次查库（状态 + 会话 + 用户） | 压测后再议缓存；状态为单行主键查询 |
+| R-T04-02 | 熔断导致认证整体不可用 | **pending 清空 + 冷却结束 + CLI 解除**才恢复；未恢复持续 503；监控 pending 数量与最老条目年龄 |
 | R-T04-03 | 宽限期实现偏差 | S1–S6 单测 |
 | R-T04-04 | 时钟回拨 | 墙上时钟 + 30s leeway；耗时用 `hrtime` |
 | R-T04-05 | 并发刷新致单页失效 | 前端 single-flight |
 | R-T04-06 | Registry 摘录读取代价 | 文件小、解析结果可缓存 |
-| R-T04-07 | Windows ACL 未收紧 | 启动自检 + 部署清单 |
+| R-T04-07 | 密钥文件权限（POSIX）/ACL（Windows）未收紧 | 启动自检 + 部署清单 |
 | R-T04-08 | 重复键扫描与库解析字节不一致 | 先扫原始段、再做摘要比对 |
 | R-T04-09 | 审计查询自身成为攻击面 | 分页上限、时间跨度上限、读取留痕 |
 
