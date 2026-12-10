@@ -1,0 +1,294 @@
+/* 全局样式：原生 CSS，不引入任何 UI 库 / CSS 框架 */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #1f2328;
+  background: #f6f7f9;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+/* —— 布局骨架 —— */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 20px;
+  background: #1f2328;
+  color: #fff;
+}
+
+.app-brand {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.app-meta {
+  font-size: 12px;
+  opacity: 0.65;
+}
+
+.app-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.app-sidebar {
+  width: 208px;
+  flex: 0 0 208px;
+  padding: 16px;
+  background: #fff;
+  border-right: 1px solid #e3e5e8;
+}
+
+.app-sidebar-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #6b7280;
+}
+
+.app-sidebar-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  padding: 24px;
+}
+
+/* —— 页面通用 —— */
+
+.page-title {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.page-desc {
+  margin: 0 0 20px;
+  color: #57606a;
+}
+
+.page-path {
+  padding: 2px 6px;
+  background: #eef1f4;
+  border-radius: 4px;
+}
+
+.link {
+  color: #0969da;
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+/* —— 状态卡片（B1 占位，B2 接真实数据）—— */
+
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.check-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid #e3e5e8;
+  border-radius: 8px;
+}
+
+.check-name {
+  font-weight: 600;
+}
+
+.check-status {
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.check-card--pending {
+  border-style: dashed;
+}
+
+/* —— B2：工具条与按钮 —— */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.btn {
+  padding: 7px 14px;
+  font: inherit;
+  color: #1f2328;
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.btn:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.btn-link {
+  padding: 0 4px;
+  color: #0969da;
+  background: none;
+  border: none;
+  font-size: 12px;
+}
+
+/* —— B2：加载与错误 —— */
+
+.state-loading {
+  margin: 16px 0;
+  color: #6b7280;
+}
+
+.error-block {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  background: #fff5f5;
+  border: 1px solid #ffc9c9;
+  border-radius: 8px;
+}
+
+.error-message {
+  margin: 0 0 10px;
+  color: #b42318;
+  font-weight: 600;
+}
+
+.error-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+
+.error-meta dt {
+  color: #6b7280;
+}
+
+.error-meta dd {
+  margin: 0;
+}
+
+.error-request-id {
+  word-break: break-all;
+}
+
+/* —— B2：状态卡片 —— */
+
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.status-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid #e3e5e8;
+  border-left-width: 4px;
+  border-radius: 8px;
+}
+
+.status-up {
+  border-left-color: #2da44e;
+}
+
+.status-down {
+  border-left-color: #cf222e;
+}
+
+.status-name {
+  font-weight: 600;
+}
+
+.status-value {
+  font-size: 13px;
+  color: #57606a;
+}
+
+.status-latency {
+  margin-left: 8px;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.status-error {
+  font-size: 12px;
+  color: #cf222e;
+}
+
+/* —— B2：探针结果 —— */
+
+.probe-block {
+  margin-top: 8px;
+}
+
+.probe-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #57606a;
+}
+
+.probe-note {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: #2da44e;
+}
