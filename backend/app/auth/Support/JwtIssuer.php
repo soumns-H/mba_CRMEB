@@ -34,7 +34,7 @@ final class JwtIssuer
             'jti'       => Random::jti(),
         ];
 
-        $token = JWT::encode($payload, $signing['private'], 'RS256', $signing['kid']);
+        $token = JWT::encode($payload, $signing['private'], 'RS256', $signing['kid'], ['typ' => 'brandos-access+jwt']);
         return ['access_token' => $token, 'expires_in' => $ttl];
     }
 }

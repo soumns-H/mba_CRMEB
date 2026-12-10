@@ -59,6 +59,13 @@ final class ApiResponse
 
         $headers = ['Content-Type' => self::CONTENT_TYPE];
 
+        // 响应定界：显式声明正文字节长度。
+        // 与 json() 使用完全相同的 payload 与编码参数计算，保证长度与实际输出一致。
+        $encoded = json_encode($payload, self::JSON_OPTIONS);
+        if (is_string($encoded)) {
+            $headers['Content-Length'] = (string) strlen($encoded);
+        }
+
         // M9：仅在 request_id 非空时写响应头。
         // 空值头会让响应头与 body 都不含有效追踪信息，且对客户端无意义；
         // 正常 API 请求经过 RequestTrace 后必然非空，空值只出现在 CLI 守卫场景。
