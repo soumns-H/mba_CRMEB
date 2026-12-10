@@ -10,9 +10,15 @@ use app\auth\Support\Errors;
 use app\auth\Support\JwtIssuer;
 use app\auth\Support\RefreshToken;
 use app\support\ApiException;
+use app\support\ErrorCode;
 use think\facade\Db;
 
-/** Refresh 双阶段：宽限重试、轮换、重放识别（含 pending/熔断）。 */
+/**
+ * Refresh 状态机（T04 §2.4）。
+ *
+ * 锁顺序（全项目统一）：用户锁 -> Session 锁。
+ * 锁外读取只用于定位会话；最终判定一律使用事务内 lockById() 快照。
+ */
 final class RefreshService
 {
     public function __construct(
@@ -31,9 +37,9 @@ final class RefreshService
         if (!RefreshToken::formatOk($token)) {
             throw $this->invalid();
         }
+
         $hash = RefreshToken::hash($token);
         $matches = $this->sessions->findByHash($hash);
-
         if (count($matches) === 0) {
             throw $this->invalid();
         }
@@ -42,91 +48,112 @@ final class RefreshService
             throw new ApiException(Errors::REFRESH_REPLAY, '检测到刷新令牌重放', 401);
         }
 
-        $s = $matches[0];
-        $sid = (string) $s['id'];
+        $sid = (string) $matches[0]['id'];
+        $userId = (int) $matches[0]['user_id'];
         $now = $this->clock->now();
         $utc = gmdate('Y-m-d H:i:s', $now);
 
-        if ($s['status'] !== 'active') {
-            throw new ApiException(Errors::SESSION_REVOKED, '会话已失效', 401);
-        }
-        if (strtotime($s['absolute_expires_at'] . ' UTC') <= $now) {
-            $this->sessions->revoke($sid, 'timeout', $utc);
-            throw new ApiException(Errors::SESSION_REVOKED, '会话已过期', 401);
-        }
-        if ($now - strtotime($s['last_seen_at'] . ' UTC') > (int) config('auth.idle_ttl')) {
-            $this->sessions->revoke($sid, 'timeout', $utc);
-            throw new ApiException(Errors::SESSION_REVOKED, '会话已超时', 401);
-        }
-
-        $isCurrent = hash_equals((string) $s['current_token_hash'], $hash);
-
-        if (!$isCurrent) {
-            $rotatedAt = $s['rotated_at'] !== null ? strtotime($s['rotated_at'] . ' UTC') : 0;
-            $withinGrace = $rotatedAt > 0
-                && $now <= $rotatedAt + (int) config('auth.grace_seconds')
-                && (int) $s['grace_used'] === 0;
-
-            if ($withinGrace) {
-                $this->sessions->useGrace($sid, $utc);
-                $this->audit->write([
-                    'event_type'    => 'refresh_grace',
-                    'actor_user_id' => (int) $s['user_id'],
-                    'target_type'   => 'session',
-                    'target_id'     => $sid,
-                    'result'        => 'success',
-                    'request_id'    => $requestId,
-                    'ip'            => $ip,
-                    'user_agent'    => substr($ua, 0, 255),
-                ]);
-                return ['tokens' => $this->issuer->issue((int) $s['user_id'], $sid), 'refresh' => null];
-            }
-
-            $this->replay([$s], $hash, $requestId, $ip, $ua, 'prev_slot_reuse');
-            throw new ApiException(Errors::REFRESH_REPLAY, '检测到刷新令牌重放', 401);
-        }
-
         Db::startTrans();
         try {
-            $user = $this->users->lockById((int) $s['user_id']);
+            // B4 / B5：用户锁（必须在 Session 锁之前）
+            $user = $this->users->lockById($userId);
             if ($user === null || (int) $user['status'] !== 1) {
-                Db::rollback();
                 throw new ApiException(Errors::SESSION_REVOKED, '会话已失效', 401);
             }
 
-            $locked = $this->sessions->lockById($sid);
-            if ($locked === null || $locked['status'] !== 'active'
-                || !hash_equals((string) $locked['current_token_hash'], $hash)) {
-                Db::rollback();
+            // Session 锁：锁内最新快照
+            $s = $this->sessions->lockById($sid);
+            if ($s === null) {
                 throw $this->invalid();
             }
+            if ($s['status'] !== 'active') {
+                throw new ApiException(Errors::SESSION_REVOKED, '会话已失效', 401);
+            }
 
-            $newRefresh = RefreshToken::generate();
-            $this->sessions->rotate($sid, RefreshToken::hash($newRefresh), $utc);
+            if (strtotime($s['absolute_expires_at'] . ' UTC') <= $now
+                || $now - strtotime($s['last_seen_at'] . ' UTC') > (int) config('auth.idle_ttl')) {
+                $this->sessions->revoke($sid, 'timeout', $utc);
+                Db::commit();
+                throw new ApiException(Errors::SESSION_REVOKED, '会话已超时', 401);
+            }
 
-            $tokens = $this->issuer->issue((int) $s['user_id'], $sid);
-            $this->audit->write([
-                'event_type'    => 'refresh_success',
-                'actor_user_id' => (int) $s['user_id'],
-                'target_type'   => 'session',
-                'target_id'     => $sid,
-                'result'        => 'success',
-                'request_id'    => $requestId,
-                'ip'            => $ip,
-                'user_agent'    => substr($ua, 0, 255),
-            ]);
+            // T04 §14 AE：prev 存在但 rotated_at 为 NULL → 503，不判重放
+            if ($s['prev_token_hash'] !== null && $s['rotated_at'] === null) {
+                throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '认证数据异常', 503);
+            }
 
-            Db::commit();
+            $currentHash = (string) $s['current_token_hash'];
+
+            // S1：current 命中 → 正常轮换
+            if (hash_equals($currentHash, $hash)) {
+                $newRefresh = RefreshToken::generate();
+                $this->sessions->rotate($sid, RefreshToken::hash($newRefresh), $utc);
+                $tokens = $this->issuer->issue($userId, $sid);
+                $this->audit->write($this->auditRow($userId, $sid, 'refresh_success', $requestId, $ip, $ua));
+                Db::commit();
+                return ['tokens' => $tokens, 'refresh' => $newRefresh];
+            }
+
+            // S2：prev 命中且在宽限窗口 → 完整轮换（current := N2，prev 不变）
+            if ($s['prev_token_hash'] !== null && hash_equals((string) $s['prev_token_hash'], $hash)) {
+                $rotatedAt = $s['rotated_at'] !== null ? strtotime($s['rotated_at'] . ' UTC') : 0;
+                $within = $rotatedAt > 0
+                    && $now <= $rotatedAt + (int) config('auth.grace_seconds')
+                    && (int) $s['grace_used'] === 0;
+
+                if ($within) {
+                    $newRefresh = RefreshToken::generate();
+                    $rows = $this->sessions->rotateGrace(
+                        $sid,
+                        $currentHash,
+                        (string) $s['prev_token_hash'],
+                        RefreshToken::hash($newRefresh),
+                        $utc
+                    );
+                    if ($rows !== 1) {
+                        throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '认证状态并发冲突', 503);
+                    }
+
+                    $tokens = $this->issuer->issue($userId, $sid);
+                    $this->audit->write($this->auditRow($userId, $sid, 'refresh_grace', $requestId, $ip, $ua));
+                    Db::commit();
+                    return ['tokens' => $tokens, 'refresh' => $newRefresh];
+                }
+            }
         } catch (ApiException $e) {
-            Db::rollback();
+            $this->safeRollback();
             throw $e;
         } catch (\Throwable $e) {
-            Db::rollback();
-            $this->trip($sid, (int) $s['user_id'], $hash, 'current_slot', $s['rotated_at'] ?? null, (int) ($s['grace_used'] ?? 0), $requestId, 'refresh_audit_failed');
-            throw new ApiException(\app\support\ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '认证服务暂时不可用', 503, null, $e);
+            $this->safeRollback();
+            $this->trip($sid, $userId, $hash, 'current', $matches[0]['rotated_at'] ?? null, (int) ($matches[0]['grace_used'] ?? 0), $requestId, 'refresh_audit_failed');
+            throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '认证服务暂时不可用', 503, null, $e);
         }
 
-        return ['tokens' => $tokens, 'refresh' => $newRefresh];
+        // 锁内事实未能匹配任何合法分支：prev 复用且超宽限/已用宽限 → 确认重放
+        $this->replay($matches, $hash, $requestId, $ip, $ua, 'prev_slot_reuse');
+        throw new ApiException(Errors::REFRESH_REPLAY, '检测到刷新令牌重放', 401);
+    }
+
+    private function safeRollback(): void
+    {
+        try {
+            Db::rollback();
+        } catch (\Throwable $ignored) {
+        }
+    }
+
+    private function auditRow(int $userId, string $sid, string $event, string $requestId, string $ip, string $ua): array
+    {
+        return [
+            'event_type'    => $event,
+            'actor_user_id' => $userId,
+            'target_type'   => 'session',
+            'target_id'     => $sid,
+            'result'        => 'success',
+            'request_id'    => $requestId,
+            'ip'            => $ip,
+            'user_agent'    => substr($ua, 0, 255),
+        ];
     }
 
     private function replay(array $sessions, string $hash, string $requestId, string $ip, string $ua, string $why): void
@@ -134,8 +161,8 @@ final class RefreshService
         $sid = (string) $sessions[0]['id'];
         $userId = (int) $sessions[0]['user_id'];
         $rotation = $sessions[0]['rotated_at'] ?? null;
-        $slot = 'prev';
-        $this->trip($sid, $userId, $hash, $slot, $rotation, (int) ($sessions[0]['grace_used'] ?? 0), $requestId, 'refresh_replay');
+
+        $this->trip($sid, $userId, $hash, 'prev', $rotation, (int) ($sessions[0]['grace_used'] ?? 0), $requestId, 'refresh_replay');
 
         Db::startTrans();
         try {
@@ -151,36 +178,36 @@ final class RefreshService
                 'target_id'     => $sid,
                 'result'        => 'failure',
                 'request_id'    => $requestId,
-                'operation_id'  => $this->operationId($sid, $hash, $slot, $rotation),
+                'operation_id'  => $this->operationId($sid, $hash, 'prev', $rotation),
                 'ip'            => $ip,
                 'user_agent'    => substr($ua, 0, 255),
                 'meta'          => json_encode(['reason' => $why], JSON_UNESCAPED_UNICODE),
             ]);
             Db::commit();
         } catch (\Throwable $e) {
-            Db::rollback();
-            throw new ApiException(\app\support\ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '认证服务暂时不可用', 503, null, $e);
+            $this->safeRollback();
+            throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '认证服务暂时不可用', 503, null, $e);
         }
 
-        $this->pending->delete($this->operationId($sid, $hash, $slot, $rotation));
+        $this->pending->delete($this->operationId($sid, $hash, 'prev', $rotation));
     }
 
     private function trip(string $sid, int $userId, string $hash, string $slot, ?string $rotation, int $graceUsed, string $requestId, string $reason): void
     {
         $this->breaker->trip([
-            'operation_id'        => $this->operationId($sid, $hash, $slot, $rotation),
-            'intent_type'         => 'replay_candidate',
-            'request_id'          => $requestId,
-            'session_id'          => $sid,
-            'user_id'             => $userId,
-            'end_reason'          => $reason,
-            'event_type'          => 'refresh_replay',
+            'operation_id'         => $this->operationId($sid, $hash, $slot, $rotation),
+            'intent_type'          => 'replay_candidate',
+            'request_id'           => $requestId,
+            'session_id'           => $sid,
+            'user_id'              => $userId,
+            'end_reason'           => $reason,
+            'event_type'           => 'refresh_replay',
             'presented_token_hash' => $hash,
-            'observed_hash_slot'  => $slot,
-            'observed_rotated_at' => $rotation,
-            'observed_grace_used' => $graceUsed,
-            'created_at'          => gmdate('Y-m-d H:i:s', $this->clock->now()),
-            'attempts'            => 0,
+            'observed_hash_slot'   => $slot,
+            'observed_rotated_at'  => $rotation,
+            'observed_grace_used'  => $graceUsed,
+            'created_at'           => gmdate('Y-m-d H:i:s', $this->clock->now()),
+            'attempts'             => 0,
         ]);
     }
 

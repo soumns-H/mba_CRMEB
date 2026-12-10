@@ -121,4 +121,31 @@ final class SessionRepository
             ->where('status', 'active')
             ->count();
     }
+
+    /**
+     * S2 宽限轮换：条件更新。
+     * 条件：id / status=active / grace_used=0 / current 与 prev 均匹配锁内快照。
+     * prev_token_hash 保持不变；返回影响行数，由调用方负责回滚。
+     */
+    public function rotateGrace(
+        string $sid,
+        string $expectedCurrentHash,
+        string $expectedPrevHash,
+        string $newHash,
+        string $nowUtc
+    ): int {
+        return (int) Db::name('auth_session')
+            ->where('id', $sid)
+            ->where('status', 'active')
+            ->where('grace_used', 0)
+            ->where('current_token_hash', $expectedCurrentHash)
+            ->where('prev_token_hash', $expectedPrevHash)
+            ->update([
+                'current_token_hash' => $newHash,
+                'rotated_at'         => $nowUtc,
+                'grace_used'         => 1,
+                'last_seen_at'       => $nowUtc,
+                'updated_at'         => $nowUtc,
+            ]);
+    }
 }
