@@ -49,15 +49,37 @@ final class AuditRecoverCommand extends Command
 
                 $operationId = (string) $op['operation_id'];
 
-                // 1) 先确定是否本轮处理范围；未知 intent 不得被顺手清理
-                if ((string) $op['intent_type'] !== 'replay_candidate') {
+                $intent = (string) $op['intent_type'];
+                if (!in_array($intent, ['replay_candidate', 'admin_revoke'], true)) {
                     Db::rollback();
                     $blocked++;
                     continue;
                 }
 
-                // 2) 已有审计 → 一致性核对
+                // 重试上限：单条连续失败 5 次后停止机会式重试
+                if ((int) ($op['attempts'] ?? 0) >= 5) {
+                    Db::rollback();
+                    $blocked++;
+                    continue;
+                }
+
                 $existing = $auditRepo->byOperation($operationId, true);
+
+                if ($intent === 'admin_revoke') {
+                    $verdict = $this->recoverAdminRevoke($op, $existing, $users, $sessions, $auditRepo);
+                    if ($verdict === 'done') {
+                        Db::commit();
+                        $pendingRepo->delete($operationId);
+                        $revoked++;
+                    } else {
+                        Db::rollback();
+                        $pendingRepo->incrementAttempts($operationId);
+                        $blocked++;
+                    }
+                    continue;
+                }
+
+                // 2) replay_candidate：已有审计 → 一致性核对
                 if ($existing !== null) {
                     if ($this->consistencyOk($op, $existing, $sessions)) {
                         $pendingRepo->delete($operationId);
@@ -65,6 +87,7 @@ final class AuditRecoverCommand extends Command
                         $cancelled++;
                     } else {
                         Db::rollback();
+                        $pendingRepo->incrementAttempts($operationId);
                         $blocked++;
                     }
                     continue;
@@ -233,5 +256,121 @@ final class AuditRecoverCommand extends Command
         }
 
         return true;
+    }
+
+    /**
+     * admin_revoke 恢复：锁内复核后决定撤销 / already_terminated / blocked。
+     * @return string done|blocked
+     */
+    private function recoverAdminRevoke(
+        array $op,
+        ?array $audit,
+        \app\auth\Repository\UserRepository $users,
+        \app\auth\Repository\SessionRepository $sessions,
+        \app\auth\Repository\AuditRepository $auditRepo
+    ): string {
+        $uid = (int) $op['user_id'];
+        $sid = (string) $op['session_id'];
+        $actor = $op['actor_user_id'];
+
+        if ($actor === null || (int) $actor <= 0) {
+            return 'blocked';
+        }
+
+        // 锁顺序：User -> Session（操作者与目标用户都需锁定时按 ID 升序，避免死锁）
+        $ids = [(int) $actor, $uid];
+        sort($ids);
+        $locked = [];
+        foreach (array_unique($ids) as $id) {
+            $locked[$id] = $users->lockById($id);
+        }
+        if ($locked[(int) $actor] === null || $locked[$uid] === null) {
+            return 'blocked';
+        }
+
+        $session = $sessions->lockById($sid);
+        if ($session === null || (int) $session['user_id'] !== $uid) {
+            return 'blocked';
+        }
+
+        $status = (string) $session['status'];
+        $endReason = (string) ($session['end_reason'] ?? '');
+        if (!in_array($status, ['active', 'revoked', 'expired'], true)) {
+            return 'blocked';
+        }
+
+        if ($audit !== null) {
+            return $this->adminConsistencyOk($op, $audit, $session) ? 'done' : 'blocked';
+        }
+
+        if ($status === 'active') {
+            $sessions->revoke($sid, 'admin_revoked', gmdate('Y-m-d H:i:s'));
+            $auditRepo->insert($this->adminAuditRow($op, 'admin_revoked', null));
+            return 'done';
+        }
+
+        if ($endReason === '') {
+            return 'blocked';
+        }
+        $auditRepo->insert($this->adminAuditRow($op, 'already_terminated', $endReason));
+        return 'done';
+    }
+
+    private function adminAuditRow(array $op, string $reason, ?string $fromReason): array
+    {
+        $meta = ['reason' => $reason];
+        if ($fromReason !== null) {
+            $meta['from_reason'] = $fromReason;
+        }
+
+        return [
+            'event_type'    => 'session_revoked',
+            'actor_user_id' => (int) $op['actor_user_id'],
+            'target_type'   => 'session',
+            'target_id'     => (string) $op['session_id'],
+            'result'        => 'success',
+            'request_id'    => (string) $op['request_id'],
+            'operation_id'  => (string) $op['operation_id'],
+            'ip'            => '',
+            'user_agent'    => '',
+            'meta'          => json_encode($meta, JSON_UNESCAPED_UNICODE),
+        ];
+    }
+
+    /** admin_revoke 已有审计的一致性核对。 */
+    private function adminConsistencyOk(array $op, array $audit, array $session): bool
+    {
+        $expected = [
+            'operation_id'  => (string) $op['operation_id'],
+            'event_type'    => 'session_revoked',
+            'target_type'   => 'session',
+            'target_id'     => (string) $op['session_id'],
+            'actor_user_id' => (int) $op['actor_user_id'],
+            'request_id'    => (string) $op['request_id'],
+            'result'        => 'success',
+        ];
+        foreach ($expected as $field => $value) {
+            if ((string) ($audit[$field] ?? '') !== (string) $value) {
+                return false;
+            }
+        }
+
+        $meta = json_decode((string) ($audit['meta'] ?? ''), true);
+        if (!is_array($meta)) {
+            return false;
+        }
+        $reason = (string) ($meta['reason'] ?? '');
+        $status = (string) $session['status'];
+        $endReason = (string) ($session['end_reason'] ?? '');
+
+        if ($reason === 'admin_revoked') {
+            return $status === 'revoked' && $endReason === 'admin_revoked';
+        }
+        if ($reason === 'already_terminated') {
+            return in_array($status, ['revoked', 'expired'], true)
+                && (string) ($meta['from_reason'] ?? '') === $endReason;
+        }
+
+        return false;
     }
 }

@@ -32,4 +32,10 @@ final class PendingOpRepository
     {
         return Db::name('auth_pending_op')->count();
     }
+
+    /** 恢复失败计数（T04 §7.5.3 重试上限）。 */
+    public function incrementAttempts(string $operationId): void
+    {
+        Db::name('auth_pending_op')->where('operation_id', $operationId)->inc('attempts')->update();
+    }
 }

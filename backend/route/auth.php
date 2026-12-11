@@ -17,4 +17,5 @@ Route::group('api/v1/auth', function () {
     Route::get('me', MeController::class . '@show');
     Route::get('sessions', SessionController::class . '@index');
     Route::delete('sessions/:sid', SessionController::class . '@destroy');
+    Route::delete('users/:uid/sessions/:sid', SessionController::class . '@adminDestroy');
 })->middleware(AccessGuard::class);

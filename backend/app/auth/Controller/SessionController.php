@@ -48,4 +48,21 @@ final class SessionController
 
         return ApiResponse::success(null);
     }
+
+    /** 管理员撤销指定用户的指定会话（sys.session.revoke）。 */
+    public function adminDestroy(Request $request, string $uid, string $sid): Response
+    {
+        $ctx = $request->sessionContext;
+
+        app(\app\auth\Service\SessionRevokeService::class)->adminRevoke(
+            $ctx->userId,
+            (int) $uid,
+            $sid,
+            (string) $request->requestId,
+            (string) $request->ip(),
+            (string) $request->header('user-agent', '')
+        );
+
+        return ApiResponse::success(null);
+    }
 }
