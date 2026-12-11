@@ -3,6 +3,7 @@
 namespace app\auth\Service;
 
 use think\facade\Db;
+use think\facade\Log;
 
 /**
  * 菜单树（T02/T03/T04 §10.3）。
@@ -71,9 +72,11 @@ final class MenuResolver
             return $allowed[$id];
         }
         if (!isset($byId[$id])) {
+            Log::warning('menu parent missing: menu_id=' . $id);
             return $allowed[$id] = false; // 父节点缺失
         }
         if (isset($path[$id])) {
+            Log::warning('menu cycle detected: menu_id=' . $id);
             return $allowed[$id] = false; // 环
         }
 

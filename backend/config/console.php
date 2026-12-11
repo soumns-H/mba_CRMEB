@@ -8,5 +8,6 @@ return [
     'commands' => [
         \app\auth\Command\KeyGenerateCommand::class,
         \app\auth\Command\AuditRecoverCommand::class,
+        \app\auth\Command\PermissionSyncCommand::class,
     ],
 ];

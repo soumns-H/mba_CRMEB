@@ -32,3 +32,5 @@ Route::group('api/v1', function () {
 // 严禁在此处产出响应：一旦 return json()，非 API 路径会被误伤成 JSON。
 
 require __DIR__ . '/auth.php';
+
+require __DIR__ . '/system.php';

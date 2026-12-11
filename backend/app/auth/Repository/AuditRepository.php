@@ -20,4 +20,41 @@ final class AuditRepository
         $row = $q->find();
         return $row ?: null;
     }
+
+    /**
+     * @param array{from?:string,to?:string,event_type?:string,actor_user_id?:int,request_id?:string} $filters
+     * @return array{rows: array<int, array<string,mixed>>, total: int}
+     */
+    public function search(array $filters, int $page, int $pageSize): array
+    {
+        $build = function () use ($filters) {
+            $q = Db::name('auth_audit_log');
+            if (isset($filters['from'])) {
+                $q->where('created_at', '>=', $filters['from']);
+            }
+            if (isset($filters['to'])) {
+                $q->where('created_at', '<=', $filters['to']);
+            }
+            if (isset($filters['event_type'])) {
+                $q->where('event_type', $filters['event_type']);
+            }
+            if (isset($filters['actor_user_id'])) {
+                $q->where('actor_user_id', $filters['actor_user_id']);
+            }
+            if (isset($filters['request_id'])) {
+                $q->where('request_id', $filters['request_id']);
+            }
+            return $q;
+        };
+
+        $total = (int) $build()->count();
+        $rows = $build()
+            ->order('created_at', 'desc')
+            ->order('id', 'desc')
+            ->page($page, $pageSize)
+            ->select()
+            ->toArray();
+
+        return ['rows' => $rows, 'total' => $total];
+    }
 }
