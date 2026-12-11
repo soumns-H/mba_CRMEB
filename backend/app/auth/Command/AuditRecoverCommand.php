@@ -134,6 +134,12 @@ final class AuditRecoverCommand extends Command
             } catch (\Throwable $e) {
                 Db::rollback();
                 $failed++;
+                // 异常路径同样累计 attempts（T04 §7.5.3）；计数失败不得删除 pending 或释放熔断
+                try {
+                    $pendingRepo->incrementAttempts((string) $row['operation_id']);
+                } catch (\Throwable $countError) {
+                    $output->writeln('<error>attempts update failed: ' . $row['operation_id'] . '</error>');
+                }
                 $output->writeln('<error>failed: ' . $row['operation_id'] . ' ' . $e->getMessage() . '</error>');
             }
         }
