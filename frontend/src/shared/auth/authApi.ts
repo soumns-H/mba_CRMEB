@@ -40,6 +40,7 @@ export interface AuthApi {
   login(username: string, password: string): Promise<AuthUser>
   logout(): Promise<void>
   me(): Promise<MePayload>
+  changePassword(oldPassword: string, newPassword: string): Promise<void>
 }
 
 function bearer(token: string): Record<string, string> {
@@ -96,6 +97,15 @@ export function createAuthApi(
 
     async me(): Promise<MePayload> {
       return authed((token) => client.get<MePayload>('/auth/me', { headers: bearer(token) }))
+    },
+
+    async changePassword(oldPassword: string, newPassword: string): Promise<void> {
+      await authed((token) =>
+        client.post<null>('/auth/change-password', {
+          headers: bearer(token),
+          body: { old_password: oldPassword, new_password: newPassword },
+        }),
+      )
     },
 
     async logout(): Promise<void> {

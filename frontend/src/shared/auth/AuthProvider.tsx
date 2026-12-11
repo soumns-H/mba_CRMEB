@@ -27,6 +27,8 @@ interface AuthContextValue extends AuthState {
   login(username: string, password: string): Promise<void>
   logout(): Promise<void>
   reload(): Promise<void>
+  resetAuth(): void
+  changePassword(oldPassword: string, newPassword: string): Promise<void>
   hasPermission(code: string): boolean
 }
 
@@ -103,15 +105,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const resetAuth = useCallback(() => {
+    tokenStore.clear()
+    setState({
+      status: 'anonymous',
+      user: null,
+      permissions: [],
+      menus: [],
+      error: null,
+    })
+  }, [])
+
+  const changePassword = useCallback(
+    async (oldPassword: string, newPassword: string) => {
+      await authApi.changePassword(oldPassword, newPassword)
+      // 后端已清除 Refresh/CSRF Cookie；前端同步清空，避免用旧 Token 自动续期
+      resetAuth()
+    },
+    [resetAuth],
+  )
+
   const value = useMemo<AuthContextValue>(
     () => ({
       ...state,
       login,
       logout,
       reload,
+      resetAuth,
+      changePassword,
       hasPermission: (code: string) => state.permissions.includes(code),
     }),
-    [state, login, logout, reload],
+    [state, login, logout, reload, resetAuth, changePassword],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
