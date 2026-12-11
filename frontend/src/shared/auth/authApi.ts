@@ -1,5 +1,6 @@
 import type { ApiClient } from '../api'
 import { NormalizedError } from '../api'
+import { emitAuthFailure } from './authEvents'
 import { AuthRefreshError } from './refresh'
 import type { RefreshCoordinator } from './refreshCoordinator'
 import { tokenStore } from './tokenStore'
@@ -47,6 +48,10 @@ function bearer(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}` }
 }
 
+function is401(error: unknown): boolean {
+  return error instanceof NormalizedError && error.httpStatus === 401
+}
+
 export function createAuthApi(
   client: ApiClient,
   coordinator: RefreshCoordinator<string>,
@@ -68,23 +73,50 @@ export function createAuthApi(
   }
 
   async function authed<T>(call: (token: string) => Promise<T>): Promise<T> {
-    let token = tokenStore.get() ?? (await obtainToken())
+    let token = tokenStore.get()
+    if (token === null) {
+      try {
+        token = await obtainToken()
+      } catch (error) {
+        if (is401(error)) {
+          emitAuthFailure()
+        }
+        throw error
+      }
+    }
 
     try {
       return await call(token)
     } catch (error) {
-      if (!(error instanceof NormalizedError) || error.httpStatus !== 401) {
+      if (!is401(error)) {
         throw error
       }
 
       // 迟到的 401：若 Token 已被其他请求刷新，直接用当前 Token 重试，不再刷新
       const latest = tokenStore.get()
+      let retryToken: string
       if (latest !== null && latest !== token) {
-        return call(latest)
+        retryToken = latest
+      } else {
+        try {
+          retryToken = await obtainToken()
+        } catch (refreshError) {
+          if (is401(refreshError)) {
+            emitAuthFailure()
+          }
+          throw refreshError
+        }
       }
 
-      token = await obtainToken()
-      return call(token)
+      try {
+        return await call(retryToken)
+      } catch (retryError) {
+        // 刷新后仍 401 → 认证最终失效（只有这里触发全局登出）
+        if (is401(retryError)) {
+          emitAuthFailure()
+        }
+        throw retryError
+      }
     }
   }
 

@@ -311,3 +311,8 @@ code {
 .login-link { border: 0; background: transparent; color: #1f6feb; cursor: pointer; font-size: 13px; }
 .state-error { padding: 24px; }
 .state-error button { margin-top: 8px; padding: 6px 12px; cursor: pointer; }
+.notice-stack { position: fixed; top: 16px; right: 16px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
+.notice-item { padding: 10px 12px; border-radius: 6px; background: #fff3e0; border: 1px solid #ffb74d; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.notice-message { margin: 0 0 6px; font-size: 14px; }
+.notice-meta { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 12px; color: #6b6b6b; }
+.notice-meta button { margin-left: auto; border: 0; background: transparent; color: #1f6feb; cursor: pointer; }

@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { api } from '../api'
 import { createAuthApi, type AuthUser, type MenuNode } from './authApi'
+import { onAuthFailure, onPasswordChangeRequired } from './authEvents'
 import { AuthRefreshError, refreshAccessToken } from './refresh'
 import { createRefreshCoordinator } from './refreshCoordinator'
 import { tokenStore } from './tokenStore'
@@ -32,7 +33,7 @@ interface AuthContextValue extends AuthState {
   hasPermission(code: string): boolean
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null)
+export const AuthContext = createContext<AuthContextValue | null>(null)
 
 const coordinator = createRefreshCoordinator<string>(() => refreshAccessToken(api))
 const authApi = createAuthApi(api, coordinator)
@@ -123,6 +124,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resetAuth()
     },
     [resetAuth],
+  )
+
+  // 认证最终失效（刷新失败 / 重试仍 401）→ 统一清空状态，由 RequireAuth 跳登录
+  useEffect(() => onAuthFailure(() => resetAuth()), [resetAuth])
+
+  // 后端要求强制改密（如权限门禁返回 AUTH_PASSWORD_CHANGE_REQUIRED）→ 重新拉取 /auth/me
+  useEffect(
+    () =>
+      onPasswordChangeRequired(() => {
+        void reload()
+      }),
+    [reload],
   )
 
   const value = useMemo<AuthContextValue>(
