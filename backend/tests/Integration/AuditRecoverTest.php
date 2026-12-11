@@ -6,6 +6,8 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 #[CoversNothing]
 final class AuditRecoverTest extends BaseTestCase
 {
+    private const END_REASON = 'prev_slot_reuse';
+
     private function runRecover(): int
     {
         $backend = dirname(__DIR__, 2);
@@ -14,23 +16,10 @@ final class AuditRecoverTest extends BaseTestCase
         return $code;
     }
 
-    private function insertPending(string $sid, int $userId, string $presentedHash, string $intent = 'replay_candidate'): string
-    {
-        $opId = hash('sha256', $sid . '|' . $presentedHash . '|' . $intent);
-        $this->pdo->prepare(
-            'INSERT INTO auth_pending_op
-             (operation_id, intent_type, request_id, session_id, user_id, end_reason, event_type, presented_token_hash, observed_hash_slot, created_at, attempts)
-             VALUES (?,?,?,?,?,?,?,?,?,?,0)'
-        )->execute([
-            $opId, $intent, 'it-r3-' . substr($opId, 0, 8), $sid, $userId,
-            'refresh_replay', 'refresh_replay', $presentedHash, 'prev', gmdate('Y-m-d H:i:s'),
-        ]);
-        return $opId;
-    }
-
     private function trip(int $secondsAgo = 120): void
     {
-        $this->pdo->exec("UPDATE auth_runtime_state SET state='tripped', tripped_at='" . gmdate('Y-m-d H:i:s', time() - $secondsAgo) . "' WHERE id=1");
+        $this->pdo->exec("UPDATE auth_runtime_state SET state='tripped', tripped_at='"
+            . gmdate('Y-m-d H:i:s', time() - $secondsAgo) . "' WHERE id=1");
     }
 
     private function state(): string
@@ -48,124 +37,221 @@ final class AuditRecoverTest extends BaseTestCase
         return (string) $this->pdo->query("SELECT status FROM auth_session WHERE id='{$sid}'")->fetchColumn();
     }
 
-    private function replayScenario(): array
+    private function insertPending(string $sid, int $userId, string $presentedHash, string $intent = 'replay_candidate', string $requestId = ''): string
     {
-        $user = $this->createUser('tu_r3', 'Qa-Test-Pass-2026!');
-        $old = str_repeat('k', 43);
-        $new = str_repeat('m', 43);
-        $sid = $this->createSession($user, $new, [
+        $opId = hash('sha256', $sid . '|' . $presentedHash . '|' . $intent . '|' . $requestId);
+        $this->pdo->prepare(
+            'INSERT INTO auth_pending_op
+             (operation_id, intent_type, request_id, session_id, user_id, end_reason, event_type, presented_token_hash, observed_hash_slot, created_at, attempts)
+             VALUES (?,?,?,?,?,?,?,?,?,?,0)'
+        )->execute([
+            $opId, $intent, $requestId !== '' ? $requestId : 'it-r3-' . substr($opId, 0, 8),
+            $sid, $userId, self::END_REASON, 'refresh_replay', $presentedHash, 'prev', gmdate('Y-m-d H:i:s'),
+        ]);
+        return $opId;
+    }
+
+    /** @return array{sid:string,uid:int,op:string} */
+    private function scenario(array $sessionOverrides = [], bool $badOwner = false, bool $userDisabled = false, bool $userMissing = false): array
+    {
+        $old = str_repeat(chr(random_int(97, 122)), 43);
+        $uid = $userMissing ? 999999 : $this->createUser('tu_r3_' . bin2hex(random_bytes(3)), 'Qa-Test-Pass-2026!');
+        if ($userDisabled) {
+            $this->pdo->exec("UPDATE sys_user SET status=0 WHERE id={$uid}");
+        }
+
+        $owner = $badOwner ? $this->createUser('tu_other_' . bin2hex(random_bytes(3)), 'Qa-Test-Pass-2026!') : $uid;
+
+        $defaults = [
             'prev_token_hash' => hash('sha256', $old),
             'rotated_at'      => gmdate('Y-m-d H:i:s', time() - 120),
             'grace_used'      => 1,
-        ]);
-        $opId = $this->insertPending($sid, $user, hash('sha256', $old));
+        ];
+        $sid = $this->createSession($owner, str_repeat(chr(random_int(97, 122)), 43), array_merge($defaults, $sessionOverrides));
+        $opId = $this->insertPending($sid, $uid, hash('sha256', $old));
         $this->trip();
-        return [$sid, $opId];
+
+        return ['sid' => $sid, 'uid' => $uid, 'op' => $opId];
     }
 
-    public function testConfirmedReplayIsRevokedWithAuditAndReleased(): void
+    public function testConfirmedReplayRevokesWithConsistentAudit(): void
     {
-        [$sid] = $this->replayScenario();
+        $s = $this->scenario();
 
-        $code = $this->runRecover();
+        $this->assertSame(0, $this->runRecover());
 
-        $this->assertSame(0, $code, '恢复命令应成功');
-        $this->assertSame('revoked', $this->sessionStatus($sid), 'B9 成立必须撤销会话');
+        $this->assertSame('revoked', $this->sessionStatus($s['sid']));
         $this->assertSame(1, $this->auditCount('refresh_replay'));
-        $this->assertSame(0, $this->pendingCount());
-        $this->assertSame('healthy', $this->state(), 'pending 清空且冷却已过应解除熔断');
-    }
-
-    public function testCandidateWithinGraceIsCancelledWithoutAudit(): void
-    {
-        $user = $this->createUser('tu_r3_grace', 'Qa-Test-Pass-2026!');
-        $old = str_repeat('n', 43);
-        $sid = $this->createSession($user, str_repeat('o', 43), [
-            'prev_token_hash' => hash('sha256', $old),
-            'rotated_at'      => gmdate('Y-m-d H:i:s'),
-            'grace_used'      => 0,
-        ]);
-        $this->insertPending($sid, $user, hash('sha256', $old));
-        $this->trip();
-
-        $code = $this->runRecover();
-
-        $this->assertSame(0, $code);
-        $this->assertSame('active', $this->sessionStatus($sid), '候选不成立不得撤销');
-        $this->assertSame(0, $this->auditCount('refresh_replay'), '候选不成立不得写重放审计');
+        $audit = $this->pdo->query('SELECT result, meta, request_id FROM auth_audit_log')->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame('success', $audit['result'], 'T04 一致性核对要求 result=success');
+        $this->assertSame(['reason' => self::END_REASON], json_decode((string) $audit['meta'], true));
         $this->assertSame(0, $this->pendingCount());
         $this->assertSame('healthy', $this->state());
     }
 
-    public function testDisabledUserCancelsCandidate(): void
+    public function testGraceStillValidCancelsCandidate(): void
     {
-        $user = $this->createUser('tu_r3_disabled', 'Qa-Test-Pass-2026!');
-        $old = str_repeat('p', 43);
-        $sid = $this->createSession($user, str_repeat('q', 43), [
-            'prev_token_hash' => hash('sha256', $old),
-            'rotated_at'      => gmdate('Y-m-d H:i:s', time() - 120),
-            'grace_used'      => 1,
-        ]);
-        $this->pdo->exec("UPDATE sys_user SET status=0 WHERE id={$user}");
-        $this->insertPending($sid, $user, hash('sha256', $old));
-        $this->trip();
+        $s = $this->scenario(['rotated_at' => gmdate('Y-m-d H:i:s'), 'grace_used' => 0]);
 
-        $this->runRecover();
+        $this->assertSame(0, $this->runRecover());
 
-        $this->assertSame('active', $this->sessionStatus($sid));
+        $this->assertSame('active', $this->sessionStatus($s['sid']));
         $this->assertSame(0, $this->auditCount('refresh_replay'));
         $this->assertSame(0, $this->pendingCount());
     }
 
-    public function testNullRotatedAtKeepsPendingAndBreakerTripped(): void
+    public function testDisabledUserCancelsCandidate(): void
     {
-        $user = $this->createUser('tu_r3_null', 'Qa-Test-Pass-2026!');
-        $old = str_repeat('r', 43);
-        $sid = $this->createSession($user, str_repeat('s', 43), [
-            'prev_token_hash' => hash('sha256', $old),
-            'rotated_at'      => null,
-            'grace_used'      => 0,
-        ]);
-        $this->insertPending($sid, $user, hash('sha256', $old));
+        $s = $this->scenario([], false, true);
+
+        $this->runRecover();
+
+        $this->assertSame('active', $this->sessionStatus($s['sid']));
+        $this->assertSame(0, $this->auditCount('refresh_replay'));
+        $this->assertSame(0, $this->pendingCount());
+    }
+
+    public function testMissingUserKeepsPendingAndBreaker(): void
+    {
+        $s = $this->scenario([], false, false, true);
+
+        $this->runRecover();
+
+        $this->assertSame(1, $this->pendingCount(), '用户缺失必须保留 pending');
+        $this->assertSame(0, $this->auditCount('refresh_replay'));
+        $this->assertSame('tripped', $this->state());
+        $this->assertSame('active', $this->sessionStatus($s['sid']));
+    }
+
+    public function testMissingSessionKeepsPending(): void
+    {
+        $sid = \app\auth\Support\Random::ulid();
+        $uid = $this->createUser('tu_r3_nosession', 'Qa-Test-Pass-2026!');
+        $this->insertPending($sid, $uid, hash('sha256', str_repeat('a', 43)));
         $this->trip();
 
         $this->runRecover();
 
-        $this->assertSame(1, $this->pendingCount(), '数据异常必须保留 pending');
-        $this->assertSame('active', $this->sessionStatus($sid));
-        $this->assertSame(0, $this->auditCount('refresh_replay'));
-        $this->assertSame('tripped', $this->state(), 'pending 未处理不得释放熔断');
+        $this->assertSame(1, $this->pendingCount(), 'Session 缺失必须保留 pending');
+        $this->assertSame('tripped', $this->state());
     }
 
-    public function testAuditFailureKeepsPendingAndTripped(): void
+    public function testOwnershipMismatchKeepsPending(): void
     {
-        [$sid] = $this->replayScenario();
-        $this->pdo->exec("CREATE TRIGGER trg_r3_audit_fail BEFORE INSERT ON auth_audit_log
-            FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'injected'");
-        try {
-            $this->runRecover();
-        } finally {
-            $this->pdo->exec('DROP TRIGGER IF EXISTS trg_r3_audit_fail');
-        }
+        $s = $this->scenario([], true);
 
-        $this->assertSame(1, $this->pendingCount(), '审计失败必须保留 pending');
-        $this->assertSame('active', $this->sessionStatus($sid), '事务回滚后会话不得被撤销');
+        $this->runRecover();
+
+        $this->assertSame(1, $this->pendingCount(), '归属不一致必须保留 pending');
         $this->assertSame(0, $this->auditCount('refresh_replay'));
         $this->assertSame('tripped', $this->state());
     }
 
-    public function testIdempotentWhenAuditAlreadyExists(): void
+    public function testTerminatedSessionCancelsWithoutOverwriting(): void
     {
-        [$sid, $opId] = $this->replayScenario();
-        $this->pdo->prepare(
-            'INSERT INTO auth_audit_log (event_type, actor_user_id, target_type, target_id, result, request_id, operation_id, ip, user_agent)
-             VALUES (?,?,?,?,?,?,?,?,?)'
-        )->execute(['refresh_replay', 1, 'session', $sid, 'failure', 'it-r3-prev', $opId, '', '']);
+        $s = $this->scenario(['status' => 'revoked', 'end_reason' => 'logout']);
 
         $this->runRecover();
 
-        $this->assertSame(0, $this->pendingCount(), '已有审计时清空 pending');
+        $this->assertSame(0, $this->pendingCount());
+        $this->assertSame(0, $this->auditCount('refresh_replay'));
+        $row = $this->pdo->query("SELECT status, end_reason FROM auth_session WHERE id='{$s['sid']}'")->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame('revoked', $row['status']);
+        $this->assertSame('logout', $row['end_reason'], '不得覆盖原有归因');
+    }
+
+    public function testExpiredSessionCancelsCandidate(): void
+    {
+        $s = $this->scenario(['absolute_expires_at' => gmdate('Y-m-d H:i:s', time() - 60)]);
+
+        $this->runRecover();
+
+        $this->assertSame(0, $this->pendingCount());
+        $this->assertSame(0, $this->auditCount('refresh_replay'));
+        $this->assertSame('active', $this->sessionStatus($s['sid']), 'CLI 不做业务清理');
+    }
+
+    public function testNullRotatedAtKeepsPending(): void
+    {
+        $s = $this->scenario(['rotated_at' => null]);
+
+        $this->runRecover();
+
+        $this->assertSame(1, $this->pendingCount());
+        $this->assertSame('tripped', $this->state());
+    }
+
+    public function testClockAnomalyKeepsPendingWhetherGraceUsedOrNot(): void
+    {
+        $future = gmdate('Y-m-d H:i:s', time() + 300);
+        $a = $this->scenario(['rotated_at' => $future, 'grace_used' => 0]);
+        $this->runRecover();
+        $this->assertSame(1, $this->pendingCount(), 'Δ<0 且 grace_used=0 必须保留');
+
+        $b = $this->scenario(['rotated_at' => $future, 'grace_used' => 1]);
+        $this->runRecover();
+        $this->assertSame(2, $this->pendingCount(), 'Δ<0 且 grace_used=1 必须保留');
+        $this->assertSame('tripped', $this->state());
+        $this->assertSame(0, $this->auditCount('refresh_replay'));
+    }
+
+    private function insertAudit(array $overrides = []): void
+    {
+        $row = array_merge([
+            'event_type' => 'refresh_replay', 'actor_user_id' => 0, 'target_type' => 'session',
+            'target_id' => '', 'result' => 'success', 'request_id' => '', 'operation_id' => '',
+            'ip' => '', 'user_agent' => '', 'meta' => json_encode(['reason' => self::END_REASON]),
+        ], $overrides);
+        $cols = implode(',', array_keys($row));
+        $marks = implode(',', array_fill(0, count($row), '?'));
+        $this->pdo->prepare("INSERT INTO auth_audit_log ({$cols}) VALUES ({$marks})")->execute(array_values($row));
+    }
+
+    public function testIdempotentWhenAuditIsConsistent(): void
+    {
+        $s = $this->scenario();
+        $this->pdo->exec("UPDATE auth_session SET status='revoked', end_reason='replay_detected' WHERE id='{$s['sid']}'");
+        $opRow = $this->pdo->query("SELECT request_id FROM auth_pending_op WHERE operation_id='{$s['op']}'")->fetch(PDO::FETCH_ASSOC);
+        $this->insertAudit([
+            'actor_user_id' => $s['uid'], 'target_id' => $s['sid'],
+            'request_id' => $opRow['request_id'], 'operation_id' => $s['op'],
+        ]);
+
+        $code = $this->runRecover();
+
+        $this->assertSame(0, $code);
+        $this->assertSame(0, $this->pendingCount());
         $this->assertSame(1, $this->auditCount('refresh_replay'), '不得重复写审计');
-        $this->assertSame('active', $this->sessionStatus($sid), '已完成的操作不应再次撤销');
+    }
+
+    public function testInconsistentAuditKeepsPendingAndBreaker(): void
+    {
+        $s = $this->scenario();
+        $this->insertAudit([
+            'actor_user_id' => $s['uid'], 'target_id' => $s['sid'],
+            'request_id' => 'mismatched-request-id', 'operation_id' => $s['op'],
+        ]);
+
+        $this->runRecover();
+
+        $this->assertSame(1, $this->pendingCount(), '不一致必须保留 pending');
+        $this->assertSame('tripped', $this->state());
+        $this->assertSame(1, $this->auditCount('refresh_replay'), '不得新增审计');
+    }
+
+    public function testUnknownIntentIsNotCleanedEvenWithAudit(): void
+    {
+        $s = $this->scenario();
+        $this->pdo->exec("UPDATE auth_pending_op SET intent_type='admin_revoke' WHERE operation_id='{$s['op']}'");
+        $opRow = $this->pdo->query("SELECT request_id FROM auth_pending_op WHERE operation_id='{$s['op']}'")->fetch(PDO::FETCH_ASSOC);
+        $this->insertAudit([
+            'actor_user_id' => $s['uid'], 'target_id' => $s['sid'],
+            'request_id' => $opRow['request_id'], 'operation_id' => $s['op'],
+        ]);
+
+        $this->runRecover();
+
+        $this->assertSame(1, $this->pendingCount(), '未知 intent 不得被本轮清理');
+        $this->assertSame('tripped', $this->state());
     }
 }

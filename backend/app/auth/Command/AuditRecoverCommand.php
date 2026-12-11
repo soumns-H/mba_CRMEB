@@ -13,21 +13,17 @@ use think\console\Output;
 use think\facade\Db;
 
 /**
- * Pending 恢复（T04 R84）。
+ * Pending 恢复（T04 §7.5.3 / R84 / R88）。
  *
- * 规则：
- *  - 只处理 replay_candidate；其他意图保持 pending（批次 3 再处理 admin_revoke）。
- *  - 锁顺序：User -> Session。
- *  - 锁内重读事实，重跑 B1–B11 相关判定；只有 B9 仍成立才撤销 + 写 refresh_replay 审计。
- *  - 候选不成立：仅删除 pending，不写重放审计、不撤销。
- *  - 异常/数据异常/审计失败：保留 pending，保持 tripped。
- *  - 幂等：已存在同 operation_id 审计时，仅清理 pending。
+ * 顺序：pending 行锁 → 审计行锁与一致性核对 → intent 分派 → User 锁 → Session 锁 → 锁内事实复核。
+ * 缺失/归属异常/时间异常 → 保留 pending 并保持熔断；已终止/禁用/摘要换代/超期/宽限有效 → 取消候选。
+ * 只有确认 B9 才撤销 + 写 refresh_replay 审计（result=success, meta.reason=end_reason）。
  */
 final class AuditRecoverCommand extends Command
 {
     protected function configure(): void
     {
-        $this->setName('auth:audit-recover')->setDescription('Recover pending auth operations (T04 R84)');
+        $this->setName('auth:audit-recover')->setDescription('Recover pending auth operations (T04 R84/R88)');
     }
 
     protected function execute(Input $input, Output $output): int
@@ -37,13 +33,12 @@ final class AuditRecoverCommand extends Command
         $sessions = app(SessionRepository::class);
         $users = app(UserRepository::class);
 
-        $rows = $pendingRepo->all();
         $revoked = 0;
         $cancelled = 0;
         $blocked = 0;
         $failed = 0;
 
-        foreach ($rows as $row) {
+        foreach ($pendingRepo->all() as $row) {
             Db::startTrans();
             try {
                 $op = $pendingRepo->lockOp((string) $row['operation_id']);
@@ -54,24 +49,30 @@ final class AuditRecoverCommand extends Command
 
                 $operationId = (string) $op['operation_id'];
 
-                // 幂等：审计已存在 → 已完成，仅清理 pending
-                if ($auditRepo->byOperation($operationId, true) !== null) {
-                    $pendingRepo->delete($operationId);
-                    Db::commit();
-                    $cancelled++;
-                    continue;
-                }
-
+                // 1) 先确定是否本轮处理范围；未知 intent 不得被顺手清理
                 if ((string) $op['intent_type'] !== 'replay_candidate') {
                     Db::rollback();
                     $blocked++;
                     continue;
                 }
 
+                // 2) 已有审计 → 一致性核对
+                $existing = $auditRepo->byOperation($operationId, true);
+                if ($existing !== null) {
+                    if ($this->consistencyOk($op, $existing, $sessions)) {
+                        $pendingRepo->delete($operationId);
+                        Db::commit();
+                        $cancelled++;
+                    } else {
+                        Db::rollback();
+                        $blocked++;
+                    }
+                    continue;
+                }
+
+                // 3) 业务锁：User → Session
                 $userId = (int) $op['user_id'];
                 $sid = (string) $op['session_id'];
-
-                // 锁顺序：User -> Session
                 $user = $users->lockById($userId);
                 $session = $sessions->lockById($sid);
 
@@ -79,20 +80,18 @@ final class AuditRecoverCommand extends Command
 
                 if ($verdict === 'confirmed') {
                     $nowUtc = gmdate('Y-m-d H:i:s');
-                    if ($session['status'] === 'active') {
-                        $sessions->revoke($sid, 'replay_detected', $nowUtc);
-                    }
+                    $sessions->revoke($sid, 'replay_detected', $nowUtc);
                     $auditRepo->insert([
                         'event_type'    => 'refresh_replay',
                         'actor_user_id' => $userId,
                         'target_type'   => 'session',
                         'target_id'     => $sid,
-                        'result'        => 'failure',
+                        'result'        => 'success',
                         'request_id'    => (string) $op['request_id'],
                         'operation_id'  => $operationId,
                         'ip'            => '',
                         'user_agent'    => '',
-                        'meta'          => json_encode(['recovered' => true], JSON_UNESCAPED_UNICODE),
+                        'meta'          => json_encode(['reason' => (string) $op['end_reason']], JSON_UNESCAPED_UNICODE),
                     ]);
                     $pendingRepo->delete($operationId);
                     Db::commit();
@@ -107,7 +106,6 @@ final class AuditRecoverCommand extends Command
                     continue;
                 }
 
-                // blocked：数据异常，保留 pending 与熔断
                 Db::rollback();
                 $blocked++;
             } catch (\Throwable $e) {
@@ -132,40 +130,108 @@ final class AuditRecoverCommand extends Command
     }
 
     /**
-     * 锁内事实判定。
+     * 锁内事实复核（R88 顺序）。
      * @return string confirmed|invalid|blocked
      */
     private function judgeReplay(array $op, ?array $user, ?array $session): string
     {
-        if ($session === null || $user === null) {
-            return 'invalid';   // 会话或用户已不存在：事实已不成立
+        // 1) Session 存在性 / 归属 / 既有终态
+        if ($session === null) {
+            return 'blocked';
         }
-        if ((int) $user['status'] !== 1) {
-            return 'invalid';   // B5 用户禁用
+        if ((int) $session['user_id'] !== (int) $op['user_id']) {
+            return 'blocked';
         }
         if ($session['status'] !== 'active') {
-            return 'invalid';   // 会话已终止
+            return 'invalid';
         }
 
+        // 2) 用户存在性 / 启用
+        if ($user === null) {
+            return 'blocked';
+        }
+        if ((int) $user['status'] !== 1) {
+            return 'invalid';
+        }
+
+        // 3) 摘要定位：仍须是 prev
         $presented = (string) ($op['presented_token_hash'] ?? '');
-        $prev = $session['prev_token_hash'];
-        if ($presented === '' || $prev === null || !hash_equals((string) $prev, $presented)) {
-            return 'invalid';   // 呈现的令牌已不是 prev 槽
+        if ($presented === '') {
+            return 'invalid';
+        }
+        if (hash_equals((string) $session['current_token_hash'], $presented)) {
+            return 'invalid';
+        }
+        if ($session['prev_token_hash'] === null
+            || !hash_equals((string) $session['prev_token_hash'], $presented)) {
+            return 'invalid';
         }
 
-        if ($session['rotated_at'] === null) {
-            return 'blocked';   // T04 §14 AE：数据异常，保留待人工处理
-        }
-
-        $rotatedAt = strtotime($session['rotated_at'] . ' UTC');
-        $grace = (int) config('auth.grace_seconds');
+        // 4) 绝对 / 空闲超期：CLI 不做业务清理
         $now = time();
+        if (strtotime($session['absolute_expires_at'] . ' UTC') <= $now) {
+            return 'invalid';
+        }
+        if ($now - strtotime($session['last_seen_at'] . ' UTC') > (int) config('auth.idle_ttl')) {
+            return 'invalid';
+        }
 
-        // 仍在宽限窗口且未使用 grace → 候选不成立（合法 S2 重试）
-        if ((int) $session['grace_used'] === 0 && $now <= $rotatedAt + $grace) {
+        // 5) rotated_at / Δ
+        if ($session['rotated_at'] === null) {
+            return 'blocked';
+        }
+        $rotatedAt = strtotime($session['rotated_at'] . ' UTC');
+        if ($rotatedAt === false) {
+            return 'blocked';
+        }
+        $delta = $now - $rotatedAt;
+        if ($delta < 0) {
+            return 'blocked';
+        }
+
+        // 6) 宽限仍有效 → 候选不成立
+        if ((int) $session['grace_used'] === 0 && $delta <= (int) config('auth.grace_seconds')) {
             return 'invalid';
         }
 
         return 'confirmed';
+    }
+
+    /** 已有审计的一致性核对（R61/R77/R89）。 */
+    private function consistencyOk(array $op, array $audit, SessionRepository $sessions): bool
+    {
+        $expected = [
+            'operation_id'  => (string) $op['operation_id'],
+            'event_type'    => 'refresh_replay',
+            'target_type'   => 'session',
+            'target_id'     => (string) $op['session_id'],
+            'actor_user_id' => (int) $op['user_id'],
+            'request_id'    => (string) $op['request_id'],
+            'result'        => 'success',
+        ];
+        foreach ($expected as $field => $value) {
+            $actual = $audit[$field] ?? null;
+            if ($field === 'actor_user_id' || $field === 'operation_id') {
+                if ((string) $actual !== (string) $value) {
+                    return false;
+                }
+                continue;
+            }
+            if ((string) $actual !== (string) $value) {
+                return false;
+            }
+        }
+
+        $meta = json_decode((string) ($audit['meta'] ?? ''), true);
+        if (!is_array($meta) || (string) ($meta['reason'] ?? '') !== (string) $op['end_reason']) {
+            return false;
+        }
+
+        $session = $sessions->findById((string) $op['session_id']);
+        if ($session === null || $session['status'] !== 'revoked' || $session['end_reason'] !== 'replay_detected') {
+            return false;
+        }
+
+        return true;
     }
 }
