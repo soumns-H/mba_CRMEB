@@ -259,6 +259,26 @@ final class AdminRevokeTest extends BaseTestCase
         $this->assertSame($expectedAudit, (int) $this->pdo->query("SELECT COUNT(*) FROM auth_audit_log WHERE event_type='session_revoked'")->fetchColumn(), '不得新增审计');
     }
 
+    public function testInvalidRequestIdBlocksRecovery(): void
+    {
+        $actor = $this->createUser('tu_actor_rid', 'Qa-Test-Pass-2026!');
+        $target = $this->createUser('tu_target_rid', 'Qa-Test-Pass-2026!');
+        $sid = $this->createSession($target, rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='));
+        $opId = hash('sha256', 'op-bad-rid');
+
+        $this->pdo->prepare('INSERT INTO auth_pending_op (operation_id,intent_type,request_id,session_id,user_id,actor_user_id,end_reason,event_type,created_at,attempts) VALUES (?,?,?,?,?,?,?,?,?,0)')
+            ->execute([$opId, 'admin_revoke', 'bad request id!', $sid, $target, $actor, 'admin_revoked', 'session_revoked', gmdate('Y-m-d H:i:s')]);
+        $this->tripOld();
+
+        $this->recover();
+
+        $this->assertSame(1, $this->pending(), 'request_id 非法必须保留 pending');
+        $this->assertSame('active', $this->sessionRow($sid)['status'], '不得撤销');
+        $this->assertSame('tripped', $this->state());
+        $this->assertSame(1, (int) $this->pdo->query('SELECT attempts FROM auth_pending_op')->fetchColumn());
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM auth_audit_log WHERE event_type='session_revoked'")->fetchColumn());
+    }
+
     public function testReplayRecoveryStillWorks(): void
     {
         // 简单回归：replay_candidate 的 confirmed 分支仍可撤销

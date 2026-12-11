@@ -358,7 +358,7 @@ final class AuditRecoverCommand extends Command
             && (string) $op['session_id'] === (string) $session['id']
             && (int) $op['user_id'] === (int) $session['user_id']
             && preg_match('/^[0-9a-f]{64}$/', (string) $op['operation_id']) === 1
-            && (string) ($op['request_id'] ?? '') !== '';
+            && preg_match('/^[A-Za-z0-9_-]{8,64}$/', (string) ($op['request_id'] ?? '')) === 1;
     }
 
     /** admin_revoke 已有审计的一致性核对。 */
