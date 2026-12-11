@@ -1,3 +1,5 @@
+> **已过时**：本报告为 R2 阶段的中间验收记录。批次 2 的最新状态见 [batch2-final-acceptance-report.md](batch2-final-acceptance-report.md)。
+
 # 批次 2 验收报告 · 认证核心后端
 
 | 项 | 值 |

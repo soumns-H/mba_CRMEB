@@ -118,7 +118,7 @@
 
 | 文件 | 变更 |
 |---|---|
-| `backend/composer.json` | `firebase/php-jwt: ^7.3`（prod）；`phpunit/phpunit: ^11`（dev，见 §7 待确认） |
+| `backend/composer.json` | `firebase/php-jwt: ^7.3`（prod）；`phpunit/phpunit: ^13.5`（dev） |
 | `backend/composer.lock` | 锁定实际版本 |
 
 ---
@@ -283,7 +283,7 @@ change-password：验旧密码 → begin → 锁 user → 复核 hash → 校验
 | 项 | 内容 |
 |---|---|
 | 新增 prod | `firebase/php-jwt: ^7.3`（锁定实际版本，提交 lock） |
-| 新增 dev | `phpunit/phpunit: ^11`（**需确认**，见 §8） |
+| 新增 dev | `phpunit/phpunit: ^13.5` |
 | 不升级 | 其他任何包（含 TP、ORM、predis） |
 | 审计 | 安装前后各跑一次 `composer audit`，存档 |
 | 回滚 | `composer remove firebase/php-jwt phpunit/phpunit --dev` + `git revert` 本批次提交；数据库无迁移变更，无需回滚 DDL |
@@ -294,7 +294,7 @@ change-password：验旧密码 → begin → 锁 user → 复核 hash → 校验
 
 | # | 事项 | 建议 |
 |---|---|---|
-| 1 | PHPUnit `^11` 作为 dev 依赖 | **批准**（后端测试从本批次开始可复现） |
+| 1 | PHPUnit `^13.5` 作为 dev 依赖 | **已批准**（后端测试可复现） |
 | 2 | 测试库 | 新建 `ms_test`（由迁移建表）+ Redis DB 15，不碰 `management_system` |
 | 3 | 密钥目录 `backend/keys/` | 入 `.gitignore`，只提交 `registry.example.json`；实施时用命令生成真实密钥 |
 | 4 | `permission` 类型路由 | 批次 2 一律 deny（默认拒绝），批次 3 接入 RBAC |
