@@ -5,7 +5,7 @@
 | 阶段集合 | B3-1、B3-2、B3-3、B3-3-H、B3-S、B3-S-H、B3-S-F、B3-FINAL-FIX |
 | 设计基线 | T02 v0.2.4、T03 v0.6、T04 v1.0（均未修改） |
 | 日期 | 2026-12-11 |
-| 全量测试 | **91 tests / 372 assertions** |
+| 全量测试 | **92 tests / 377 assertions** |
 | HTTP 冒烟 | 认证 ALL PASS / 审计 16/16 / 管理员撤销 17/17 |
 | Composer audit | 无已知漏洞 |
 
@@ -19,7 +19,7 @@
 | B3-2 | `GET /auth/me`、`MenuResolver`（去重/过滤/补父链/环检测/三层） | `AuthMeTest` 8/29；HTTP 冒烟含 `/auth/me` |
 | B3-3 | `PermissionCatalog`、`PermissionSynchronizer`、`perm:sync`、审计查询 API | `PermissionSyncTest` 9、`AuditQueryTest` 10/50 |
 | B3-3-H | 严格 ISO-8601、UTC 审计时间、审计 HTTP 冒烟 | 审计冒烟 16/16 |
-| B3-S | `SessionRevokeService`、管理员撤销路由、`admin_revoke` 恢复 | `AdminRevokeTest` 13/56 |
+| B3-S | `SessionRevokeService`、管理员撤销路由、`admin_revoke` 恢复 | `AdminRevokeTest` 14/61 |
 | B3-S-H | 16 项 HTTP 验收、每例 CLI 释放熔断 | 管理员撤销冒烟 17/17 |
 | B3-S-F | pending 一致性、attempts、并发恢复 | `AdminRevokeAttemptsTest` 3/19、`AdminRevokeConcurrentRecoveryTest` 1/8 |
 | B3-FINAL-FIX | pending 声明校验前置（有/无审计两条路径）、真实 barrier 并发、CLI 告警断言 | 上述套件回归通过 |

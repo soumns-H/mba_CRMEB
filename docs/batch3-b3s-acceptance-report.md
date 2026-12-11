@@ -36,10 +36,10 @@
 
 | 套件 | 结果 |
 |---|---|
-| `AdminRevokeTest`（含篡改 pending 字段、有/无审计、request_id 非法） | 14 tests |
+| `AdminRevokeTest`（含篡改 pending 字段、有/无审计、request_id 非法） | 14 tests / 61 assertions |
 | `AdminRevokeAttemptsTest`（异常计数 / 计数失败 + CLI 告警 / blocked） | 3 tests / 19 assertions |
 | `AdminRevokeConcurrentRecoveryTest`（ready/GO barrier 两 Worker） | 1 test / 8 assertions，双退出码 0、单条审计、pending=0、healthy |
-| 全量 PHPUnit | 见下（本轮执行结果） |
+| 全量 PHPUnit | **92 tests / 377 assertions** |
 
 ### HTTP 验收（`http_admin_revoke_smoke.php`）
 
