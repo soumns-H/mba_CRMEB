@@ -305,6 +305,11 @@ final class AuditRecoverCommand extends Command
             return 'blocked';
         }
 
+        // pending 自身声明校验：无论是否存在审计都必须先通过
+        if (!$this->adminPendingValid($op, $session)) {
+            return 'blocked';
+        }
+
         if ($audit !== null) {
             return $this->adminConsistencyOk($op, $audit, $session) ? 'done' : 'blocked';
         }
@@ -341,6 +346,19 @@ final class AuditRecoverCommand extends Command
             'user_agent'    => '',
             'meta'          => json_encode($meta, JSON_UNESCAPED_UNICODE),
         ];
+    }
+
+    /** pending 自身声明校验（有审计/无审计两条路径共用）。 */
+    private function adminPendingValid(array $op, array $session): bool
+    {
+        return (string) $op['intent_type'] === 'admin_revoke'
+            && (string) ($op['event_type'] ?? '') === 'session_revoked'
+            && (string) ($op['end_reason'] ?? '') === 'admin_revoked'
+            && $op['actor_user_id'] !== null && (int) $op['actor_user_id'] > 0
+            && (string) $op['session_id'] === (string) $session['id']
+            && (int) $op['user_id'] === (int) $session['user_id']
+            && preg_match('/^[0-9a-f]{64}$/', (string) $op['operation_id']) === 1
+            && (string) ($op['request_id'] ?? '') !== '';
     }
 
     /** admin_revoke 已有审计的一致性核对。 */

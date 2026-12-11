@@ -6,11 +6,13 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 #[CoversNothing]
 final class AdminRevokeAttemptsTest extends BaseTestCase
 {
-    private function recover(): int
+    /** @return array{0:int,1:string} */
+    private function recover(): array
     {
         $backend = dirname(__DIR__, 2);
-        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($backend . '/think') . ' auth:audit-recover 2>&1', $o, $c);
-        return $c;
+        $out = [];
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($backend . '/think') . ' auth:audit-recover 2>&1', $out, $c);
+        return [$c, implode("\n", $out)];
     }
 
     private function pendingRow(string $opId): array
@@ -68,7 +70,8 @@ final class AdminRevokeAttemptsTest extends BaseTestCase
         $this->pdo->exec("CREATE TRIGGER trg_att_audit BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'");
         $this->pdo->exec("CREATE TRIGGER trg_att_pending BEFORE UPDATE ON auth_pending_op FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'");
         try {
-            $this->recover();
+            [$code, $out] = $this->recover();
+            $this->assertStringContainsString('attempts update failed', $out, 'CLI 应输出 attempts 更新失败告警');
             $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM auth_pending_op WHERE operation_id='{$opId}'")->fetchColumn(), 'pending 必须保留');
             $this->assertSame(0, (int) $this->pendingRow($opId)['attempts'], '更新失败时计数保持原值');
             $this->assertSame('active', (string) $this->pdo->query("SELECT status FROM auth_session WHERE id='{$sid}'")->fetchColumn());

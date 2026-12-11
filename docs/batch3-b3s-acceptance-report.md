@@ -36,10 +36,10 @@
 
 | 套件 | 结果 |
 |---|---|
-| `AdminRevokeTest`（含篡改 pending 字段用例） | 11 tests / 48 assertions |
-| `AdminRevokeAttemptsTest`（异常计数 / 计数失败 / blocked） | 3 tests |
-| `AdminRevokeConcurrentRecoveryTest`（两 Worker 同一 operation_id） | 1 test，单条审计、revoked/admin_revoked、pending=0、healthy |
-| 全量 PHPUnit | **85 tests / 337 assertions** |
+| `AdminRevokeTest`（含篡改 pending 字段、有/无审计两条路径） | 13 tests / 56 assertions |
+| `AdminRevokeAttemptsTest`（异常计数 / 计数失败 + CLI 告警 / blocked） | 3 tests / 19 assertions |
+| `AdminRevokeConcurrentRecoveryTest`（ready/GO barrier 两 Worker） | 1 test / 8 assertions，双退出码 0、单条审计、pending=0、healthy |
+| 全量 PHPUnit | **91 tests / 372 assertions** |
 
 ### HTTP 验收（`http_admin_revoke_smoke.php`）
 
