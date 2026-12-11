@@ -161,12 +161,19 @@ try {
     check('16b CLI 恢复成功并释放', $st3==='revoked' && $aud===1 && (int)$pdo->query('SELECT COUNT(*) FROM auth_pending_op')->fetchColumn()===0
         && (string)$pdo->query('SELECT state FROM auth_runtime_state WHERE id=1')->fetchColumn()==='healthy');
 } finally {
+    // 先通过 CLI 恢复；未恢复则保留测试数据用于诊断，禁止删 pending 伪造成功
     try { exec($think . ' 2>&1'); } catch (\Throwable $ignored) {}
-    $pdo->exec("DELETE FROM auth_pending_op WHERE session_id IN (SELECT id FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'b3s\\_%_{$tag}'))");
-    $pdo->exec("DELETE FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'b3s\\_%_{$tag}')");
-    $pdo->exec("DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'b3s\\_%_{$tag}')");
-    $pdo->exec("DELETE FROM sys_user WHERE username LIKE 'b3s\\_%_{$tag}'");
-    $pdo->exec("DELETE FROM sys_role WHERE code LIKE 'b3s\\_%_{$tag}'");
+    $pendingLeft = (int) $pdo->query('SELECT COUNT(*) FROM auth_pending_op')->fetchColumn();
+    $stateLeft = (string) $pdo->query('SELECT state FROM auth_runtime_state WHERE id=1')->fetchColumn();
+    if ($pendingLeft === 0 && $stateLeft === 'healthy') {
+        $pdo->exec("DELETE FROM auth_pending_op WHERE session_id IN (SELECT id FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'b3s\\_%_{$tag}'))");
+        $pdo->exec("DELETE FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'b3s\\_%_{$tag}')");
+        $pdo->exec("DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'b3s\\_%_{$tag}')");
+        $pdo->exec("DELETE FROM sys_user WHERE username LIKE 'b3s\\_%_{$tag}'");
+        $pdo->exec("DELETE FROM sys_role WHERE code LIKE 'b3s\\_%_{$tag}'");
+    } else {
+        fwrite(STDERR, "WARN: 恢复未完成（pending={$pendingLeft}, state={$stateLeft}），保留测试数据用于诊断\n");
+    }
     $pdo->exec('DROP TRIGGER IF EXISTS trg_b3s_http');
 }
 
