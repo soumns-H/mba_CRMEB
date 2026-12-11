@@ -346,6 +346,16 @@ final class AuditRecoverCommand extends Command
     /** admin_revoke 已有审计的一致性核对。 */
     private function adminConsistencyOk(array $op, array $audit, array $session): bool
     {
+        // pending 自身声明的完整性（T04 §7.5.3）
+        if ((string) $op['intent_type'] !== 'admin_revoke'
+            || (string) ($op['event_type'] ?? '') !== 'session_revoked'
+            || (string) ($op['end_reason'] ?? '') !== 'admin_revoked'
+            || $op['actor_user_id'] === null || (int) $op['actor_user_id'] <= 0
+            || (string) $op['session_id'] !== (string) $session['id']
+            || (int) $op['user_id'] !== (int) $session['user_id']) {
+            return false;
+        }
+
         $expected = [
             'operation_id'  => (string) $op['operation_id'],
             'event_type'    => 'session_revoked',

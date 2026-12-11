@@ -210,6 +210,41 @@ final class AdminRevokeTest extends BaseTestCase
         $this->assertSame('active', $this->sessionRow($sid)['status']);
     }
 
+    public function testTamperedPendingEventTypeBlocksRecovery(): void
+    {
+        $this->assertTamperedPendingBlocked('event_type', 'refresh_replay');
+    }
+
+    public function testTamperedPendingEndReasonBlocksRecovery(): void
+    {
+        $this->assertTamperedPendingBlocked('end_reason', 'replay_detected');
+    }
+
+    private function assertTamperedPendingBlocked(string $column, string $value): void
+    {
+        $actor = $this->createUser('tu_actor_t_' . $column, 'Qa-Test-Pass-2026!');
+        $target = $this->createUser('tu_target_t_' . $column, 'Qa-Test-Pass-2026!');
+        $sid = $this->createSession($target, rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), [
+            'status' => 'revoked', 'end_reason' => 'admin_revoked',
+        ]);
+
+        $opId = hash('sha256', 'op-tamper-' . $column);
+        $this->pdo->prepare('INSERT INTO auth_pending_op (operation_id,intent_type,request_id,session_id,user_id,actor_user_id,end_reason,event_type,created_at,attempts) VALUES (?,?,?,?,?,?,?,?,?,0)')
+            ->execute([$opId, 'admin_revoke', 'it-b3s-tamper', $sid, $target, $actor, 'admin_revoked', 'session_revoked', gmdate('Y-m-d H:i:s')]);
+        $this->pdo->prepare("UPDATE auth_pending_op SET {$column}=? WHERE operation_id=?")->execute([$value, $opId]);
+
+        $this->pdo->prepare('INSERT INTO auth_audit_log (event_type,actor_user_id,target_type,target_id,result,request_id,operation_id,ip,user_agent,meta,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute(['session_revoked', $actor, 'session', $sid, 'success', 'it-b3s-tamper', $opId, '', '', json_encode(['reason' => 'admin_revoked']), gmdate('Y-m-d H:i:s')]);
+        $this->tripOld();
+
+        $this->recover();
+
+        $this->assertSame(1, $this->pending(), "篡改 {$column} 必须保留 pending");
+        $this->assertSame('tripped', $this->state());
+        $this->assertSame(1, (int) $this->pdo->query('SELECT attempts FROM auth_pending_op WHERE operation_id=' . $this->pdo->quote($opId))->fetchColumn());
+        $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM auth_audit_log WHERE event_type='session_revoked'")->fetchColumn(), '不得新增审计');
+    }
+
     public function testReplayRecoveryStillWorks(): void
     {
         // 简单回归：replay_candidate 的 confirmed 分支仍可撤销
