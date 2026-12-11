@@ -77,7 +77,8 @@ final class AuditFailureInjectionTest extends BaseTestCase
             $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($backend . '/think') . ' auth:audit-recover 2>&1';
             exec($cmd, $o1, $c1);
             $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM auth_pending_op')->fetchColumn(), '恢复命令应清空 pending');
-            $this->assertSame(1, $this->auditCount('refresh_replay'), '恢复应写入且仅一条重放审计');
+            $this->assertSame(0, $this->auditCount('refresh_replay'), 'S1 审计失败的候选不构成重放，不得写 replay 审计');
+            $this->assertSame('active', $this->pdo->query("SELECT status FROM auth_session WHERE id='{$sid}'")->fetchColumn(), '候选不成立不得撤销会话');
 
             sleep((int) config('auth.breaker_cooldown') + 1);
             exec($cmd, $o2, $c2);
