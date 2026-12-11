@@ -58,6 +58,10 @@ final class KeyStore
                 $this->writeExclusive($pubPath, $public, false);
                 $created[] = $pubPath;
 
+                // 权限检查必须在 Registry 替换之前；失败则走清理分支
+                Permissions::assertDirSecure($dir);
+                Permissions::assertPrivateKeySecure($privPath);
+
                 foreach ($registry['keys'] as $i => $item) {
                     if (($item['status'] ?? '') === 'signing') {
                         $registry['keys'][$i]['status'] = 'verify_only';
@@ -97,8 +101,6 @@ final class KeyStore
                 }
                 throw $e;
             }
-
-            Permissions::assertSecure($dir, $privPath);
 
             return ['kid' => $kid, 'private' => $privPath, 'public' => $pubPath, 'registry' => $registryFile];
         } finally {

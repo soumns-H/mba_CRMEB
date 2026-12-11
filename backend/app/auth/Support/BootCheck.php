@@ -4,7 +4,15 @@ namespace app\auth\Support;
 
 use RuntimeException;
 
-/** 启动自检：密钥目录与私钥权限必须满足 T04 §2.2.4（fail-closed）。 */
+/**
+ * 启动自检：目录与私钥权限（T04 §2.2.4，fail-closed）。
+ *
+ * 规则：
+ *  - 目录权限始终校验（0700 / ACL）。
+ *  - signing 密钥：私钥必须存在且权限合规。
+ *  - verify_only 密钥：只要求公钥存在，不要求私钥。
+ *  - 全部 revoked：只校验目录，不要求任何 PEM 文件。
+ */
 final class BootCheck
 {
     /**
@@ -23,24 +31,33 @@ final class BootCheck
         }
 
         $dir = rtrim((string) config('jwt.key_dir'), '/\\');
-        $checked = 0;
+        Permissions::assertDirSecure($dir);
 
         foreach ($data['keys'] as $item) {
             $status = (string) ($item['status'] ?? '');
-            $priv = (string) ($item['private_key'] ?? '');
-            if ($status === 'revoked' || $priv === '') {
+
+            if ($status === 'revoked') {
                 continue;
             }
-            $path = $dir . DIRECTORY_SEPARATOR . $priv;
-            if (!is_file($path)) {
-                throw new RuntimeException('私钥文件缺失：' . $priv);
-            }
-            Permissions::assertSecure($dir, $path);
-            $checked++;
-        }
 
-        if ($checked === 0) {
-            Permissions::assertSecure($dir, $dir . DIRECTORY_SEPARATOR . '.keep');
+            if ($status === 'verify_only') {
+                $pub = (string) ($item['public_key'] ?? '');
+                if ($pub === '' || !is_file($dir . DIRECTORY_SEPARATOR . $pub)) {
+                    throw new RuntimeException('verify_only 公钥文件缺失：' . $pub);
+                }
+                continue;
+            }
+
+            if ($status === 'signing') {
+                $priv = (string) ($item['private_key'] ?? '');
+                if ($priv === '' || !is_file($dir . DIRECTORY_SEPARATOR . $priv)) {
+                    throw new RuntimeException('signing 私钥文件缺失：' . $priv);
+                }
+                Permissions::assertPrivateKeySecure($dir . DIRECTORY_SEPARATOR . $priv);
+                continue;
+            }
+
+            throw new RuntimeException('密钥状态非法：' . $status);
         }
     }
 }

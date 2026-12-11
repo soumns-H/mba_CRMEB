@@ -67,7 +67,11 @@ final class AuditRecoverTest extends BaseTestCase
             'rotated_at'      => gmdate('Y-m-d H:i:s', time() - 120),
             'grace_used'      => 1,
         ];
-        $sid = $this->createSession($owner, str_repeat(chr(random_int(97, 122)), 43), array_merge($defaults, $sessionOverrides));
+        $sid = $this->createSession(
+            $owner,
+            rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='),
+            array_merge($defaults, $sessionOverrides)
+        );
         $opId = $this->insertPending($sid, $uid, hash('sha256', $old));
         $this->trip();
 
