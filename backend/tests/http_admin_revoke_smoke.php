@@ -53,7 +53,7 @@ try {
     $sid=\app\auth\Support\Random::ulid();
     $now=gmdate('Y-m-d H:i:s');
     $pdo->prepare('INSERT INTO auth_session (id,user_id,current_token_hash,last_seen_at,absolute_expires_at,status,login_ip,user_agent,device_label,created_at,updated_at) VALUES (?,?,?,?,?,\'active\',\'127.0.0.1\',\'smoke\',\'\',?,?)')
-        ->execute([$sid,$tid,hash('sha256',str_repeat('s',43)),$now,gmdate('Y-m-d H:i:s',time()+3600),$now,$now]);
+        ->execute([$sid,$tid,hash('sha256','smoke-s-'.$tag),$now,gmdate('Y-m-d H:i:s',time()+3600),$now,$now]);
 
     $token=login($base,$actor,$pw); $tokenNo=login($base,$noPerm,$pw);
     check('login actor', $token!==''); check('login no-perm', $tokenNo!=='');
@@ -86,7 +86,7 @@ try {
     // 审计失败注入
     $sid2=\app\auth\Support\Random::ulid();
     $pdo->prepare('INSERT INTO auth_session (id,user_id,current_token_hash,last_seen_at,absolute_expires_at,status,login_ip,user_agent,device_label,created_at,updated_at) VALUES (?,?,?,?,?,\'active\',\'127.0.0.1\',\'smoke\',\'\',?,?)')
-        ->execute([$sid2,$tid,hash('sha256',str_repeat('t',43)),$now,gmdate('Y-m-d H:i:s',time()+3600),$now,$now]);
+        ->execute([$sid2,$tid,hash('sha256','smoke-t-'.$tag),$now,gmdate('Y-m-d H:i:s',time()+3600),$now,$now]);
     $pdo->exec("CREATE TRIGGER trg_b3s_http BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'");
     try {
         $r=http('DELETE',$base."/api/v1/auth/users/{$tid}/sessions/{$sid2}",['Authorization: Bearer '.$token]);
