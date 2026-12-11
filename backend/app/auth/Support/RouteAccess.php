@@ -2,30 +2,45 @@
 
 namespace app\auth\Support;
 
-use app\support\ApiException;
-use app\support\ErrorCode;
-
-/** 路由访问类型（默认拒绝）。 */
+/**
+ * 路由访问类型声明（默认拒绝）。
+ *
+ * match() 返回：
+ *  - ['type' => 'public'|'refresh_cookie'|'authenticated'|'permission', 'permission' => ?string]
+ *  - 未声明的实际路由 → 由路由层 404；已注册但未声明 → AccessGuard 403
+ */
 final class RouteAccess
 {
-    /** @var array<int, array{0:string,1:string,2:string}> */
+    /** @var array<int, array{0:string,1:string,2:string,3:?string}> */
     private const RULES = [
-        ['POST', '#^api/v1/auth/login$#', 'public'],
-        ['POST', '#^api/v1/auth/refresh$#', 'refresh_cookie'],
-        ['POST', '#^api/v1/auth/logout$#', 'authenticated'],
-        ['POST', '#^api/v1/auth/change-password$#', 'authenticated'],
-        ['GET', '#^api/v1/auth/sessions$#', 'authenticated'],
-        ['DELETE', '#^api/v1/auth/sessions/[0-9A-HJKMNP-TV-Z]{26}$#', 'authenticated'],
+        ['POST', '#^api/v1/auth/login$#', 'public', null],
+        ['POST', '#^api/v1/auth/refresh$#', 'refresh_cookie', null],
+        ['POST', '#^api/v1/auth/logout$#', 'authenticated', null],
+        ['POST', '#^api/v1/auth/change-password$#', 'authenticated', null],
+        ['GET', '#^api/v1/auth/me$#', 'authenticated', null],
+        ['GET', '#^api/v1/auth/sessions$#', 'authenticated', null],
+        ['DELETE', '#^api/v1/auth/sessions/[0-9A-HJKMNP-TV-Z]{26}$#', 'authenticated', null],
+        ['DELETE', '#^api/v1/auth/users/[1-9][0-9]{0,19}/sessions/[0-9A-HJKMNP-TV-Z]{26}$#', 'permission', 'sys.session.revoke'],
+        ['GET', '#^api/v1/system/audit$#', 'permission', 'sys.audit.read'],
     ];
 
-    public static function type(string $method, string $path): string
+    /**
+     * @return array{type:string, permission:?string}|null
+     */
+    public static function match(string $method, string $path): ?array
     {
         $path = trim($path, '/');
-        foreach (self::RULES as [$m, $pattern, $type]) {
+        foreach (self::RULES as [$m, $pattern, $type, $permission]) {
             if ($m === $method && preg_match($pattern, $path) === 1) {
-                return $type;
+                return ['type' => $type, 'permission' => $permission];
             }
         }
-        throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '接口不存在', 404);
+        return null;
+    }
+
+    /** 兼容旧调用：未声明返回 null。 */
+    public static function type(string $method, string $path): ?string
+    {
+        return self::match($method, $path)['type'] ?? null;
     }
 }

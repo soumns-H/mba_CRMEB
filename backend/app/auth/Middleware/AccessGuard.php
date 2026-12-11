@@ -3,6 +3,7 @@
 namespace app\auth\Middleware;
 
 use app\auth\Service\Breaker;
+use app\auth\Service\PermissionAuthorizer;
 use app\auth\Service\SessionService;
 use app\auth\Support\Errors;
 use app\auth\Support\JwtVerifier;
@@ -12,23 +13,31 @@ use Closure;
 use think\Request;
 use think\Response;
 
-/** 访问控制：熔断 → 认证 → 会话 → 改密门禁 → 权限（批次 2 一律拒绝）。 */
+/**
+ * 访问控制（T04 §5.3）：
+ * 解析访问类型 → 熔断 → public/refresh → 认证 → 改密门禁 → 权限码 → 放行。
+ */
 final class AccessGuard
 {
     private const PASSWORD_CHANGE_ALLOWED = [
         'POST api/v1/auth/change-password',
         'POST api/v1/auth/logout',
+        'GET api/v1/auth/me',
     ];
 
     public function handle(Request $request, Closure $next): Response
     {
         $path = trim((string) $request->pathinfo(), '/');
         $method = strtoupper((string) $request->method());
-        $type = RouteAccess::type($method, $path);
+
+        $rule = RouteAccess::match($method, $path);
+        if ($rule === null) {
+            throw new ApiException(Errors::FORBIDDEN, '路由未声明访问类型', 403);
+        }
 
         app(Breaker::class)->assertHealthy();
 
-        if ($type === 'public' || $type === 'refresh_cookie') {
+        if ($rule['type'] === 'public' || $rule['type'] === 'refresh_cookie') {
             return $next($request);
         }
 
@@ -41,13 +50,25 @@ final class AccessGuard
         $ctx = app(SessionService::class)->validate((string) $claims['sid'], (int) $claims['sub']);
         $request->sessionContext = $ctx;
 
-        if ($type === 'permission') {
-            throw new ApiException(Errors::FORBIDDEN, '无权限', 403);
-        }
-
         if ($ctx->mustChangePassword
             && !in_array($method . ' ' . $path, self::PASSWORD_CHANGE_ALLOWED, true)) {
             throw new ApiException(Errors::PASSWORD_CHANGE_REQ, '必须先修改密码', 403);
+        }
+
+        if ($rule['type'] === 'permission') {
+            $code = (string) ($rule['permission'] ?? '');
+            if ($code === '') {
+                throw new ApiException(Errors::FORBIDDEN, '路由未声明权限码', 403);
+            }
+            app(PermissionAuthorizer::class)->assertAllowed(
+                $ctx->userId,
+                $code,
+                (string) $request->requestId,
+                (string) $request->ip(),
+                (string) $request->header('user-agent', ''),
+                $method,
+                $path
+            );
         }
 
         return $next($request);
