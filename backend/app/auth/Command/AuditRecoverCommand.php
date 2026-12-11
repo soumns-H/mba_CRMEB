@@ -93,15 +93,15 @@ final class AuditRecoverCommand extends Command
                         'user_agent'    => '',
                         'meta'          => json_encode(['reason' => (string) $op['end_reason']], JSON_UNESCAPED_UNICODE),
                     ]);
-                    $pendingRepo->delete($operationId);
                     Db::commit();
+                    $pendingRepo->delete($operationId);
                     $revoked++;
                     continue;
                 }
 
                 if ($verdict === 'invalid') {
-                    $pendingRepo->delete($operationId);
                     Db::commit();
+                    $pendingRepo->delete($operationId);
                     $cancelled++;
                     continue;
                 }
@@ -172,7 +172,7 @@ final class AuditRecoverCommand extends Command
         if (strtotime($session['absolute_expires_at'] . ' UTC') <= $now) {
             return 'invalid';
         }
-        if ($now - strtotime($session['last_seen_at'] . ' UTC') > (int) config('auth.idle_ttl')) {
+        if ($now - strtotime($session['last_seen_at'] . ' UTC') >= (int) config('auth.idle_ttl')) {
             return 'invalid';
         }
 
@@ -205,7 +205,7 @@ final class AuditRecoverCommand extends Command
             'event_type'    => 'refresh_replay',
             'target_type'   => 'session',
             'target_id'     => (string) $op['session_id'],
-            'actor_user_id' => (int) $op['user_id'],
+            'actor_user_id' => (int) ($op['actor_user_id'] ?? $op['user_id']),
             'request_id'    => (string) $op['request_id'],
             'result'        => 'success',
         ];

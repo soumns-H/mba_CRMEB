@@ -254,4 +254,54 @@ final class AuditRecoverTest extends BaseTestCase
         $this->assertSame(1, $this->pendingCount(), '未知 intent 不得被本轮清理');
         $this->assertSame('tripped', $this->state());
     }
+
+    public function testCrashAfterOnlineReplayCommitConvergesOnRecovery(): void
+    {
+        // 模拟在线路径已撤销 + 已写审计 + 已提交，但 pending 删除前进程中断
+        $old = str_repeat('c', 43);
+        $uid = $this->createUser('tu_r3_crash', 'Qa-Test-Pass-2026!');
+        $sid = $this->createSession($uid, str_repeat('d', 43), [
+            'prev_token_hash' => hash('sha256', $old),
+            'rotated_at'      => gmdate('Y-m-d H:i:s', time() - 120),
+            'grace_used'      => 1,
+            'status'          => 'revoked',
+            'end_reason'      => 'replay_detected',
+        ]);
+        $requestId = 'it-r3-crash-001';
+        $opId = $this->insertPending($sid, $uid, hash('sha256', $old), 'replay_candidate', $requestId);
+        $this->pdo->exec("UPDATE auth_pending_op SET end_reason='replay_detected', actor_user_id={$uid} WHERE operation_id='{$opId}'");
+        $this->insertAudit([
+            'actor_user_id' => $uid, 'target_id' => $sid,
+            'request_id' => $requestId, 'operation_id' => $opId,
+            'meta' => json_encode(['reason' => 'replay_detected']),
+        ]);
+        $this->trip();
+
+        $code = $this->runRecover();
+
+        $this->assertSame(0, $code, '一致性核对应通过并解除熔断');
+        $this->assertSame(0, $this->pendingCount());
+        $this->assertSame(1, $this->auditCount('refresh_replay'), '不得重复写审计');
+        $this->assertSame('healthy', $this->state());
+    }
+
+    public function testIdleBoundaryAtExactlyTtlCancelsCandidate(): void
+    {
+        $old = str_repeat('e', 43);
+        $uid = $this->createUser('tu_r3_idle', 'Qa-Test-Pass-2026!');
+        $sid = $this->createSession($uid, str_repeat('f', 43), [
+            'prev_token_hash' => hash('sha256', $old),
+            'rotated_at'      => gmdate('Y-m-d H:i:s', time() - 120),
+            'grace_used'      => 1,
+            'last_seen_at'    => gmdate('Y-m-d H:i:s', time() - (int) config('auth.idle_ttl')),
+        ]);
+        $this->insertPending($sid, $uid, hash('sha256', $old));
+        $this->trip();
+
+        $this->runRecover();
+
+        $this->assertSame(0, $this->pendingCount(), '恰好达到 idle_ttl 即视为超期 → 取消候选');
+        $this->assertSame(0, $this->auditCount('refresh_replay'), '超期不得写 replay 审计');
+        $this->assertSame('active', $this->sessionStatus($sid), 'CLI 不做业务清理');
+    }
 }

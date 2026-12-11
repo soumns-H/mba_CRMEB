@@ -71,7 +71,7 @@ final class RefreshService
             }
 
             if (strtotime($s['absolute_expires_at'] . ' UTC') <= $now
-                || $now - strtotime($s['last_seen_at'] . ' UTC') > (int) config('auth.idle_ttl')) {
+                || $now - strtotime($s['last_seen_at'] . ' UTC') >= (int) config('auth.idle_ttl')) {
                 $this->sessions->revoke($sid, 'timeout', $utc);
                 Db::commit();
                 throw new ApiException(Errors::SESSION_REVOKED, '会话已超时', 401);
@@ -162,7 +162,7 @@ final class RefreshService
         $userId = (int) $sessions[0]['user_id'];
         $rotation = $sessions[0]['rotated_at'] ?? null;
 
-        $this->trip($sid, $userId, $hash, 'prev', $rotation, (int) ($sessions[0]['grace_used'] ?? 0), $requestId, 'refresh_replay');
+        $this->trip($sid, $userId, $hash, 'prev', $rotation, (int) ($sessions[0]['grace_used'] ?? 0), $requestId, 'replay_detected');
 
         Db::startTrans();
         try {
@@ -176,12 +176,12 @@ final class RefreshService
                 'actor_user_id' => $userId,
                 'target_type'   => 'session',
                 'target_id'     => $sid,
-                'result'        => 'failure',
+                'result'        => 'success',
                 'request_id'    => $requestId,
                 'operation_id'  => $this->operationId($sid, $hash, 'prev', $rotation),
                 'ip'            => $ip,
                 'user_agent'    => substr($ua, 0, 255),
-                'meta'          => json_encode(['reason' => $why], JSON_UNESCAPED_UNICODE),
+                'meta'          => json_encode(['reason' => 'replay_detected'], JSON_UNESCAPED_UNICODE),
             ]);
             Db::commit();
         } catch (\Throwable $e) {
@@ -200,6 +200,7 @@ final class RefreshService
             'request_id'           => $requestId,
             'session_id'           => $sid,
             'user_id'              => $userId,
+            'actor_user_id'        => $userId,
             'end_reason'           => $reason,
             'event_type'           => 'refresh_replay',
             'presented_token_hash' => $hash,
