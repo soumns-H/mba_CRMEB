@@ -5,13 +5,14 @@ namespace app\auth\Support;
 use RuntimeException;
 
 /**
- * 密钥生成与 Registry 安全写入（R4）。
+ * 密钥生成与 Registry 安全写入（R4 / R4.1）。
  *
  * 约束：
- *  - kid 白名单：小写字母/数字开头，仅 [a-z0-9._-]，长度 ≤64
- *  - 拒绝重复 kid；拒绝覆盖已存在的密钥文件（O_EXCL）
- *  - Registry 使用临时文件 + rename 原子替换
- *  - 任一步失败：删除已创建的密钥文件与临时文件，不留半成品
+ *  - kid 白名单；拒绝重复 kid；拒绝覆盖已有密钥文件（O_EXCL）
+ *  - 跨进程互斥（flock），不同 kid 并发生成不丢失 Registry 记录
+ *  - 完整写入校验（短写即失败）
+ *  - 私钥创建后立即收紧权限（POSIX 0600 / Windows ACL），目录 0700
+ *  - Registry 临时文件 + rename 原子替换；失败清理半成品
  */
 final class KeyStore
 {
@@ -30,77 +31,112 @@ final class KeyStore
             throw new RuntimeException('无法创建密钥目录');
         }
         $dir = rtrim($dir, '/\\');
+        Permissions::hardenDir($dir);
 
-        $registry = $this->readRegistry($registryFile);
-        foreach ($registry['keys'] as $item) {
-            if ((string) ($item['kid'] ?? '') === $kid) {
-                throw new RuntimeException('kid 已存在：' . $kid);
-            }
-        }
-
-        $privPath = $dir . '/' . $kid . '.key.pem';
-        $pubPath = $dir . '/' . $kid . '.pub.pem';
-        if (file_exists($privPath) || file_exists($pubPath)) {
-            throw new RuntimeException('密钥文件已存在，拒绝覆盖：' . $kid);
-        }
-
-        $created = [];
-        $tmp = null;
+        $lock = $this->acquireLock($registryFile);
         try {
-            [$private, $public] = $this->newRsa3072();
-            $this->writeExclusive($privPath, $private, 0600);
-            $created[] = $privPath;
-            $this->writeExclusive($pubPath, $public, 0644);
-            $created[] = $pubPath;
-
-            foreach ($registry['keys'] as $i => $item) {
-                if (($item['status'] ?? '') === 'signing') {
-                    $registry['keys'][$i]['status'] = 'verify_only';
+            $registry = $this->readRegistry($registryFile);
+            foreach ($registry['keys'] as $item) {
+                if ((string) ($item['kid'] ?? '') === $kid) {
+                    throw new RuntimeException('kid 已存在：' . $kid);
                 }
             }
-            $registry['keys'][] = [
-                'kid'         => $kid,
-                'status'      => 'signing',
-                'public_key'  => $kid . '.pub.pem',
-                'private_key' => $kid . '.key.pem',
-                'bits'        => 3072,
-                'not_before'  => gmdate('Y-m-d\TH:i:s\Z'),
-                'not_after'   => gmdate('Y-m-d\TH:i:s\Z', time() + 15552000),
-            ];
 
-            $tmp = tempnam(dirname($registryFile), '.registry.');
-            if ($tmp === false) {
-                throw new RuntimeException('无法创建临时 Registry 文件');
+            $privPath = $dir . '/' . $kid . '.key.pem';
+            $pubPath = $dir . '/' . $kid . '.pub.pem';
+            if (file_exists($privPath) || file_exists($pubPath)) {
+                throw new RuntimeException('密钥文件已存在，拒绝覆盖：' . $kid);
             }
-            $json = json_encode($registry, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            if ($json === false || file_put_contents($tmp, $json) === false) {
-                throw new RuntimeException('Registry 写入失败');
-            }
-            if (!rename($tmp, $registryFile)) {
-                throw new RuntimeException('Registry 原子替换失败');
-            }
+
+            $created = [];
             $tmp = null;
-            @chmod($registryFile, 0644);
-        } catch (\Throwable $e) {
-            foreach ($created as $file) {
-                @unlink($file);
-            }
-            if ($tmp !== null) {
-                @unlink($tmp);
-            }
-            throw $e;
-        }
+            try {
+                [$private, $public] = $this->newRsa3072();
 
-        return ['kid' => $kid, 'private' => $privPath, 'public' => $pubPath, 'registry' => $registryFile];
+                $this->writeExclusive($privPath, $private, true);
+                $created[] = $privPath;
+                $this->writeExclusive($pubPath, $public, false);
+                $created[] = $pubPath;
+
+                foreach ($registry['keys'] as $i => $item) {
+                    if (($item['status'] ?? '') === 'signing') {
+                        $registry['keys'][$i]['status'] = 'verify_only';
+                    }
+                }
+                $registry['keys'][] = [
+                    'kid'         => $kid,
+                    'status'      => 'signing',
+                    'public_key'  => $kid . '.pub.pem',
+                    'private_key' => $kid . '.key.pem',
+                    'bits'        => 3072,
+                    'not_before'  => gmdate('Y-m-d\TH:i:s\Z'),
+                    'not_after'   => gmdate('Y-m-d\TH:i:s\Z', time() + 15552000),
+                ];
+
+                $json = json_encode($registry, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                if ($json === false) {
+                    throw new RuntimeException('Registry 序列化失败');
+                }
+
+                $tmp = tempnam(dirname($registryFile), '.registry.');
+                if ($tmp === false) {
+                    throw new RuntimeException('无法创建临时 Registry 文件');
+                }
+                $this->writeAll($tmp, $json, 'Registry');
+                if (!rename($tmp, $registryFile)) {
+                    throw new RuntimeException('Registry 原子替换失败');
+                }
+                $tmp = null;
+                @chmod($registryFile, 0644);
+            } catch (\Throwable $e) {
+                foreach ($created as $file) {
+                    @unlink($file);
+                }
+                if ($tmp !== null) {
+                    @unlink($tmp);
+                }
+                throw $e;
+            }
+
+            Permissions::assertSecure($dir, $privPath);
+
+            return ['kid' => $kid, 'private' => $privPath, 'public' => $pubPath, 'registry' => $registryFile];
+        } finally {
+            $this->releaseLock($lock);
+        }
+    }
+
+    /** @return resource */
+    private function acquireLock(string $registryFile)
+    {
+        $lockFile = $registryFile . '.lock';
+        $handle = @fopen($lockFile, 'c');
+        if ($handle === false) {
+            throw new RuntimeException('无法创建密钥锁文件');
+        }
+        if (!flock($handle, LOCK_EX)) {
+            fclose($handle);
+            throw new RuntimeException('无法获得密钥锁');
+        }
+        return $handle;
+    }
+
+    /** @param resource $handle */
+    private function releaseLock($handle): void
+    {
+        flock($handle, LOCK_UN);
+        fclose($handle);
     }
 
     /** @return array{keys: array<int, array<string,mixed>>} */
     private function readRegistry(string $registryFile): array
     {
+        clearstatcache(true, $registryFile);
         if (!is_file($registryFile)) {
             return ['keys' => []];
         }
-        $data = json_decode((string) file_get_contents($registryFile), true);
+        $raw = (string) file_get_contents($registryFile);
+        $data = json_decode($raw, true);
         if (!is_array($data) || !isset($data['keys']) || !is_array($data['keys'])) {
             throw new RuntimeException('Registry 结构非法，拒绝写入');
         }
@@ -137,19 +173,57 @@ final class KeyStore
         return [$private, $public];
     }
 
-    private function writeExclusive(string $path, string $content, int $mode): void
+    private function writeExclusive(string $path, string $content, bool $private): void
     {
         $handle = @fopen($path, 'x');
         if ($handle === false) {
             throw new RuntimeException('文件已存在或无法创建：' . basename($path));
         }
+
         try {
-            if (fwrite($handle, $content) === false) {
-                throw new RuntimeException('写入失败：' . basename($path));
-            }
-        } finally {
+            // 创建后、写入内容前立即收紧权限
+            Permissions::hardenPrivateFile($path);
+            $this->writeHandle($handle, $content, basename($path));
+        } catch (\Throwable $e) {
             fclose($handle);
+            @unlink($path);
+            throw $e;
         }
-        @chmod($path, $mode);
+
+        fclose($handle);
+        @chmod($path, $private ? 0600 : 0644);
+    }
+
+    private function writeAll(string $path, string $content, string $label): void
+    {
+        $handle = @fopen($path, 'wb');
+        if ($handle === false) {
+            throw new RuntimeException($label . ' 无法打开写入');
+        }
+        try {
+            $this->writeHandle($handle, $content, $label);
+        } catch (\Throwable $e) {
+            fclose($handle);
+            @unlink($path);
+            throw $e;
+        }
+        fclose($handle);
+    }
+
+    /** @param resource $handle */
+    private function writeHandle($handle, string $content, string $label): void
+    {
+        $len = strlen($content);
+        $written = 0;
+        while ($written < $len) {
+            $n = fwrite($handle, substr($content, $written));
+            if ($n === false || $n === 0) {
+                throw new RuntimeException($label . ' 写入失败（短写）');
+            }
+            $written += $n;
+        }
+        if (fflush($handle) === false || $written !== $len) {
+            throw new RuntimeException($label . ' 写入不完整');
+        }
     }
 }

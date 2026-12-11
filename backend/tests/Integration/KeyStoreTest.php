@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\Attributes\CoversNothing;
 use app\auth\Support\KeyStore;
+use app\auth\Support\Permissions;
 
 #[CoversNothing]
 final class KeyStoreTest extends BaseTestCase
@@ -131,5 +132,66 @@ final class KeyStoreTest extends BaseTestCase
         $success = (int) ($codeA === 0) + (int) ($codeB === 0);
         $this->assertSame(1, $success, "必须恰好一个成功（A={$codeA} B={$codeB}）\n{$outA}\n{$outB}");
         $this->assertSame(1, $this->entryCount(), 'Registry 只能有一条记录');
+    }
+
+    public function testConcurrentDifferentKidsKeepBothEntries(): void
+    {
+        $runner = dirname(__DIR__, 2) . '/tests/Support/keygen_worker.php';
+        $spawn = function (string $kid) use ($runner): array {
+            $pipes = [];
+            $proc = proc_open(
+                [PHP_BINARY, $runner, $this->dir, $this->registry, $kid],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                dirname(__DIR__, 2)
+            );
+            return [$proc, $pipes];
+        };
+
+        [$pa, $pipesA] = $spawn('kid-alpha');
+        [$pb, $pipesB] = $spawn('kid-beta');
+
+        $logs = '';
+        foreach ([[$pa, $pipesA], [$pb, $pipesB]] as [$proc, $pipes]) {
+            $logs .= stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($proc);
+        }
+
+        $data = json_decode((string) file_get_contents($this->registry), true);
+        $kids = array_column($data['keys'] ?? [], 'kid');
+        sort($kids);
+        $this->assertSame(['kid-alpha', 'kid-beta'], $kids, '不同 kid 并发不得丢失记录');
+        $signing = array_filter($data['keys'], fn ($k) => $k['status'] === 'signing');
+        $this->assertCount(1, $signing, '只能有一条 signing');
+    }
+
+    public function testGeneratedKeysSatisfyPermissionPolicy(): void
+    {
+        $result = (new KeyStore())->generate('sec-kid', $this->dir, $this->registry);
+
+        // 不抛异常即满足：POSIX 0700/0600；Windows ACL 无 Everyone/Users
+        Permissions::assertSecure($this->dir, $result['private']);
+        $this->assertTrue(true);
+    }
+
+    public function testWidePermissionsAreRejected(): void
+    {
+        $dir = $this->dir;
+        if (DIRECTORY_SEPARATOR === '\\') {
+            exec('icacls ' . escapeshellarg($dir) . ' /grant ' . escapeshellarg('Everyone:(OI)(CI)R') . ' 2>&1', $o, $c);
+            if ($c !== 0) {
+                $this->markTestSkipped('当前环境无法设置宽 ACL：' . implode(' | ', $o));
+            }
+        } else {
+            chmod($dir, 0777);
+        }
+
+        $key = $dir . '/probe.key.pem';
+        file_put_contents($key, 'sentinel');
+
+        $this->expectException(RuntimeException::class);
+        Permissions::assertSecure($dir, $key);
     }
 }

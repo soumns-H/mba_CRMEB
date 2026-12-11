@@ -65,3 +65,20 @@
 ## 6. 结论
 
 批次 2 的认证核心、审计熔断、恢复协议与密钥管理均已落地并有可复现测试。未验证项已在第 4 节明确列出，不视为通过。可进入批次 3（RBAC）或按需先补 D05/E03。
+
+---
+
+## 7. R4.1 密钥安全收尾（补充）
+
+| 项 | 实现 |
+|---|---|
+| Registry 跨进程互斥 | 锁文件 + `flock(LOCK_EX)`，不同 kid 并发不丢记录 |
+| 完整写入 | `fwrite` 循环累计，`fflush` + 字节数比对，短写即失败 |
+| 私钥权限时机 | 创建后、写入内容前立即收紧 |
+| POSIX | 目录 0700、私钥 0600，`assertSecure` 校验 |
+| Windows | `icacls` 移除继承与 Everyone/Users/Authenticated Users，`assertSecure` 校验 |
+| 启动自检 | `AppService::boot()` → `BootCheck::assertKeyPermissions()`，不满足即抛错（fail-closed） |
+
+测试：`KeyStoreTest` 9 用例 / 22 断言（含不同 kid 并发保留双记录、宽权限拒绝、生成后权限合规）。
+
+未验证：短写/写失败注入未做（无安全注入点，未构造伪测试）。

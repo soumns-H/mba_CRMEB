@@ -17,6 +17,7 @@ class AppService extends Service
 
     public function boot()
     {
-        // 服务启动
+        // 启动自检：密钥目录/私钥权限不满足即 fail-closed
+        \app\auth\Support\BootCheck::assertKeyPermissions();
     }
 }
