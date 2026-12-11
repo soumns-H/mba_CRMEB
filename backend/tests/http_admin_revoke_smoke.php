@@ -32,10 +32,14 @@ try {
             ->execute([$permCode, '强制下线他人会话', 'sys']);
     }
 
-    $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,1,1)')->execute([$roleSuper,$roleSuper]);
-    $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,0,1)')->execute([$roleNo,$roleNo]);
-    $ridSuper=(int)$pdo->query("SELECT id FROM sys_role WHERE code=\"{$roleSuper}\"")->fetchColumn();
-    $ridNo=(int)$pdo->query("SELECT id FROM sys_role WHERE code='{$roleNo}'")->fetchColumn();
+    // 复用已有超管角色（uk_super 约束：全局只允许一个 is_super=1）
+    $ridSuper = (int) $pdo->query('SELECT id FROM sys_role WHERE is_super=1 LIMIT 1')->fetchColumn();
+    if ($ridSuper === 0) {
+        $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,1,1)')->execute([$roleSuper, $roleSuper]);
+        $ridSuper = (int) $pdo->lastInsertId();
+    }
+    $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,0,1)')->execute([$roleNo, $roleNo]);
+    $ridNo = (int) $pdo->query("SELECT id FROM sys_role WHERE code='{$roleNo}'")->fetchColumn();
 
     foreach ([$actor,$noPerm,$target] as $u) {
         $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute([$u,$ph,$u]);
