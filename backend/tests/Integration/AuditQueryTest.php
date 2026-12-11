@@ -164,4 +164,23 @@ final class AuditQueryTest extends BaseTestCase
             }
         }
     }
+
+    public function testStrictIso8601TimeParsing(): void
+    {
+        $this->seed(['created_at' => '2026-03-01 00:00:00']);
+
+        foreach (['2026-02-30T10:00:00Z', 'not-a-date', 'tomorrow', '2026-13-01T00:00:00Z', '2026-01-01T25:00:00Z'] as $bad) {
+            try {
+                $this->query(['from' => $bad]);
+                $this->fail('非 ISO-8601 必须拒绝：' . $bad);
+            } catch (ApiException $e) {
+                $this->assertSame(422, $e->getHttpStatus(), $bad);
+            }
+        }
+
+        $utc = $this->query(['from' => '2026-02-28T00:00:00Z', 'to' => '2026-03-02T00:00:00Z']);
+        $offset = $this->query(['from' => '2026-02-28T08:00:00+08:00', 'to' => '2026-03-02T08:00:00+08:00']);
+        $this->assertSame($utc['total'], $offset['total']);
+        $this->assertSame(1, $utc['total']);
+    }
 }

@@ -8,6 +8,10 @@ final class AuditRepository
 {
     public function insert(array $row): int
     {
+        // 审计时间统一为 UTC，与查询窗口（UTC）保持一致
+        if (!isset($row['created_at'])) {
+            $row['created_at'] = gmdate('Y-m-d H:i:s');
+        }
         return (int) Db::name('auth_audit_log')->insertGetId($row);
     }
 

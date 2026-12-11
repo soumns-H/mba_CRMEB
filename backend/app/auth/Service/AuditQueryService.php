@@ -118,11 +118,25 @@ final class AuditQueryService
         if (!is_string($value)) {
             throw $this->invalid('时间参数必须是字符串');
         }
+
+        // 严格 ISO-8601：YYYY-MM-DDTHH:MM:SS[.ffffff](Z|±HH:MM)
+        $pattern = '/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/';
+        if (preg_match($pattern, $value, $m) !== 1) {
+            throw $this->invalid('时间格式必须为 ISO-8601');
+        }
+        if (!checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            throw $this->invalid('时间日历非法');
+        }
+        if ((int) $m[4] > 23 || (int) $m[5] > 59 || (int) $m[6] > 59) {
+            throw $this->invalid('时间格式非法');
+        }
+
         try {
-            $dt = new \DateTimeImmutable($value, $utc);
+            $dt = new \DateTimeImmutable($value);
         } catch (\Throwable $e) {
             throw $this->invalid('时间格式非法');
         }
+
         return $dt->setTimezone($utc);
     }
 
