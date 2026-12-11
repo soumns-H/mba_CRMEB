@@ -64,6 +64,11 @@ try {
     $audit=(int)$pdo->query("SELECT COUNT(*) FROM auth_audit_log WHERE event_type='session_revoked' AND target_id='{$sid}'")->fetchColumn();
     check('admin revoke active', $r['http']===200 && $st==='revoked' && $audit===1, 'http='.$r['http'].' status='.$st.' audit='.$audit);
 
+    // 在线撤销会先 trip；按 T04 由 CLI 在冷却后释放（测试里把冷却时间提前）
+    $pdo->exec("UPDATE auth_runtime_state SET tripped_at='" . gmdate('Y-m-d H:i:s', time() - 120) . "' WHERE id=1");
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/think') . ' auth:audit-recover 2>&1');
+    check('breaker released after recover', (string)$pdo->query('SELECT state FROM auth_runtime_state WHERE id=1')->fetchColumn() === 'healthy');
+
     // 已终止 → 200 幂等
     $r=http('DELETE',$base."/api/v1/auth/users/{$tid}/sessions/{$sid}",['Authorization: Bearer '.$token]);
     check('admin revoke terminated', $r['http']===200, 'http='.$r['http']);
