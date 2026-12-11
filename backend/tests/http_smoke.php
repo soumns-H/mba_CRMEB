@@ -121,6 +121,20 @@ $list = is_array($sessions['data']) ? ($sessions['data']['list'] ?? []) : [];
 check('GET /sessions', $sessions['http'] === 200 && $sessions['code'] === 'OK' && count($list) >= 1, $sessions);
 $currentId = (string) ($list[0]['id'] ?? '');
 
+// 2b) /auth/me
+$me = req('GET', '/api/v1/auth/me', ['bearer' => $token]);
+$meData = is_array($me['data']) ? $me['data'] : [];
+check(
+    'GET /auth/me',
+    $me['http'] === 200 && $me['code'] === 'OK'
+        && is_string($meData['user']['id'] ?? null)
+        && is_array($meData['permissions'] ?? null)
+        && is_array($meData['menus'] ?? null),
+    $me
+);
+$meNoToken = req('GET', '/api/v1/auth/me');
+check('GET /auth/me (no token)', $meNoToken['http'] === 401, $meNoToken, '401');
+
 // 3) 登出
 $logout = req('POST', '/api/v1/auth/logout', ['bearer' => $token]);
 $cleared = ($jar['ms_rt'] ?? '') === '' || !isset($jar['ms_rt']);
@@ -144,6 +158,9 @@ check('login (must change)', $login2['http'] === 200 && $flag, $login2, 'must_ch
 
 $gated = req('GET', '/api/v1/auth/sessions', ['bearer' => $token2]);
 check('gate blocks /sessions', $gated['http'] === 403 && $gated['code'] === 'AUTH_PASSWORD_CHANGE_REQUIRED', $gated, '403');
+
+$meGated = req('GET', '/api/v1/auth/me', ['bearer' => $token2]);
+check('gate allows /auth/me', $meGated['http'] === 200 && $meGated['code'] === 'OK', $meGated, '200');
 
 $allowed = req('POST', '/api/v1/auth/logout', ['bearer' => $token2]);
 check('gate allows /logout', $allowed['http'] === 200, $allowed, '200');

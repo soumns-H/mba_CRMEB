@@ -54,7 +54,7 @@ final class AuditRecoverTest extends BaseTestCase
     /** @return array{sid:string,uid:int,op:string} */
     private function scenario(array $sessionOverrides = [], bool $badOwner = false, bool $userDisabled = false, bool $userMissing = false): array
     {
-        $old = str_repeat(chr(random_int(97, 122)), 43);
+        $old = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $uid = $userMissing ? 999999 : $this->createUser('tu_r3_' . bin2hex(random_bytes(3)), 'Qa-Test-Pass-2026!');
         if ($userDisabled) {
             $this->pdo->exec("UPDATE sys_user SET status=0 WHERE id={$uid}");
