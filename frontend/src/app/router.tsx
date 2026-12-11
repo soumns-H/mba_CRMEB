@@ -1,20 +1,24 @@
 import { createBrowserRouter } from 'react-router'
 import BasicLayout from '../layouts/BasicLayout'
 import HomePage from '../pages/HomePage'
+import LoginPage from '../pages/LoginPage'
 import NotFoundPage from '../pages/NotFoundPage'
+import RequireAuth from './RequireAuth'
 
 /**
- * 静态路由表。T01 只有两条：首页与 404。
- *
- * 刻意不做的事情：
- *   - 不做动态菜单 / 权限过滤（T02、T05 再谈）
- *   - 不注册插件路由
- *   - `*` 只处理「未知路径」，路由加载异常属于另一类错误，不在此混为一谈
+ * 路由表：
+ *  - /login 公开
+ *  - 其余路由经 RequireAuth（Access Token 恢复失败 → 跳登录并记录来源）
  */
 export const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
   {
     path: '/',
-    element: <BasicLayout />,
+    element: (
+      <RequireAuth>
+        <BasicLayout />
+      </RequireAuth>
+    ),
     children: [
       { index: true, element: <HomePage /> },
       { path: '*', element: <NotFoundPage /> },
