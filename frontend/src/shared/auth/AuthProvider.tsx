@@ -9,16 +9,18 @@ import {
 } from 'react'
 import { api } from '../api'
 import { createAuthApi, type AuthUser, type MenuNode } from './authApi'
+import { AuthRefreshError, refreshAccessToken } from './refresh'
 import { createRefreshCoordinator } from './refreshCoordinator'
 import { tokenStore } from './tokenStore'
 
-type AuthStatus = 'loading' | 'authenticated' | 'anonymous'
+type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'error'
 
 interface AuthState {
   status: AuthStatus
   user: AuthUser | null
   permissions: string[]
   menus: MenuNode[]
+  error: string | null
 }
 
 interface AuthContextValue extends AuthState {
@@ -30,17 +32,7 @@ interface AuthContextValue extends AuthState {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-const coordinator = createRefreshCoordinator(async () => {
-  try {
-    const data = await api.post<{ access_token: string }>('/auth/refresh', { body: {} })
-    tokenStore.set(data.access_token)
-    return data.access_token
-  } catch {
-    tokenStore.clear()
-    return null
-  }
-})
-
+const coordinator = createRefreshCoordinator<string>(() => refreshAccessToken(api))
 const authApi = createAuthApi(api, coordinator)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -49,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user: null,
     permissions: [],
     menus: [],
+    error: null,
   })
 
   const reload = useCallback(async () => {
@@ -59,10 +52,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user: me.user,
         permissions: me.permissions,
         menus: me.menus,
+        error: null,
       })
-    } catch {
+    } catch (cause) {
+      // 只有明确的“认证失效”才清 Token；CSRF/熔断/网络问题保留现状并提示
+      if (cause instanceof AuthRefreshError && cause.kind !== 'unauthenticated') {
+        setState({
+          status: 'error',
+          user: null,
+          permissions: [],
+          menus: [],
+          error: cause.message,
+        })
+        return
+      }
       tokenStore.clear()
-      setState({ status: 'anonymous', user: null, permissions: [], menus: [] })
+      setState({
+        status: 'anonymous',
+        user: null,
+        permissions: [],
+        menus: [],
+        error: null,
+      })
     }
   }, [])
 
@@ -70,16 +81,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void reload()
   }, [reload])
 
-  const login = useCallback(async (username: string, password: string) => {
-    await authApi.login(username, password)
-    await reload()
-  }, [reload])
+  const login = useCallback(
+    async (username: string, password: string) => {
+      await authApi.login(username, password)
+      await reload()
+    },
+    [reload],
+  )
 
   const logout = useCallback(async () => {
     try {
       await authApi.logout()
     } finally {
-      setState({ status: 'anonymous', user: null, permissions: [], menus: [] })
+      setState({
+        status: 'anonymous',
+        user: null,
+        permissions: [],
+        menus: [],
+        error: null,
+      })
     }
   }, [])
 

@@ -1,16 +1,16 @@
 /**
  * Refresh 协调器：并发 401 只触发一次刷新（single-flight）。
- * 刷新函数返回新 Access Token；失败返回 null。
+ * 泛型结果允许调用方返回 token 或抛出具名错误（认证失效 / 系统故障）。
  */
-export interface RefreshCoordinator {
-  run(): Promise<string | null>
+export interface RefreshCoordinator<T = string> {
+  run(): Promise<T>
 }
 
-export function createRefreshCoordinator(refresh: () => Promise<string | null>): RefreshCoordinator {
-  let inflight: Promise<string | null> | null = null
+export function createRefreshCoordinator<T>(refresh: () => Promise<T>): RefreshCoordinator<T> {
+  let inflight: Promise<T> | null = null
 
   return {
-    run(): Promise<string | null> {
+    run(): Promise<T> {
       if (inflight === null) {
         inflight = refresh().finally(() => {
           inflight = null

@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '../../src/shared/api'
 import { NormalizedError } from '../../src/shared/api'
 import { createAuthApi } from '../../src/shared/auth/authApi'
+import { AuthRefreshError } from '../../src/shared/auth/refresh'
 import { createRefreshCoordinator } from '../../src/shared/auth/refreshCoordinator'
 import { tokenStore } from '../../src/shared/auth/tokenStore'
 
@@ -11,6 +12,12 @@ function unauthorized(): NormalizedError {
     code: 'AUTH_TOKEN_INVALID',
     message: 'token invalid',
     httpStatus: 401,
+  })
+}
+
+function unauthenticatedRefresh() {
+  return createRefreshCoordinator<string>(async () => {
+    throw new AuthRefreshError('unauthenticated', 'expired')
   })
 }
 
@@ -26,7 +33,7 @@ describe('authApi', () => {
       }),
     } as unknown as ApiClient
 
-    const api = createAuthApi(client, createRefreshCoordinator(async () => null))
+    const api = createAuthApi(client, unauthenticatedRefresh())
     const user = await api.login('admin', 'secret')
 
     expect(user.username).toBe('admin')
@@ -56,7 +63,32 @@ describe('authApi', () => {
     expect(authHeaders).toEqual(['Bearer old-token', 'Bearer new-token'])
   })
 
-  it('刷新失败时抛出原始 401', async () => {
+  it('迟到的 401：Token 已被其他请求刷新时直接重试，不再刷新', async () => {
+    tokenStore.set('old-token')
+    const refresh = vi.fn(async () => 'should-not-be-used')
+    const headers: Array<string | undefined> = []
+    let first = true
+
+    const client = {
+      get: async (_path: string, opts?: { headers?: Record<string, string> }) => {
+        headers.push(opts?.headers?.Authorization)
+        if (first) {
+          first = false
+          tokenStore.set('new-token') // 其他并发请求已完成刷新
+          throw unauthorized()
+        }
+        return { user: { id: '1', username: 'u', nickname: 'n', must_change_password: false }, permissions: [], menus: [] }
+      },
+    } as unknown as ApiClient
+
+    const api = createAuthApi(client, createRefreshCoordinator(refresh))
+    await api.me()
+
+    expect(refresh).not.toHaveBeenCalled()
+    expect(headers).toEqual(['Bearer old-token', 'Bearer new-token'])
+  })
+
+  it('刷新失败（认证失效）时抛出原始 401', async () => {
     tokenStore.set('old-token')
     const client = {
       get: async () => {
@@ -64,9 +96,25 @@ describe('authApi', () => {
       },
     } as unknown as ApiClient
 
-    const api = createAuthApi(client, createRefreshCoordinator(async () => null))
+    const api = createAuthApi(client, unauthenticatedRefresh())
 
     await expect(api.me()).rejects.toMatchObject({ httpStatus: 401 })
+  })
+
+  it('系统故障（403/503）不被伪装成登录失效', async () => {
+    tokenStore.set('old-token')
+    const client = {
+      get: async () => {
+        throw unauthorized()
+      },
+    } as unknown as ApiClient
+
+    const refresh = createRefreshCoordinator<string>(async () => {
+      throw new AuthRefreshError('forbidden', 'csrf failed')
+    })
+    const api = createAuthApi(client, refresh)
+
+    await expect(api.me()).rejects.toMatchObject({ kind: 'forbidden' })
   })
 
   it('无 token 且刷新失败时直接 401，不发起业务请求', async () => {
@@ -78,7 +126,7 @@ describe('authApi', () => {
       },
     } as unknown as ApiClient
 
-    const api = createAuthApi(client, createRefreshCoordinator(async () => null))
+    const api = createAuthApi(client, unauthenticatedRefresh())
 
     await expect(api.me()).rejects.toMatchObject({ httpStatus: 401 })
     expect(called).toBe(false)

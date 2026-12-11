@@ -1,7 +1,8 @@
 import type { ApiClient } from '../api'
 import { NormalizedError } from '../api'
-import { tokenStore } from './tokenStore'
+import { AuthRefreshError } from './refresh'
 import type { RefreshCoordinator } from './refreshCoordinator'
+import { tokenStore } from './tokenStore'
 
 export interface AuthUser {
   id: string
@@ -47,33 +48,42 @@ function bearer(token: string): Record<string, string> {
 
 export function createAuthApi(
   client: ApiClient,
-  coordinator: RefreshCoordinator,
+  coordinator: RefreshCoordinator<string>,
 ): AuthApi {
+  async function obtainToken(): Promise<string> {
+    try {
+      return await coordinator.run()
+    } catch (error) {
+      if (error instanceof AuthRefreshError && error.kind === 'unauthenticated') {
+        throw new NormalizedError({
+          kind: 'http',
+          code: 'AUTH_TOKEN_INVALID',
+          message: '未登录或登录已过期',
+          httpStatus: 401,
+        })
+      }
+      throw error
+    }
+  }
+
   async function authed<T>(call: (token: string) => Promise<T>): Promise<T> {
-    let token = tokenStore.get()
-    if (token === null) {
-      token = await coordinator.run()
-    }
-    if (token === null) {
-      throw new NormalizedError({
-        kind: 'http',
-        code: 'AUTH_TOKEN_INVALID',
-        message: '未登录或登录已过期',
-        httpStatus: 401,
-      })
-    }
+    let token = tokenStore.get() ?? (await obtainToken())
 
     try {
       return await call(token)
     } catch (error) {
-      if (error instanceof NormalizedError && error.httpStatus === 401) {
-        const next = await coordinator.run()
-        if (next === null) {
-          throw error
-        }
-        return call(next)
+      if (!(error instanceof NormalizedError) || error.httpStatus !== 401) {
+        throw error
       }
-      throw error
+
+      // 迟到的 401：若 Token 已被其他请求刷新，直接用当前 Token 重试，不再刷新
+      const latest = tokenStore.get()
+      if (latest !== null && latest !== token) {
+        return call(latest)
+      }
+
+      token = await obtainToken()
+      return call(token)
     }
   }
 
