@@ -34,7 +34,7 @@ try {
 
     $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,1,1)')->execute([$roleSuper,$roleSuper]);
     $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,0,1)')->execute([$roleNo,$roleNo]);
-    $ridSuper=(int)$pdo->lastInsertId();
+    $ridSuper=(int)$pdo->query("SELECT id FROM sys_role WHERE code=\"{$roleSuper}\"")->fetchColumn();
     $ridNo=(int)$pdo->query("SELECT id FROM sys_role WHERE code='{$roleNo}'")->fetchColumn();
 
     foreach ([$actor,$noPerm,$target] as $u) {
