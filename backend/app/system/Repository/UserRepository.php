@@ -117,6 +117,22 @@ final class UserRepository
         return Db::name('sys_role')->whereIn('id', $ids)->select()->toArray();
     }
 
+    /**
+     * 按 id 升序锁定角色行；$excludeId 用于跳过已锁定的超管角色。
+     * @return array<int,array<string,mixed>>
+     */
+    public function lockRolesByIds(array $ids, int $excludeId = 0): array
+    {
+        if ($excludeId > 0) {
+            $ids = array_values(array_filter($ids, fn (int $id): bool => $id !== $excludeId));
+        }
+        if ($ids === []) {
+            return [];
+        }
+        sort($ids);
+        return Db::name('sys_role')->whereIn('id', $ids)->order('id', 'asc')->lock(true)->select()->toArray();
+    }
+
     /** @return array<int,array<string,mixed>> */
     public function roleOptions(): array
     {

@@ -56,12 +56,17 @@ final class UserService
 
     public function create(int $actorId, string $requestId, string $ip, string $ua, array $input): array
     {
-        $username = strtolower(trim((string) ($input['username'] ?? '')));
+        $rawUsername = $input['username'] ?? null;
+        $rawPassword = $input['password'] ?? null;
+        if (!is_string($rawUsername) || !is_string($rawPassword)) {
+            throw $this->invalid('username 与 password 必须是字符串');
+        }
+        $username = strtolower(trim($rawUsername));
         if (preg_match(self::USERNAME_PATTERN, $username) !== 1) {
             throw $this->invalid('username 必须为 3–64 位小写字母/数字/点/下划线/连字符');
         }
         $nickname = $this->nickname($input['nickname'] ?? null);
-        $password = (string) ($input['password'] ?? '');
+        $password = $rawPassword;
         $this->passwordPolicy($password);
 
         if ($this->repo->findByUsername($username) !== null) {
@@ -185,7 +190,10 @@ final class UserService
         if ($actorId === $userId) {
             throw $this->invalid('不能通过管理接口重置自己的密码');
         }
-        $password = (string) $newPassword;
+        $password = $newPassword;
+        if (!is_string($password)) {
+            throw $this->invalid('new_password 必须是字符串');
+        }
         $this->passwordPolicy($password);
         $hash = password_hash($password, PASSWORD_ARGON2ID); // 事务前计算
         $utc = gmdate('Y-m-d H:i:s');
@@ -215,22 +223,11 @@ final class UserService
         if (!is_array($roleIds) || array_values($roleIds) !== $roleIds) {
             throw $this->invalid('role_ids 必须是数组');
         }
-        $normalizedMap = [];
+        $requested = [];
         foreach ($roleIds as $value) {
-            if (is_int($value) && $value > 0) {
-                $normalizedMap[$value] = $value;
-            } elseif (is_string($value) && preg_match('/^[1-9][0-9]*$/', $value) === 1) {
-                $normalizedMap[(int) $value] = (int) $value;
-            } else {
-                throw $this->invalid('role_ids 必须为正整数或规范数字字符串');
-            }
+            $requested[] = $this->positiveId($value, 'role_ids 非法');
         }
-        $requested = array_values($normalizedMap);
-
-        $roles = $this->repo->rolesByIds($requested);
-        if (count($roles) !== count($requested)) {
-            throw $this->invalid('存在不存在的角色');
-        }
+        $requested = array_values(array_unique($requested));
 
         Db::startTrans();
         try {
@@ -243,15 +240,29 @@ final class UserService
                 throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '超管角色缺失，拒绝操作', 503);
             }
 
-            $before = $this->repo->roleIds($userId);
-            $beforeInts = array_map('intval', $before);
-            $wasSuper = in_array((int) $super['id'], $beforeInts, true);
+            // 锁后读取：候选角色按 id 升序锁定并复核状态，消除与角色启停的竞态
+            $lockedRoles = $this->repo->lockRolesByIds($requested, (int) $super['id']);
+            $roleMap = [];
+            foreach ($lockedRoles as $role) {
+                $roleMap[(int) $role['id']] = $role;
+            }
+            $roleMap[(int) $super['id']] = $super;
+
+            foreach ($requested as $roleId) {
+                if (!isset($roleMap[$roleId])) {
+                    throw $this->invalid('存在不存在的角色');
+                }
+            }
+
+            $before = array_map('intval', $this->repo->roleIds($userId));
+            $wasSuper = in_array((int) $super['id'], $before, true);
             $willSuper = in_array((int) $super['id'], $requested, true);
             $isSuperRoleEnabled = (int) $super['status'] === 1;
 
             // 已绑定的停用角色允许保留/移除，但未绑定的停用角色不能新加入
-            foreach ($roles as $role) {
-                if ((int) $role['status'] === 0 && !in_array((int) $role['id'], $beforeInts, true)) {
+            foreach ($requested as $roleId) {
+                $role = $roleMap[$roleId];
+                if ((int) $role['status'] === 0 && !in_array($roleId, $before, true)) {
                     throw $this->invalid('不能绑定已停用的角色：' . $role['code']);
                 }
             }
@@ -265,10 +276,10 @@ final class UserService
                 throw new ApiException(ErrorCode::COMMON_CONFLICT, '不能移除最后一个有效超管的超管角色', 409);
             }
 
-            sort($beforeInts);
+            sort($before);
             $after = $requested;
             sort($after);
-            if ($beforeInts === $after) {
+            if ($before === $after) {
                 Db::commit();
                 return $this->detail((string) $userId);
             }
@@ -336,7 +347,7 @@ final class UserService
 
     private function userId(string $id): int
     {
-        if (preg_match('/^[1-9][0-9]{0,19}$/', $id) !== 1) {
+        if (preg_match('/^[1-9][0-9]{0,19}$/', $id) !== 1 || !$this->fitsInt($id)) {
             throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '用户不存在', 404);
         }
         return (int) $id;
@@ -344,6 +355,9 @@ final class UserService
 
     private function nickname(mixed $nickname): string
     {
+        if ($nickname !== null && !is_string($nickname)) {
+            throw $this->invalid('nickname 必须是字符串或 null');
+        }
         $value = trim((string) ($nickname ?? ''));
         if (mb_strlen($value) > 64) {
             throw $this->invalid('nickname 不得超过 64 字符');
@@ -351,9 +365,33 @@ final class UserService
         return $value;
     }
 
+    /** 正整数或规范数字字符串；超出 PHP_INT_MAX 拒绝，避免饱和转换。 */
+    private function positiveId(mixed $value, string $message, int $status = 422): int
+    {
+        if (is_int($value)) {
+            if ($value < 1) {
+                throw new ApiException($status === 404 ? ErrorCode::COMMON_NOT_FOUND : ErrorCode::COMMON_VALIDATION_ERROR, $message, $status);
+            }
+            return $value;
+        }
+        if (!is_string($value) || preg_match('/^[1-9][0-9]{0,19}$/', $value) !== 1 || !$this->fitsInt($value)) {
+            throw new ApiException($status === 404 ? ErrorCode::COMMON_NOT_FOUND : ErrorCode::COMMON_VALIDATION_ERROR, $message, $status);
+        }
+        return (int) $value;
+    }
+
+    private function fitsInt(string $digits): bool
+    {
+        $max = (string) PHP_INT_MAX;
+        $len = strlen($digits);
+        return $len < strlen($max) || ($len === strlen($max) && strcmp($digits, $max) <= 0);
+    }
+
     private function passwordPolicy(string $password): void
     {
-        if (mb_strlen($password) < 12 || mb_strlen($password) > 128) {
+        // 与 PasswordService::assertPolicy 一致：按字节长度 12–128
+        $len = strlen($password);
+        if ($len < 12 || $len > 128) {
             throw $this->invalid('密码长度必须为 12–128');
         }
     }
@@ -363,7 +401,7 @@ final class UserService
         if ($value === '') {
             return $default;
         }
-        if (preg_match('/^[0-9]+$/', $value) !== 1 || (int) $value < 1) {
+        if (preg_match('/^[0-9]+$/', $value) !== 1 || (int) $value < 1 || !$this->fitsInt(ltrim($value, '0') === '' ? '0' : ltrim($value, '0'))) {
             throw $this->invalid($field . ' 必须为正整数');
         }
         return (int) $value;

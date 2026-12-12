@@ -231,6 +231,189 @@ final class UserManagementTest extends BaseTestCase
         }
     }
 
+    public function testIdBoundsAndStrictInputTypes(): void
+    {
+        $actor = $this->actor();
+        $user = $this->createUserVia('tu_um_' . bin2hex(random_bytes(4)), $actor);
+
+        // 用户 ID 超出 PHP_INT_MAX → 404，不发生饱和转换
+        foreach ([PHP_INT_MAX . '0', '18446744073709551615', '99999999999999999999'] as $bad) {
+            try {
+                $this->svc()->detail($bad);
+                $this->fail('超范围用户 ID 必须拒绝：' . $bad);
+            } catch (ApiException $e) {
+                $this->assertSame(404, $e->getHttpStatus());
+            }
+        }
+        $this->assertSame((string) $user['id'], $this->svc()->detail((string) $user['id'])['id']);
+        try {
+            $this->svc()->detail(' ' . $user['id'] . ' ');
+            $this->fail('带空格的用户 ID 必须拒绝');
+        } catch (ApiException $e) {
+            $this->assertSame(404, $e->getHttpStatus());
+        }
+
+        // 角色 ID 超范围 → 422
+        foreach ([PHP_INT_MAX . '0', '18446744073709551615', '99999999999999999999'] as $bad) {
+            try {
+                $this->svc()->updateRoles($actor, 'um-id-1', '127.0.0.1', 'phpunit', (string) $user['id'], [$bad]);
+                $this->fail('超范围角色 ID 必须拒绝：' . $bad);
+            } catch (ApiException $e) {
+                $this->assertSame(422, $e->getHttpStatus());
+            }
+        }
+
+        // 非法类型
+        foreach ([['nickname' => ['x']], ['username' => ['x']], ['password' => 123]] as $bad) {
+            try {
+                $this->svc()->create($actor, 'um-type-1', '127.0.0.1', 'phpunit', array_merge([
+                    'username' => 'tu_um_' . bin2hex(random_bytes(4)),
+                    'nickname' => 'x',
+                    'password' => 'Init-Pass-2026!',
+                ], $bad));
+                $this->fail('非法字段类型必须 422');
+            } catch (ApiException $e) {
+                $this->assertSame(422, $e->getHttpStatus());
+            }
+        }
+
+        try {
+            $this->svc()->list(null, null, '99999999999999999999', '20');
+            $this->fail('page 超范围必须 422');
+        } catch (ApiException $e) {
+            $this->assertSame(422, $e->getHttpStatus());
+        }
+    }
+
+    public function testRemoveLastSuperRoleIsRejected(): void
+    {
+        $superActor = $this->superActor();
+        $this->pdo->exec("UPDATE sys_user SET status=0 WHERE id IN (SELECT user_id FROM sys_user_role WHERE role_id={$this->superRoleId()} AND user_id <> {$superActor})");
+
+        try {
+            $this->svc()->updateRoles($superActor, 'um-last-role', '127.0.0.1', 'phpunit', (string) $superActor, []);
+            $this->fail('不能移除最后一个有效超管的超管角色');
+        } catch (ApiException $e) {
+            $this->assertSame(409, $e->getHttpStatus());
+        }
+    }
+
+    public function testNormalEnableWritesAuditAndKeepsSessionsRevoked(): void
+    {
+        $actor = $this->actor();
+        $user = $this->createUserVia('tu_um_' . bin2hex(random_bytes(4)), $actor);
+        $sid = $this->createSession((int) $user['id'], rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='));
+        $this->svc()->changeStatus($actor, 'um-enable-a', '127.0.0.1', 'phpunit', $user['id'], 0);
+        $this->svc()->changeStatus($actor, 'um-enable-b', '127.0.0.1', 'phpunit', $user['id'], 1);
+
+        $this->assertSame(1, (int) $this->pdo->query("SELECT status FROM sys_user WHERE id={$user['id']}")->fetchColumn());
+        $this->assertSame(1, $this->auditTotal('user_enabled'));
+        $this->assertSame('revoked', (string) $this->pdo->query("SELECT status FROM auth_session WHERE id='{$sid}'")->fetchColumn(), '启用不恢复历史 Session');
+    }
+
+    public function testAuditFailureRollsBackAllWritePaths(): void
+    {
+        $actor = $this->actor();
+        $user = $this->createUserVia('tu_um_' . bin2hex(random_bytes(4)), $actor);
+
+        $this->pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('um_role_rb','RB',0,1)");
+        $roleId = (string) $this->pdo->lastInsertId();
+        $this->svc()->updateRoles($actor, 'um-af-0', '127.0.0.1', 'phpunit', $user['id'], [$roleId]);
+
+        $this->pdo->exec("CREATE TRIGGER trg_um_audit_all BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'");
+        try {
+            foreach ([
+                fn () => $this->svc()->create($actor, 'um-af-1', '127.0.0.1', 'phpunit', ['username' => 'tu_um_' . bin2hex(random_bytes(4)), 'password' => 'Init-Pass-2026!']),
+                fn () => $this->svc()->update($actor, 'um-af-2', '127.0.0.1', 'phpunit', $user['id'], ['nickname' => 'X']),
+                fn () => $this->svc()->resetPassword($actor, 'um-af-3', '127.0.0.1', 'phpunit', $user['id'], 'New-Pass-2026!'),
+                fn () => $this->svc()->updateRoles($actor, 'um-af-4', '127.0.0.1', 'phpunit', $user['id'], []),
+            ] as $call) {
+                try {
+                    $call();
+                    $this->fail('审计失败必须 503');
+                } catch (ApiException $e) {
+                    $this->assertSame(503, $e->getHttpStatus());
+                }
+            }
+        } finally {
+            $this->pdo->exec('DROP TRIGGER IF EXISTS trg_um_audit_all');
+        }
+
+        $this->assertSame('测试用户', $this->svc()->detail($user['id'])['nickname'], '编辑必须回滚');
+        $this->assertSame([$roleId], $this->svc()->detail($user['id'])['role_ids'], '角色必须回滚');
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM auth_pending_op')->fetchColumn());
+    }
+
+    public function testConcurrentRemoveLastSuperOnlyOneSucceeds(): void
+    {
+        $superRole = $this->superRoleId();
+        $a = $this->actor('_conc_a');
+        $b = $this->actor('_conc_b');
+        $this->pdo->prepare('INSERT INTO sys_user_role (user_id, role_id) VALUES (?,?)')->execute([$a, $superRole]);
+        $this->pdo->prepare('INSERT INTO sys_user_role (user_id, role_id) VALUES (?,?)')->execute([$b, $superRole]);
+        // 只保留 A、B 两个有效超管，确保并发移除的是“最后两名”
+        $this->pdo->exec("UPDATE sys_user SET status=0 WHERE id IN (SELECT user_id FROM sys_user_role WHERE role_id={$superRole} AND user_id NOT IN ({$a},{$b}))");
+
+        $base = sys_get_temp_dir() . '/ms_um_conc_' . bin2hex(random_bytes(6));
+        $readyA = $base . '_a.ready';
+        $readyB = $base . '_b.ready';
+        $go = $base . '.go';
+        $worker = dirname(__DIR__) . '/Support/user_role_worker.php';
+
+        $spawn = function (string $ready, int $actor, int $target) use ($worker, $go): array {
+            $pipes = [];
+            $proc = proc_open(
+                [PHP_BINARY, $worker, $ready, $go, (string) $actor, (string) $target],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                dirname(__DIR__, 2)
+            );
+            return [$proc, $pipes];
+        };
+
+        $procs = [];
+        try {
+            [$pa, $pipesA] = $spawn($readyA, $a, $a);
+            [$pb, $pipesB] = $spawn($readyB, $b, $b);
+            $procs = [[$pa, $pipesA], [$pb, $pipesB]];
+
+            $deadline = microtime(true) + 5;
+            while ((!is_file($readyA) || !is_file($readyB)) && microtime(true) < $deadline) {
+                usleep(10000);
+            }
+            $this->assertFileExists($readyA);
+            $this->assertFileExists($readyB);
+            file_put_contents($go, '1');
+
+            $results = [];
+            foreach ($procs as [$proc, $pipes]) {
+                $out = trim((string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]));
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                proc_close($proc);
+                $decoded = json_decode($out, true);
+                $results[] = is_array($decoded) ? $decoded : ['ok' => false, 'status' => 'invalid', 'raw' => $out];
+            }
+
+            $statuses = array_map(fn (array $r): int => (int) ($r['status'] ?? 200), $results);
+            sort($statuses);
+            $this->assertSame([200, 409], $statuses, '并发移除最后超管：一个成功、一个 409');
+
+            $remaining = $this->pdo->query("SELECT COUNT(*) FROM sys_user u JOIN sys_user_role ur ON ur.user_id=u.id JOIN sys_role r ON r.id=ur.role_id WHERE r.is_super=1 AND r.status=1 AND u.status=1")->fetchColumn();
+            $this->assertGreaterThanOrEqual(1, (int) $remaining, '必须至少保留一个有效超管');
+        } finally {
+            foreach ($procs as [$proc, $pipes]) {
+                if (is_resource($proc)) {
+                    @proc_terminate($proc, 9);
+                    @proc_close($proc);
+                }
+            }
+            @unlink($readyA);
+            @unlink($readyB);
+            @unlink($go);
+        }
+    }
+
     public function testAuditFailureRollsBackUserChanges(): void
     {
         $actor = $this->actor();
