@@ -96,14 +96,17 @@ test('真实后端 403 触发统一通知', async ({ page }) => {
   await openRoles(page)
 
   execFileSync('php', [`${BACKEND}/tests/e2e_seed.php`, 'demote'], { cwd: BACKEND })
+  try {
+    await page.getByRole('button', { name: '新建角色' }).click()
+    await page.getByLabel('code').fill('e2e_forbidden_' + Date.now())
+    await page.getByLabel('名称').fill('403 角色')
+    await page.getByRole('button', { name: '保存' }).click()
 
-  await page.getByRole('button', { name: '新建角色' }).click()
-  await page.getByLabel('code').fill('e2e_forbidden_' + Date.now())
-  await page.getByLabel('名称').fill('403 角色')
-  await page.getByRole('button', { name: '保存' }).click()
-
-  await expect(page.locator('.notice-item')).toContainText('无权执行该操作')
-  await expect(page.locator('.form-error')).toContainText('无权限')
+    await expect(page.locator('.notice-item')).toContainText('无权执行该操作')
+    await expect(page.locator('.form-error')).toContainText('无权限')
+  } finally {
+    execFileSync('php', [`${BACKEND}/tests/e2e_seed.php`, 'promote'], { cwd: BACKEND })
+  }
 })
 
 test('保存绑定期间切换详情：旧响应不覆盖当前角色', async ({ page }) => {

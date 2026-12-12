@@ -50,6 +50,25 @@ function ensureMenu(PDO $pdo, string $path, ?string $parentPath, string $name, s
     return $id;
 }
 
+if (($argv[1] ?? '') === 'promote') {
+    // 恢复角色管理员的 sys.role.create 绑定（测试收尾）
+    $stmt = $pdo->prepare("SELECT id FROM sys_role WHERE code='e2e_roles_role'");
+    $stmt->execute();
+    $rid = (int) ($stmt->fetchColumn() ?: 0);
+    $stmt = $pdo->prepare("SELECT id FROM sys_permission WHERE code='sys.role.create'");
+    $stmt->execute();
+    $pid = (int) ($stmt->fetchColumn() ?: 0);
+    if ($rid > 0 && $pid > 0) {
+        $exists = $pdo->prepare('SELECT 1 FROM sys_role_permission WHERE role_id=? AND permission_id=?');
+        $exists->execute([$rid, $pid]);
+        if (!$exists->fetchColumn()) {
+            $pdo->prepare('INSERT INTO sys_role_permission (role_id, permission_id) VALUES (?,?)')->execute([$rid, $pid]);
+        }
+    }
+    echo "promoted\n";
+    exit(0);
+}
+
 if (($argv[1] ?? '') === 'demote') {
     // 移除角色管理员的 sys.role.create 绑定，用于真实 403 通知验证
     $stmt = $pdo->prepare("SELECT id FROM sys_role WHERE code='e2e_roles_role'");
