@@ -140,6 +140,25 @@ final class UserRepository
         return Db::name('sys_role')->whereIn('id', $ids)->order('id', 'asc')->lock(true)->select()->toArray();
     }
 
+    /** @return array<int,int> user_id => 角色绑定数（含停用角色） */
+    public function roleCounts(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+        $rows = Db::name('sys_user_role')
+            ->whereIn('user_id', $userIds)
+            ->group('user_id')
+            ->field('user_id, COUNT(*) AS c')
+            ->select()
+            ->toArray();
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row['user_id']] = (int) $row['c'];
+        }
+        return $map;
+    }
+
     /** @return array<int,array<string,mixed>> */
     public function roleOptions(): array
     {

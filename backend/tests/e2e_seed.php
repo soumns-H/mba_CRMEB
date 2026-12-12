@@ -14,8 +14,8 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'ms_test') {
 }
 
 $password = 'E2e-Pass-2026!';
-$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer'];
-$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role'];
+$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users'];
+$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role'];
 
 function permId(PDO $pdo, string $code): int
 {
@@ -183,6 +183,17 @@ if (($argv[1] ?? '') === 'seed') {
     }
     $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$legacyRid, $legacyPid]);
     $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$legacyRid, permId($pdo, 'sys.role.read')]);
+
+    // T06-2 用户管理：拥有完整用户管理权限的普通管理员
+    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute(['e2e_users_role']);
+    $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_users_role','e2e-users',0,1)");
+    $usersRole = (int) $pdo->lastInsertId();
+    foreach (['sys.user.read', 'sys.user.create', 'sys.user.update', 'sys.user.disable', 'sys.user.assign_role', 'sys.user.reset_password'] as $code) {
+        $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$usersRole, permId($pdo, $code)]);
+    }
+    $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute(['e2e_users']);
+    $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_users', $hash, 'E2E 用户管理员']);
+    $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $usersRole]);
 
     echo json_encode([
         'password' => $password,

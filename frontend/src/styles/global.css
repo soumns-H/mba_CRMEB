@@ -348,3 +348,17 @@ code {
 .role-menu-tree code { color: #6b6b6b; }
 .tag-off { color: #c62828; font-style: normal; font-size: 12px; }
 .inline-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #6b6b6b; }
+/* 用户管理：抽屉与对话框 */
+.drawer-mask { position: fixed; inset: 0; background: rgba(0,0,0,.28); display: flex; justify-content: flex-end; z-index: 900; }
+.drawer { width: 480px; max-width: 92vw; height: 100%; overflow-y: auto; background: #fff; padding: 20px 22px; box-shadow: -4px 0 16px rgba(0,0,0,.12); }
+.dialog-mask { position: fixed; inset: 0; background: rgba(0,0,0,.28); display: flex; align-items: center; justify-content: center; z-index: 900; }
+.dialog { width: 420px; max-width: 92vw; background: #fff; border-radius: 8px; padding: 20px 22px; box-shadow: 0 8px 28px rgba(0,0,0,.18); }
+.drawer h2, .dialog h2 { margin: 0 0 14px; font-size: 18px; }
+.form-field small { color: #6b6b6b; font-size: 12px; }
+.btn-danger { padding: 6px 12px; border: 0; border-radius: 4px; background: #c62828; color: #fff; cursor: pointer; }
+.btn-danger:disabled { opacity: .6; cursor: default; }
+.role-option-list { list-style: none; margin: 0 0 14px; padding: 0; max-height: 52vh; overflow-y: auto; }
+.role-option-list li { padding: 6px 0; border-bottom: 1px solid #f0f1f3; }
+.role-option-list label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.role-option-list code { color: #6b6b6b; }
+.tag-super { color: #1f6feb; font-style: normal; font-size: 12px; }

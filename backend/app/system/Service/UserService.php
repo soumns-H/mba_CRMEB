@@ -37,8 +37,12 @@ final class UserService
         }
 
         $result = $this->repo->search($keyword, $statusValue, $p, $s);
+        $counts = $this->repo->roleCounts(array_map(fn (array $row): int => (int) $row['id'], $result['rows']));
         return [
-            'list' => array_map(fn (array $row): array => $this->mapUser($row), $result['rows']),
+            'list' => array_map(
+                fn (array $row): array => $this->mapUser($row, $counts[(int) $row['id']] ?? 0),
+                $result['rows']
+            ),
             'total' => $result['total'],
             'page' => $p,
             'page_size' => $s,
@@ -51,7 +55,10 @@ final class UserService
         if ($user === null) {
             throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '用户不存在', 404);
         }
-        return [...$this->mapUser($user), 'role_ids' => $this->repo->roleIds((int) $user['id'])];
+        return [
+            ...$this->mapUser($user, count($this->repo->roleIds((int) $user['id']))),
+            'role_ids' => $this->repo->roleIds((int) $user['id']),
+        ];
     }
 
     public function create(int $actorId, string $requestId, string $ip, string $ua, array $input): array
@@ -334,7 +341,7 @@ final class UserService
         ]);
     }
 
-    private function mapUser(array $row): array
+    private function mapUser(array $row, ?int $roleCount = null): array
     {
         return [
             'id' => (string) $row['id'],
@@ -342,6 +349,7 @@ final class UserService
             'nickname' => (string) ($row['nickname'] ?? ''),
             'status' => (int) $row['status'],
             'must_change_password' => (int) $row['must_change_password'] === 1,
+            'role_count' => $roleCount ?? 0,
         ];
     }
 

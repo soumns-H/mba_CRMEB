@@ -471,6 +471,32 @@ final class UserManagementTest extends BaseTestCase
         }
     }
 
+    public function testListReturnsRoleCount(): void
+    {
+        $actor = $this->actor();
+        $prefix = 'tu_um_rc_' . bin2hex(random_bytes(3));
+        $u0 = $this->svc()->create($actor, 'um-rc-0', '127.0.0.1', 'phpunit', ['username' => $prefix . '_zero', 'password' => 'Init-26!']);
+        $u1 = $this->svc()->create($actor, 'um-rc-1', '127.0.0.1', 'phpunit', ['username' => $prefix . '_one', 'password' => 'Init-26!']);
+        $u2 = $this->svc()->create($actor, 'um-rc-2', '127.0.0.1', 'phpunit', ['username' => $prefix . '_two', 'password' => 'Init-26!']);
+
+        $this->pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('um_role_rc1','RC1',0,1),('um_role_rc2','RC2',0,0)");
+        $r1 = (int) $this->pdo->lastInsertId();
+        $r2 = (int) $this->pdo->query("SELECT id FROM sys_role WHERE code='um_role_rc2'")->fetchColumn();
+        $this->pdo->prepare('INSERT INTO sys_user_role (user_id, role_id) VALUES (?,?)')->execute([(int) $u1['id'], $r1]);
+        $this->pdo->prepare('INSERT INTO sys_user_role (user_id, role_id) VALUES (?,?)')->execute([(int) $u2['id'], $r1]);
+        $this->pdo->prepare('INSERT INTO sys_user_role (user_id, role_id) VALUES (?,?)')->execute([(int) $u2['id'], $r2]);
+
+        $list = $this->svc()->list($prefix, null, '1', '20');
+        $counts = [];
+        foreach ($list['list'] as $row) {
+            $counts[$row['username']] = $row['role_count'];
+        }
+
+        $this->assertSame(0, $counts[$prefix . '_zero']);
+        $this->assertSame(1, $counts[$prefix . '_one']);
+        $this->assertSame(2, $counts[$prefix . '_two'], 'role_count 必须包含停用角色');
+    }
+
     public function testAuditFailureRollsBackUserChanges(): void
     {
         $actor = $this->actor();
