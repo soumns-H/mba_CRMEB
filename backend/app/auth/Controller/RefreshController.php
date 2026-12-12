@@ -22,13 +22,16 @@ final class RefreshController
         }
 
         (new Origin())->assert($request);
-        (new Csrf())->assert($request);
 
         $jar = new CookieJar();
         $token = (string) $request->cookie($jar->refreshName(), '');
         if ($token === '') {
+            // 无 Refresh Cookie = 未登录，必须在 CSRF 校验前返回 401；
+            // 否则首次访问会被误判为“安全校验失败”，前端显示认证服务不可用
             throw new ApiException(Errors::TOKEN_INVALID, '缺少刷新令牌', 401);
         }
+
+        (new Csrf())->assert($request);
 
         $result = app(RefreshService::class)->refresh(
             $token,
