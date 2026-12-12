@@ -3,10 +3,10 @@
 | 项 | 值 |
 |---|---|
 | 状态 | 已批准（2026-12-12），T04 v1.0 正文不修改 |
-| 范围 | 仅 T06-1 角色管理 |
+| 范围 | T06-1 角色管理、T06-2 用户管理 |
 | 依据 | T04 §7.1–§7.3；角色事件中已有 `role_status_changed`、`role_permission_changed`、`role_menu_changed` |
 
-## 1. 新增事件（仅两个）
+## 1. T06-1 角色事件（新增两个）
 
 | event_type | 分类 | 触发 | meta |
 |---|---|---|---|
@@ -21,15 +21,16 @@
 - `target_id = 角色数据库 ID`（字符串）
 - `result = success`
 
-## 2. 新增 meta 白名单键（仅五个）
+## 2. 新增 meta 白名单键（T06-1 / T06-2 共六个）
 
 | 键 | 类型 | 约束 |
 |---|---|---|
-| `changed_fields` | string | 仅 `name`、`remark` 及其组合，逗号分隔、无重复 |
+| `changed_fields` | string | **按事件分别约束**：`role_updated` → name/remark；`user_updated` → nickname；逗号分隔、无重复 |
 | `from_status` | int | 0 / 1 |
 | `to_status` | int | 0 / 1 |
 | `permission_count` | int | 非负整数 |
 | `menu_count` | int | 非负整数 |
+| `role_count` | int | 非负整数（T06-2），允许 0 |
 
 原有 14 键继续保留。不新增 `role_code`。
 
@@ -42,6 +43,11 @@
 | `role_status_changed` | `from_status`、`to_status` |
 | `role_permission_changed` | `permission_count` |
 | `role_menu_changed` | `menu_count` |
+| `user_created` | 无 |
+| `user_updated` | `changed_fields` |
+| `user_role_changed` | `role_count` |
+| `user_enabled` | 无 |
+| `user_disabled` | `reason`（固定 `admin_disabled`） |
 
 其它事件不得使用上述新键；非法事件名、非白名单键、类型不符、自由文本 `changed_fields` 一律拒绝。
 
@@ -55,7 +61,7 @@
 ## 5. 与 T04 事件字典的最终对齐
 
 - 规范事件集以 T04 §7.2 为准：`login_success`、`login_failure`(B)、`login_locked`(B)、`refresh_success`、`refresh_replay`、`session_revoked`、`session_timeout`、`session_evicted`、`user_disabled`、`password_changed`、`password_reset_by_admin`、`role_status_changed`、`role_permission_changed`、`role_menu_changed`、`super_access`(B)、`permission_denied`(B)、`audit_read`(B)。
-- T06 仅新增 `role_created`、`role_updated`。
+- T06 新增：`role_created`、`role_updated`、`user_created`、`user_updated`、`user_role_changed`、`user_enabled`；`user_disabled` 沿用 T04，meta 固定 `admin_disabled`。
 - 旧实现中的 `password_change` / `password_reset` / `refresh_grace` / `logout` 已迁移为规范名称（logout 使用 `session_revoked` + `meta.reason=logout`）。
 - B 类事件：`login_failure`、`login_locked`、`super_access`、`permission_denied`、`audit_read`；非法 meta 降级为 `{"reason":"meta_rejected"}`。
 - 校验入口：`app/auth/Support/AuditEventValidator.php`（经 `AuditWriter` 统一调用，含恢复命令）。

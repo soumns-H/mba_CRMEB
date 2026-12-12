@@ -1,38 +1,29 @@
-# T06-2 用户管理 · 实施设计（待批准）
+# T06-2 用户管理 · 实施设计（D2 已批准）
 
 | 项 | 值 |
 |---|---|
 | 基线 | `ff471f2`（T06-1 关闭） |
 | 设计依据 | T02 v0.2.4、T03 v0.6、T04 v1.0、T06 审计补充 |
+| 状态 | D2 已批准（2026-12-12），可进入 BE |
 | 范围 | 用户列表/创建/编辑/禁用启用/管理员重置密码/角色分配 |
 | 不在范围 | 用户物理删除、组织/部门、数据范围、多租户、用户直接绑定权限 |
 
 ---
 
-## 0. 需要裁决的事项
+## 0. 已批准决策（D2，2026-12-12）
 
-### D2：T04 事件字典缺少用户创建/编辑/角色变更事件
+T04 §7.2 已有 `user_disabled`、`password_reset_by_admin`。经 D2 批准，新增：
 
-T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_admin`（管理员重置）。
-但**没有**用户创建、用户资料编辑、角色分配事件；`meta` 白名单也没有相应键。
-
-**建议扩展（需批准，不改 T04 正文，追加到 t06 审计补充）：**
-
-| 新增事件 | 类 | 触发 | meta |
+| 事件 | 类 | 触发 | meta |
 |---|---|---|---|
 | `user_created` | A | 创建用户成功 | 无 |
-| `user_updated` | A | 昵称等资料实际变化 | `changed_fields`（扩展枚举允许 `nickname`） |
-| `user_role_changed` | A | 角色全量替换且集合变化 | `role_count` |
+| `user_updated` | A | 昵称实际变化 | `changed_fields`（仅 `nickname`） |
+| `user_role_changed` | A | 角色集合实际变化 | `role_count`（允许 0） |
+| `user_enabled` | A | 用户由禁用变为启用 | 无 |
 
-新增 meta 键：`role_count`（非负整数）；`changed_fields` 枚举从 `name/remark` 扩展为 `name/remark/nickname`。
+`user_disabled` 保留，meta 固定 `{"reason":"admin_disabled"}`。用户事件统一 `target_type=user`、`target_id=用户 ID` 字符串。
 
-用户相关事件统一 `target_type=user`、`target_id=用户 ID`。
-
-**请裁决：**
-1. 批准上述 3 个事件与 1 个 meta 键；
-2. 或仅用 `user_updated` 覆盖创建/资料/角色（不推荐，语义混杂）。
-
-未获批准前不实施用户写操作审计。
+**权限边界（P1 修正）**：`POST /system/users` 只创建用户，**不接受 `role_ids`**；角色绑定唯一入口为 `PUT /system/users/{id}/roles`（`sys.user.assign_role`）。仅持有 `sys.user.create` 的管理员不能通过创建接口间接分配角色。
 
 ---
 
@@ -52,7 +43,7 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 |---|---|---|---|
 | GET | `/system/users` | `sys.user.read` | 列表：page/page_size(1–100)、keyword(username/nickname)、status |
 | GET | `/system/users/{id}` | `sys.user.read` | 详情 + `role_ids` |
-| POST | `/system/users` | `sys.user.create` | username、nickname、password、role_ids |
+| POST | `/system/users` | `sys.user.create` | username、nickname、password；**不接受 role_ids** |
 | PUT | `/system/users/{id}` | `sys.user.update` | 仅 nickname |
 | PUT | `/system/users/{id}/status` | `sys.user.disable` | status 0/1 |
 | PUT | `/system/users/{id}/roles` | `sys.user.assign_role` | `role_ids` 全量替换 |
@@ -66,7 +57,7 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 ## 3. 关键业务规则
 
 ### 3.1 创建
-- 事务：校验 → INSERT user → 全量写 user_role → 审计 `user_created` → 提交。
+- 事务：校验 → INSERT user → 审计 `user_created` → 提交；**不写 `sys_user_role`**，角色由独立接口分配。
 - 初始密码 12–128；`password_hash` 使用现有 hasher；`must_change_password=1`。
 
 ### 3.2 编辑
@@ -74,13 +65,14 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 
 ### 3.3 禁用 / 启用（P0）
 - 禁用必须遵守 T04 会话处理：
-  - `BEGIN → 锁 sys_user → 锁该用户全部 active auth_session（按 id 排序）→ UPDATE status=0 → 逐会话 revoke(user_disabled) + 审计 session_revoked(reason=user_disabled) → 审计 user_disabled(reason=admin_disabled) → COMMIT`
+  - `BEGIN → 锁 sys_user → 锁该用户全部 active auth_session（按 id 排序）→ UPDATE status=0 → 会话 end_reason=user_disabled → 审计一条 user_disabled(reason=admin_disabled) → COMMIT`
+  - **不为每个 Session 写 session_revoked**（T04 中该事件用于“检测到已禁用”的归因，不是管理员禁用业务事件）。
   - 任一审计/写入失败：整体回滚 + 503，**不建 pending、不触发熔断**（非台账事件）。
 - 目标用户是当前唯一有效超管时禁止禁用（409）。
 - 启用只改 status，不恢复任何旧 Session。
 
 ### 3.4 管理员重置密码（P0）
-- 事务：锁用户 → 更新 password_hash、`must_change_password=1` → 撤销全部 active 会话（end_reason=password_changed）→ 审计 `password_reset_by_admin` → 提交。
+- 事务前计算 Argon2id 哈希；事务：锁用户 → 更新 password_hash、`must_change_password=1`（不更新 `password_changed_at`）→ 全部 active 会话 revoked/end_reason=password_changed → 审计一条 `password_reset_by_admin` → 提交；**不写逐 Session session_revoked**。
 - 管理员不能重置自己的密码（走改密流程，422）。
 - 重置后前端使用 B4 的强制改密闭环，不绕过。
 
@@ -92,7 +84,7 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 ## 4. 审计
 
 - 全部写操作使用 `AuditWriter::write()`，与业务同事务；失败回滚 + 503。
-- 事件：`user_created`、`user_updated`、`user_disabled`、`password_reset_by_admin`、`user_role_changed`、`session_revoked`（禁用/重置导致的会话终止）。
+- 事件：`user_created`、`user_updated`、`user_enabled`、`user_disabled`、`password_reset_by_admin`、`user_role_changed`；禁用/重置不写逐 Session `session_revoked`。
 - meta 严格白名单：`changed_fields`（nickname）、`reason=admin_disabled`、`role_count`、`from_reason` 等，均经 `AuditEventValidator` 枚举校验。
 - 不记录密码、哈希、Token。
 
@@ -101,9 +93,9 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 | 文件 | 内容 |
 |---|---|
 | `shared/api/users.ts` | 8 个接口封装，统一 `authorizedClient` |
-| `pages/system/SystemUsersPage.tsx` | 列表/搜索/状态筛选/分页；创建（初始密码 + 角色）；编辑昵称；禁用/启用二次确认；重置密码表单；角色分配多选 |
+| `pages/system/SystemUsersPage.tsx` | 列表/搜索/状态筛选/分页；创建（初始密码，不含角色）；编辑昵称；禁用/启用二次确认；重置密码表单；角色分配多选（仅 `assign_role` 可见） |
 | `shared/roles` 复用 | 角色选项数据来自 `/system/user-role-options` |
-| `<Can>` | create/update/disable/assign_role 分别控制入口 |
+| `<Can>` | create、update、disable、assign_role、reset_password 分别控制入口；创建后角色分配需 assign_role |
 
 交互要求：禁用与重置密码必须二次确认；成功后刷新详情；失败显示后端错误；超管用户禁用入口禁用。
 
@@ -112,7 +104,7 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 | 类别 | 用例 |
 |---|---|
 | 列表 | 分页、keyword、status 过滤、排序稳定 |
-| 创建 | 合法；username 重复 409；密码策略 422；角色不存在 422；审计 user_created |
+| 创建 | 合法；username 重复 409；密码策略 422；审计 user_created；**仅 create 权限不能绑定角色（请求不允许 role_ids）** |
 | 编辑 | nickname 变化审计；无变化不写；username 不可改 |
 | 禁用 | 状态变更 + 全部 active Session 变为 user_disabled；**仅写一条 user_disabled 审计**（不逐个写 session_revoked）；审计失败回滚 |
 | 启用 | 只改 status；旧会话不恢复 |
@@ -123,16 +115,14 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 
 ## 7. 交付顺序
 
-1. 批准 D2（用户事件扩展）；
-2. T06-2-BE：Repository/Service/Controller/路由 + Integration/HTTP 测试；
-3. T06-2-FE：页面 + Vitest；
-4. T06-2-HTTP：真实浏览器联调 + 审计验证。
+1. T06-2-BE：Repository/Service/Controller/路由 + Integration/HTTP 测试；
+2. T06-2-FE：页面 + Vitest；
+3. T06-2-HTTP：真实浏览器联调 + 审计验证。
 
 ## 8. 风险
 
 | 风险 | 处理 |
 |---|---|
-| D2 未批准 | 阻塞写审计；不实施写操作 |
 | 禁用时大批量 Session 锁 | 按 id 排序锁，单事务；测试覆盖多会话 |
 | 重置密码绕过强制改密 | `must_change_password=1` + 撤销会话；HTTP/E2E 验证 |
 | 最后一个超管被禁用/降权 | Service 层 409 + 锁定超管角色行后复核 + 并发测试 |

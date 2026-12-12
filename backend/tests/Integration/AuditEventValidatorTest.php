@@ -132,6 +132,14 @@ final class AuditEventValidatorTest extends BaseTestCase
         $this->assertNull($v->normalize('user_enabled', null));
         $this->assertSame('{"reason":"admin_disabled"}', $v->normalize('user_disabled', '{"reason":"admin_disabled"}'));
 
+        // user_disabled 的 reason 为固定 meta，不得省略
+        try {
+            $v->normalize('user_disabled', null);
+            $this->fail('user_disabled 缺少 reason 必须拒绝');
+        } catch (ApiException $e) {
+            $this->assertSame(503, $e->getHttpStatus());
+        }
+
         // user_updated 不允许角色字段；role_updated 不允许 nickname
         foreach ([
             ['user_updated', '{"changed_fields":"name"}'],

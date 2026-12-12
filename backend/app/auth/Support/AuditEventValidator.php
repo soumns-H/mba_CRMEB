@@ -7,7 +7,7 @@ use app\support\ErrorCode;
 
 /**
  * 审计事件与 meta 白名单校验（T04 §7.2/§7.3 + T06 补充）。
- * 事件字典以 T04 为准；T06 仅新增 role_created / role_updated。
+ * 事件字典以 T04 为准；T06 新增角色事件（role_created / role_updated）与用户事件（user_created / user_updated / user_role_changed / user_enabled）。
  */
 final class AuditEventValidator
 {
@@ -33,7 +33,6 @@ final class AuditEventValidator
         'user_updated'             => ['changed_fields'],
         'user_role_changed'        => ['role_count'],
         'user_enabled'             => [],
-        'user_disabled'            => ['reason'],
         'super_access'             => ['permission_code', 'route', 'method'],
         'permission_denied'        => ['permission_code', 'route', 'method'],
         'audit_read'               => ['query_from', 'query_to', 'query_event_type', 'page', 'page_size', 'result_count'],
@@ -47,6 +46,7 @@ final class AuditEventValidator
         'role_menu_changed'        => ['menu_count'],
         'user_updated'             => ['changed_fields'],
         'user_role_changed'        => ['role_count'],
+        'user_disabled'            => ['reason'],
         'login_failure'            => ['reason'],
     ];
 
