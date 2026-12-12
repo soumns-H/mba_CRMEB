@@ -97,7 +97,12 @@ try {
 
     $r=http('GET',$base.'/api/v1/system/permissions',['Authorization: Bearer '.$tokenAdmin]);
     check('permission catalog 200', $r['http']===200 && is_array($r['json']['data']['list'] ?? null), 'http='.$r['http']);
-} finally {
+    $r=http('GET',$base.'/api/v1/system/role-permission-options',['Authorization: Bearer '.$tokenAdmin]);
+    check('permission options 200', $r['http']===200 && is_array($r['json']['data']['list'] ?? null), 'http='.$r['http']);
+    $r=http('GET',$base.'/api/v1/system/role-permission-options',['Authorization: Bearer '.$tokenLimited]);
+    check('permission options 403', $r['http']===403, 'http='.$r['http']);
+    $fieldOk = is_array($opts) && (count($opts)===0 || (isset($opts[0]['id'], $opts[0]['parent_id'], $opts[0]['type'], $opts[0]['name'], $opts[0]['path'], $opts[0]['component'], $opts[0]['sort'], $opts[0]['status'], $opts[0]['visible']) && array_key_exists('permission_code', $opts[0])));
+    check('menu option full fields', $fieldOk);} finally {
     $pdo->exec("DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username IN ('{$admin}','{$limited}'))");
     $pdo->exec("DELETE FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username IN ('{$admin}','{$limited}'))");
     $pdo->exec("DELETE FROM sys_user WHERE username IN ('{$admin}','{$limited}')");

@@ -18,6 +18,8 @@ final class RouteAccessTest extends BaseTestCase
             ['PUT', 'api/v1/system/roles/12/permissions', 'sys.role.bind_permission'],
             ['PUT', 'api/v1/system/roles/12/menus', 'sys.role.bind_menu'],
             ['GET', 'api/v1/system/permissions', 'sys.permission.read'],
+            ['GET', 'api/v1/system/role-menu-options', 'sys.role.bind_menu'],
+            ['GET', 'api/v1/system/role-permission-options', 'sys.role.bind_permission'],
         ];
 
         foreach ($expected as [$method, $path, $permission]) {

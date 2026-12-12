@@ -60,6 +60,12 @@ final class RoleController
         return ApiResponse::success(['list' => app(RoleService::class)->permissionsCatalog()]);
     }
 
+    /** 角色权限绑定选项：权限要求 sys.role.bind_permission，与权限清单页解耦。 */
+    public function permissionOptions(): Response
+    {
+        return ApiResponse::success(['list' => app(RoleService::class)->permissionsCatalog()]);
+    }
+
     public function menuOptions(): Response
     {
         return ApiResponse::success(['list' => app(RoleService::class)->menuOptions()]);

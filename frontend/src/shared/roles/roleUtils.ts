@@ -77,6 +77,11 @@ export function toggleSelection(list: string[], id: string): string[] {
   return list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
 }
 
+/** 废弃权限：已选中的允许取消，未选中的禁止勾选。 */
+export function canTogglePermission(item: PermissionItem, selected: string[]): boolean {
+  return !item.is_deprecated || selected.includes(item.code)
+}
+
 /** 菜单树全选/取消的扁平 id 收集。 */
 export function collectMenuIds(nodes: MenuTreeNode[]): string[] {
   const ids: string[] = []

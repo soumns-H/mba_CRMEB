@@ -81,6 +81,9 @@ export function createRolesApi(client: ApiClient) {
     permissions(): Promise<{ list: PermissionItem[] }> {
       return client.get<{ list: PermissionItem[] }>('/system/permissions')
     },
+    permissionOptions(): Promise<{ list: PermissionItem[] }> {
+      return client.get<{ list: PermissionItem[] }>('/system/role-permission-options')
+    },
     menuOptions(): Promise<{ list: MenuOption[] }> {
       return client.get<{ list: MenuOption[] }>('/system/role-menu-options')
     },

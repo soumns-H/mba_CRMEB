@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MenuOption, PermissionItem } from '../../src/shared/api/roles'
-import { buildMenuTree, collectMenuIds, groupPermissions, toggleSelection, validateRoleForm } from '../../src/shared/roles/roleUtils'
+import { buildMenuTree, canTogglePermission, collectMenuIds, groupPermissions, toggleSelection, validateRoleForm } from '../../src/shared/roles/roleUtils'
 
 const base = { code: 'ops', name: '运维', remark: '' }
 
@@ -64,5 +64,23 @@ describe('toggleSelection', () => {
     expect(toggleSelection(original, 'b')).toEqual(['a', 'b'])
     expect(toggleSelection(original, 'a')).toEqual([])
     expect(original).toEqual(['a'])
+  })
+})
+
+describe('canTogglePermission', () => {
+  const active = { code: 'sys.role.read', name: 'r', module: 'sys', is_deprecated: false }
+  const deprecated = { code: 'sys.old.read', name: 'o', module: 'sys', is_deprecated: true }
+
+  it('普通权限可勾选', () => {
+    expect(canTogglePermission(active, [])).toBe(true)
+  })
+
+  it('未绑定的废弃权限不可勾选', () => {
+    expect(canTogglePermission(deprecated, [])).toBe(false)
+  })
+
+  it('已绑定的废弃权限允许取消', () => {
+    expect(canTogglePermission(deprecated, ['sys.old.read'])).toBe(true)
+    expect(toggleSelection(['sys.old.read'], 'sys.old.read')).toEqual([])
   })
 })

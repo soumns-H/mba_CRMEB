@@ -1,11 +1,18 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { NormalizedError } from '../../shared/api'
 import type { MenuOption, PermissionItem, RoleDetail, RoleItem } from '../../shared/api/roles'
 import { rolesApi } from '../../shared/api/roles'
 import { useAuth } from '../../shared/auth/authContext'
 import Can from '../../shared/auth/Can'
 import Loading from '../../shared/ui/Loading'
-import { buildMenuTree, groupPermissions, toggleSelection, validateRoleForm, type MenuTreeNode } from '../../shared/roles/roleUtils'
+import {
+  buildMenuTree,
+  canTogglePermission,
+  groupPermissions,
+  toggleSelection,
+  validateRoleForm,
+  type MenuTreeNode,
+} from '../../shared/roles/roleUtils'
 
 interface FormState {
   code: string
@@ -19,12 +26,7 @@ function messageOf(cause: unknown): string {
   return cause instanceof NormalizedError ? `${cause.message}${cause.code ? `（${cause.code}）` : ''}` : '操作失败，请稍后重试'
 }
 
-function MenuCheckList({
-  nodes,
-  selected,
-  onToggle,
-  depth = 0,
-}: {
+function MenuCheckList({ nodes, selected, onToggle, depth = 0 }: {
   nodes: MenuTreeNode[]
   selected: string[]
   onToggle: (id: string) => void
@@ -69,12 +71,15 @@ export default function SystemRolesPage() {
   const [formError, setFormError] = useState('')
 
   const [detail, setDetail] = useState<RoleDetail | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
   const [permissionItems, setPermissionItems] = useState<PermissionItem[]>([])
   const [menuOptions, setMenuOptions] = useState<MenuOption[]>([])
   const [selectedPerms, setSelectedPerms] = useState<string[]>([])
   const [selectedMenus, setSelectedMenus] = useState<string[]>([])
-  const [detailLoading, setDetailLoading] = useState(false)
+  const [permOptionsError, setPermOptionsError] = useState('')
+  const [menuOptionsError, setMenuOptionsError] = useState('')
   const [savingBind, setSavingBind] = useState(false)
+  const detailSeq = useRef(0)
 
   const pageSize = 20
 
@@ -100,7 +105,9 @@ export default function SystemRolesPage() {
   }, [page, keyword, statusFilter])
 
   useEffect(() => {
-    void load(true)
+    // 首屏加载放到宏任务，避免 effect 同步 setState
+    const timer = setTimeout(() => { void load(true) }, 0)
+    return () => clearTimeout(timer)
   }, [load])
 
   function openCreate() {
@@ -163,29 +170,81 @@ export default function SystemRolesPage() {
     }
   }
 
+  /**
+   * 详情只依赖 sys.role.read；权限/菜单选项按各自权限独立加载，
+   * 任一选项失败不得阻断详情，也不得把失败当空集合提交。
+   */
   async function openDetail(id: string) {
+    const seq = ++detailSeq.current
+    setDetail(null)
+    setSelectedPerms([])
+    setSelectedMenus([])
+    setPermissionItems([])
+    setMenuOptions([])
+    setPermOptionsError('')
+    setMenuOptionsError('')
     setDetailLoading(true)
     setError('')
+
     try {
-      const [role, perms, menus] = await Promise.all([
-        rolesApi.get(id),
-        rolesApi.permissions(),
-        rolesApi.menuOptions(),
-      ])
+      const role = await rolesApi.get(id)
+      if (seq !== detailSeq.current) {
+        return
+      }
       setDetail(role)
       setSelectedPerms(role.permission_codes)
       setSelectedMenus(role.menu_ids)
-      setPermissionItems(perms.list)
-      setMenuOptions(menus.list)
     } catch (cause) {
-      setError(messageOf(cause))
-    } finally {
+      if (seq === detailSeq.current) {
+        setError(messageOf(cause))
+        setDetailLoading(false)
+      }
+      return
+    }
+
+    const tasks: Array<Promise<void>> = []
+
+    if (hasPermission('sys.role.bind_permission')) {
+      tasks.push((async () => {
+        try {
+          const data = await rolesApi.permissionOptions()
+          if (seq === detailSeq.current) {
+            setPermissionItems(data.list)
+          }
+        } catch (cause) {
+          if (seq === detailSeq.current) {
+            setPermOptionsError(messageOf(cause))
+          }
+        }
+      })())
+    }
+
+    if (hasPermission('sys.role.bind_menu')) {
+      tasks.push((async () => {
+        try {
+          const data = await rolesApi.menuOptions()
+          if (seq === detailSeq.current) {
+            setMenuOptions(data.list)
+          }
+        } catch (cause) {
+          if (seq === detailSeq.current) {
+            setMenuOptionsError(messageOf(cause))
+          }
+        }
+      })())
+    }
+
+    await Promise.all(tasks)
+    if (seq === detailSeq.current) {
       setDetailLoading(false)
     }
   }
 
+  const canSavePerms = !savingBind && !detailLoading && permOptionsError === ''
+  const canSaveMenus = !savingBind && !detailLoading && menuOptionsError === ''
+
   async function savePermissions() {
-    if (detail === null) {
+    if (detail === null || !canSavePerms) {
       return
     }
     setSavingBind(true)
@@ -203,7 +262,7 @@ export default function SystemRolesPage() {
   }
 
   async function saveMenus() {
-    if (detail === null) {
+    if (detail === null || !canSaveMenus) {
       return
     }
     setSavingBind(true)
@@ -239,7 +298,14 @@ export default function SystemRolesPage() {
           value={keyword}
           onChange={(e) => { setKeyword(e.target.value); setPage(1) }}
         />
-        <select value={String(statusFilter)} onChange={(e) => { setStatusFilter(e.target.value === '' ? '' : Number(e.target.value) as 0 | 1); setPage(1) }}>
+        <select
+          value={String(statusFilter)}
+          onChange={(e) => {
+            const value = e.target.value
+            setStatusFilter(value === '' ? '' : (Number(value) as 0 | 1))
+            setPage(1)
+          }}
+        >
           <option value="">全部状态</option>
           <option value="1">启用</option>
           <option value="0">禁用</option>
@@ -324,6 +390,12 @@ export default function SystemRolesPage() {
           <h3>权限绑定</h3>
           {hasPermission('sys.role.bind_permission') && !detail.is_super ? (
             <>
+              {permOptionsError !== '' && (
+                <p className="form-error" role="alert">权限选项加载失败：{permOptionsError}。已禁用保存，避免误清空。</p>
+              )}
+              {permissionGroups.length === 0 && permOptionsError === '' && !detailLoading ? (
+                <p className="empty-state">暂无权限选项</p>
+              ) : null}
               {permissionGroups.map((group) => (
                 <fieldset key={group.module} className="perm-group">
                   <legend>{group.module}</legend>
@@ -331,7 +403,7 @@ export default function SystemRolesPage() {
                     <label key={item.code} className={item.is_deprecated ? 'deprecated' : undefined}>
                       <input
                         type="checkbox"
-                        disabled={item.is_deprecated}
+                        disabled={!canTogglePermission(item, selectedPerms)}
                         checked={selectedPerms.includes(item.code)}
                         onChange={() => setSelectedPerms(toggleSelection(selectedPerms, item.code))}
                       />
@@ -341,7 +413,13 @@ export default function SystemRolesPage() {
                   ))}
                 </fieldset>
               ))}
-              <button type="button" className="btn-primary" disabled={savingBind} onClick={() => void savePermissions()}>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={!canSavePerms}
+                title={permOptionsError !== '' ? '选项加载失败，禁止提交' : undefined}
+                onClick={() => void savePermissions()}
+              >
                 {savingBind ? '保存中…' : '保存权限绑定'}
               </button>
             </>
@@ -352,14 +430,25 @@ export default function SystemRolesPage() {
           <h3>菜单绑定</h3>
           {hasPermission('sys.role.bind_menu') && !detail.is_super ? (
             <>
-              {menuTree.length === 0 ? <p className="empty-state">暂无菜单</p> : (
+              {menuOptionsError !== '' && (
+                <p className="form-error" role="alert">菜单选项加载失败：{menuOptionsError}。已禁用保存，避免误清空。</p>
+              )}
+              {menuTree.length === 0 && menuOptionsError === '' && !detailLoading ? (
+                <p className="empty-state">暂无菜单</p>
+              ) : (
                 <MenuCheckList
                   nodes={menuTree}
                   selected={selectedMenus}
                   onToggle={(id) => setSelectedMenus(toggleSelection(selectedMenus, id))}
                 />
               )}
-              <button type="button" className="btn-primary" disabled={savingBind} onClick={() => void saveMenus()}>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={!canSaveMenus}
+                title={menuOptionsError !== '' ? '选项加载失败，禁止提交' : undefined}
+                onClick={() => void saveMenus()}
+              >
                 {savingBind ? '保存中…' : '保存菜单绑定'}
               </button>
             </>
@@ -367,7 +456,7 @@ export default function SystemRolesPage() {
             <p>{detail.is_super ? '超管角色不依赖菜单绑定。' : '无权限修改菜单绑定。'}</p>
           )}
 
-          <button type="button" onClick={() => setDetail(null)}>关闭</button>
+          <button type="button" onClick={() => { detailSeq.current += 1; setDetail(null) }}>关闭</button>
         </div>
       )}
     </section>

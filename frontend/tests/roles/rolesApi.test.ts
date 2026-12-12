@@ -19,6 +19,7 @@ describe('roles api', () => {
     await roles.updatePermissions('7', ['sys.user.read'])
     await roles.updateMenus('7', ['1', '2'])
     await roles.permissions()
+    await roles.permissionOptions()
     await roles.menuOptions()
 
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
@@ -29,6 +30,7 @@ describe('roles api', () => {
       'PUT /system/roles/7/permissions',
       'PUT /system/roles/7/menus',
       'GET /system/permissions',
+      'GET /system/role-permission-options',
       'GET /system/role-menu-options',
     ])
     expect(calls[3]?.options).toEqual({ body: { status: 0 } })

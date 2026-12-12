@@ -18,4 +18,5 @@ Route::group('api/v1/system', function () {
     Route::put('roles/:id', RoleController::class . '@update');
     Route::get('permissions', RoleController::class . '@permissionCatalog');
     Route::get('role-menu-options', RoleController::class . '@menuOptions');
+    Route::get('role-permission-options', RoleController::class . '@permissionOptions');
 })->middleware(AccessGuard::class);

@@ -9,6 +9,7 @@ import Loading from '../../shared/ui/Loading'
 export default function SystemPermissionsPage() {
   const [items, setItems] = useState<PermissionItem[]>([])
   const [keyword, setKeyword] = useState('')
+  const [showDeprecated, setShowDeprecated] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -28,15 +29,18 @@ export default function SystemPermissionsPage() {
   }, [])
 
   useEffect(() => {
-    void load(true)
+    const timer = setTimeout(() => { void load(true) }, 0)
+    return () => clearTimeout(timer)
   }, [load])
 
   const filtered = items.filter((item) => {
+    if (!showDeprecated && item.is_deprecated) {
+      return false
+    }
     const q = keyword.trim().toLowerCase()
     return q === '' || item.code.toLowerCase().includes(q) || item.name.toLowerCase().includes(q)
   })
   const groups = groupPermissions(filtered)
-  const showDeprecated = hasDeprecated(items)
 
   return (
     <section className="page">
@@ -48,8 +52,12 @@ export default function SystemPermissionsPage() {
       <div className="toolbar">
         <input placeholder="搜索 code / 名称" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
         <label className="inline-check">
-          <input type="checkbox" checked={showDeprecated} disabled readOnly />
-          包含已废弃
+          <input
+            type="checkbox"
+            checked={showDeprecated}
+            onChange={(e) => setShowDeprecated(e.target.checked)}
+          />
+          显示已废弃
         </label>
       </div>
 
@@ -73,8 +81,4 @@ export default function SystemPermissionsPage() {
       ))}
     </section>
   )
-}
-
-function hasDeprecated(items: PermissionItem[]): boolean {
-  return items.some((item) => item.is_deprecated)
 }
