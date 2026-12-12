@@ -1,0 +1,97 @@
+<?php
+declare(strict_types=1);
+
+use PHPUnit\Framework\Attributes\CoversNothing;
+use app\auth\Service\AuditWriter;
+use app\auth\Support\AuditEventValidator;
+use app\support\ApiException;
+
+#[CoversNothing]
+final class AuditEventValidatorTest extends BaseTestCase
+{
+    private function validator(): AuditEventValidator
+    {
+        return app(AuditEventValidator::class);
+    }
+
+    public function testRoleEventsAccepted(): void
+    {
+        $v = $this->validator();
+        $this->assertNull($v->normalize('role_created', null));
+        $this->assertSame('{"changed_fields":"name,remark"}', $v->normalize('role_updated', '{"changed_fields":"name,remark"}'));
+        $this->assertSame('{"from_status":1,"to_status":0}', $v->normalize('role_status_changed', '{"from_status":1,"to_status":0}'));
+        $this->assertSame('{"permission_count":3}', $v->normalize('role_permission_changed', '{"permission_count":3}'));
+        $this->assertSame('{"menu_count":2}', $v->normalize('role_menu_changed', '{"menu_count":2}'));
+    }
+
+    public function testUnknownEventRejected(): void
+    {
+        $this->expectException(ApiException::class);
+        $this->validator()->normalize('role_deleted', null);
+    }
+
+    public function testNonWhitelistedKeyRejected(): void
+    {
+        try {
+            $this->validator()->normalize('role_created', '{"reason":"x"}');
+            $this->fail('role_created 不允许 reason');
+        } catch (ApiException $e) {
+            $this->assertSame(503, $e->getHttpStatus());
+        }
+    }
+
+    public function testFreeTextChangedFieldsRejected(): void
+    {
+        foreach (['{"changed_fields":"name,code"}', '{"changed_fields":"备注"}', '{"changed_fields":"name,name"}'] as $bad) {
+            try {
+                $this->validator()->normalize('role_updated', $bad);
+                $this->fail('非法 changed_fields 必须拒绝：' . $bad);
+            } catch (ApiException $e) {
+                $this->assertSame(503, $e->getHttpStatus());
+            }
+        }
+    }
+
+    public function testTypeStrictness(): void
+    {
+        foreach (['{"from_status":"1","to_status":0}', '{"from_status":2,"to_status":0}', '{"permission_count":-1}'] as $bad) {
+            try {
+                $this->validator()->normalize('role_status_changed', $bad);
+                $this->fail('类型/取值非法必须拒绝：' . $bad);
+            } catch (ApiException $e) {
+                $this->assertSame(503, $e->getHttpStatus());
+            }
+        }
+    }
+
+    public function testSizeLimit(): void
+    {
+        $meta = json_encode(['reason' => str_repeat('a', 2100)]);
+        try {
+            $this->validator()->normalize('session_revoked', $meta);
+            $this->fail('超过 2KB 必须拒绝');
+        } catch (ApiException $e) {
+            $this->assertSame(503, $e->getHttpStatus());
+        }
+    }
+
+    public function testBClassInvalidMetaDegrades(): void
+    {
+        $writer = app(AuditWriter::class);
+        $writer->writeDetached([
+            'event_type' => 'audit_read',
+            'actor_user_id' => null,
+            'target_type' => 'api_resource',
+            'target_id' => 'sys.audit.read',
+            'result' => 'success',
+            'request_id' => 'validator-test-1',
+            'operation_id' => null,
+            'ip' => '127.0.0.1',
+            'user_agent' => 'phpunit',
+            'meta' => '{"bad_key":"x"}',
+        ]);
+
+        $row = $this->pdo->query("SELECT meta FROM auth_audit_log WHERE request_id='validator-test-1'")->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame(['reason' => 'meta_rejected'], json_decode((string) $row['meta'], true));
+    }
+}

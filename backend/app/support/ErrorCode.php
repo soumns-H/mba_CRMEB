@@ -23,6 +23,9 @@ final class ErrorCode
     /** 路由或资源不存在 */
     public const COMMON_NOT_FOUND = 'COMMON_NOT_FOUND';
 
+    /** 唯一约束/状态冲突 */
+    public const COMMON_CONFLICT = 'COMMON_CONFLICT';
+
     /** 请求方法不允许 */
     public const COMMON_METHOD_NOT_ALLOWED = 'COMMON_METHOD_NOT_ALLOWED';
 
@@ -45,6 +48,7 @@ final class ErrorCode
         self::OK                            => 200,
         self::COMMON_VALIDATION_ERROR       => 422,
         self::COMMON_NOT_FOUND              => 404,
+        self::COMMON_CONFLICT               => 409,
         self::COMMON_METHOD_NOT_ALLOWED     => 405,
         self::COMMON_HTTP_ERROR             => null,
         self::COMMON_DEPENDENCY_UNAVAILABLE => 503,

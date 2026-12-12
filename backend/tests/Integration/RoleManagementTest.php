@@ -1,0 +1,170 @@
+<?php
+declare(strict_types=1);
+
+use PHPUnit\Framework\Attributes\CoversNothing;
+use app\system\Service\RoleService;
+use app\support\ApiException;
+
+#[CoversNothing]
+final class RoleManagementTest extends BaseTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach (['sys_role_permission', 'sys_role_menu', 'sys_user_role', 'sys_role', 'sys_permission', 'sys_menu'] as $t) {
+            $this->pdo->exec('DELETE FROM ' . $t);
+        }
+    }
+
+    private function svc(): RoleService
+    {
+        return app(RoleService::class);
+    }
+
+    private function actor(): int
+    {
+        return $this->createUser('tu_role_actor_' . bin2hex(random_bytes(3)), 'Qa-Test-Pass-2026!');
+    }
+
+    private function createRole(array $overrides = []): array
+    {
+        return $this->svc()->create(
+            $this->actor(),
+            'role-test-1',
+            '127.0.0.1',
+            'phpunit',
+            array_merge(['code' => 'ops_team', 'name' => '运维'], $overrides)
+        );
+    }
+
+    private function auditTotal(string $event): int
+    {
+        return (int) $this->pdo->query("SELECT COUNT(*) FROM auth_audit_log WHERE event_type='{$event}'")->fetchColumn();
+    }
+
+    public function testCreateAndAudit(): void
+    {
+        $role = $this->createRole();
+        $this->assertSame('ops_team', $role['code']);
+        $this->assertSame(1, $role['status']);
+        $this->assertFalse($role['is_super']);
+        $this->assertSame(1, $this->auditTotal('role_created'));
+
+        $audit = $this->pdo->query("SELECT * FROM auth_audit_log WHERE event_type='role_created'")->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame('role', $audit['target_type']);
+        $this->assertSame($role['id'], $audit['target_id']);
+    }
+
+    public function testDuplicateCodeAndInvalidInput(): void
+    {
+        $this->createRole();
+        try {
+            $this->svc()->create($this->actor(), 'role-test-2', '127.0.0.1', 'phpunit', ['code' => 'ops_team', 'name' => 'x']);
+            $this->fail('重复 code 必须 409');
+        } catch (ApiException $e) {
+            $this->assertSame(409, $e->getHttpStatus());
+        }
+
+        foreach ([['code' => 'BadCode', 'name' => 'x'], ['code' => 'ok_code', 'name' => '']] as $bad) {
+            try {
+                $this->svc()->create($this->actor(), 'role-test-3', '127.0.0.1', 'phpunit', $bad);
+                $this->fail('非法输入必须 422：' . json_encode($bad));
+            } catch (ApiException $e) {
+                $this->assertSame(422, $e->getHttpStatus());
+            }
+        }
+    }
+
+    public function testUpdateRecordsChangedFieldsOnly(): void
+    {
+        $role = $this->createRole();
+        $this->svc()->update($this->actor(), 'role-upd-1', '127.0.0.1', 'phpunit', $role['id'], ['name' => '运维二部', 'remark' => '']);
+        $audit = $this->pdo->query("SELECT meta FROM auth_audit_log WHERE event_type='role_updated' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame('name', json_decode((string) $audit['meta'], true)['changed_fields']);
+
+        $before = $this->auditTotal('role_updated');
+        $this->svc()->update($this->actor(), 'role-upd-2', '127.0.0.1', 'phpunit', $role['id'], ['name' => '运维二部', 'remark' => '']);
+        $this->assertSame($before, $this->auditTotal('role_updated'), '无变化不得写审计');
+    }
+
+    public function testStatusChangeAndSuperProtection(): void
+    {
+        $role = $this->createRole();
+        $this->svc()->changeStatus($this->actor(), 'role-st-1', '127.0.0.1', 'phpunit', $role['id'], '0');
+        $this->assertSame(1, $this->auditTotal('role_status_changed'));
+
+        $before = $this->auditTotal('role_status_changed');
+        $this->svc()->changeStatus($this->actor(), 'role-st-2', '127.0.0.1', 'phpunit', $role['id'], '0');
+        $this->assertSame($before, $this->auditTotal('role_status_changed'), '重复状态不得写审计');
+
+        $this->pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('super_admin','超管',1,1)");
+        $superId = (string) $this->pdo->lastInsertId();
+        try {
+            $this->svc()->changeStatus($this->actor(), 'role-st-3', '127.0.0.1', 'phpunit', $superId, '0');
+            $this->fail('超管不可禁用');
+        } catch (ApiException $e) {
+            $this->assertSame(409, $e->getHttpStatus());
+        }
+        try {
+            $this->svc()->updatePermissions($this->actor(), 'role-st-4', '127.0.0.1', 'phpunit', $superId, []);
+            $this->fail('超管绑定不可改');
+        } catch (ApiException $e) {
+            $this->assertSame(409, $e->getHttpStatus());
+        }
+    }
+
+    public function testPermissionBindingReplaceAndAudit(): void
+    {
+        $role = $this->createRole();
+        $this->pdo->exec("INSERT INTO sys_permission (code,name,module,is_deprecated) VALUES ('sys.user.read','读','sys',0),('sys.role.read','读2','sys',0)");
+
+        $this->svc()->updatePermissions($this->actor(), 'role-perm-1', '127.0.0.1', 'phpunit', $role['id'], ['sys.user.read', 'sys.role.read']);
+        $this->assertCount(2, $this->svc()->detail($role['id'])['permission_codes']);
+        $this->assertSame(1, $this->auditTotal('role_permission_changed'));
+
+        $this->svc()->updatePermissions($this->actor(), 'role-perm-2', '127.0.0.1', 'phpunit', $role['id'], []);
+        $this->assertCount(0, $this->svc()->detail($role['id'])['permission_codes']);
+
+        try {
+            $this->svc()->updatePermissions($this->actor(), 'role-perm-3', '127.0.0.1', 'phpunit', $role['id'], ['not.exist.code']);
+            $this->fail('不存在权限码必须 422');
+        } catch (ApiException $e) {
+            $this->assertSame(422, $e->getHttpStatus());
+        }
+    }
+
+    public function testMenuBindingAndAudit(): void
+    {
+        $role = $this->createRole();
+        $this->pdo->exec("INSERT INTO sys_menu (parent_id,type,name,path,component,sort,status,visible) VALUES (0,'directory','系统','/system','',1,1,1)");
+        $menuId = (string) $this->pdo->lastInsertId();
+
+        $this->svc()->updateMenus($this->actor(), 'role-menu-1', '127.0.0.1', 'phpunit', $role['id'], [$menuId]);
+        $this->assertSame([$menuId], $this->svc()->detail($role['id'])['menu_ids']);
+        $this->assertSame(1, $this->auditTotal('role_menu_changed'));
+
+        try {
+            $this->svc()->updateMenus($this->actor(), 'role-menu-2', '127.0.0.1', 'phpunit', $role['id'], ['999999']);
+            $this->fail('不存在菜单必须 422');
+        } catch (ApiException $e) {
+            $this->assertSame(422, $e->getHttpStatus());
+        }
+    }
+
+    public function testAuditFailureRollsBackCreate(): void
+    {
+        $this->pdo->exec("CREATE TRIGGER trg_role_audit BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'");
+        try {
+            $this->svc()->create($this->actor(), 'role-fail-1', '127.0.0.1', 'phpunit', ['code' => 'fail_role', 'name' => '失败']);
+            $this->fail('审计失败必须 503');
+        } catch (ApiException $e) {
+            $this->assertSame(503, $e->getHttpStatus());
+        } finally {
+            $this->pdo->exec('DROP TRIGGER IF EXISTS trg_role_audit');
+        }
+
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM sys_role')->fetchColumn(), '业务必须回滚');
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM auth_pending_op')->fetchColumn(), '不得建立 pending');
+        $this->assertNotSame('tripped', (string) $this->pdo->query('SELECT state FROM auth_runtime_state WHERE id=1')->fetchColumn());
+    }
+}

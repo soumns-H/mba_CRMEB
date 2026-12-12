@@ -1,0 +1,53 @@
+# T06 审计契约补充（已批准）
+
+| 项 | 值 |
+|---|---|
+| 状态 | 已批准（2026-12-12），T04 v1.0 正文不修改 |
+| 范围 | 仅 T06-1 角色管理 |
+| 依据 | T04 §7.1–§7.3；角色事件中已有 `role_status_changed`、`role_permission_changed`、`role_menu_changed` |
+
+## 1. 新增事件（仅两个）
+
+| event_type | 分类 | 触发 | meta |
+|---|---|---|---|
+| `role_created` | A | 创建角色成功 | 无 |
+| `role_updated` | A | 名称/备注实际发生变化 | `changed_fields` |
+
+沿用 T04 已有事件，不重复定义：
+`role_status_changed`、`role_permission_changed`、`role_menu_changed`。
+
+所有角色事件统一：
+- `target_type = role`
+- `target_id = 角色数据库 ID`（字符串）
+- `result = success`
+
+## 2. 新增 meta 白名单键（仅五个）
+
+| 键 | 类型 | 约束 |
+|---|---|---|
+| `changed_fields` | string | 仅 `name`、`remark` 及其组合，逗号分隔、无重复 |
+| `from_status` | int | 0 / 1 |
+| `to_status` | int | 0 / 1 |
+| `permission_count` | int | 非负整数 |
+| `menu_count` | int | 非负整数 |
+
+原有 14 键继续保留。不新增 `role_code`。
+
+## 3. 事件与字段严格配对
+
+| 事件 | 允许的 meta 键 |
+|---|---|
+| `role_created` | 无 |
+| `role_updated` | `changed_fields` |
+| `role_status_changed` | `from_status`、`to_status` |
+| `role_permission_changed` | `permission_count` |
+| `role_menu_changed` | `menu_count` |
+
+其它事件不得使用上述新键；非法事件名、非白名单键、类型不符、自由文本 `changed_fields` 一律拒绝。
+
+## 4. 限制与失败策略
+
+- meta 扁平 JSON 对象，单条 ≤12 键，序列化后 UTF-8 ≤2048 字节。
+- 角色事件属普通 A 类：审计写入失败 → 业务事务回滚 → 503。
+- **不建立 `auth_pending_op`，不触发持久熔断**（不属于 T04 §7.5 的持久台账事件）。
+- 无实际变化的请求不写“成功变更”审计。

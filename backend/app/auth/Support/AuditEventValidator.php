@@ -1,0 +1,109 @@
+<?php
+
+namespace app\auth\Support;
+
+use app\support\ApiException;
+use app\support\ErrorCode;
+
+/**
+ * 审计事件与 meta 白名单校验（T04 §7.2/§7.3 + T06 补充）。
+ * 单一校验入口，所有 AuditWriter 写入都必须经过这里。
+ */
+final class AuditEventValidator
+{
+    /** 事件 → 允许的 meta 键 */
+    private const ALLOWED = [
+        'login_success'            => ['reason', 'anomaly'],
+        'login_failure'            => ['reason'],
+        'logout'                   => ['reason'],
+        'logout_all'               => ['reason'],
+        'password_change'          => ['reason'],
+        'password_reset'           => ['reason'],
+        'refresh_success'          => ['reason'],
+        'refresh_grace'            => ['reason'],
+        'refresh_replay'           => ['reason'],
+        'session_revoked'          => ['reason', 'from_reason', 'session_id', 'anomaly'],
+        'super_access'             => ['permission_code', 'route', 'method'],
+        'permission_denied'        => ['permission_code', 'route', 'method'],
+        'audit_read'               => ['query_from', 'query_to', 'query_event_type', 'page', 'page_size', 'result_count'],
+        'role_created'             => [],
+        'role_updated'             => ['changed_fields'],
+        'role_status_changed'      => ['from_status', 'to_status'],
+        'role_permission_changed'  => ['permission_count'],
+        'role_menu_changed'        => ['menu_count'],
+    ];
+
+    private const INT_KEYS = ['page', 'page_size', 'result_count', 'from_status', 'to_status', 'permission_count', 'menu_count'];
+    private const B_EVENTS = ['super_access', 'permission_denied', 'audit_read'];
+
+    public static function isClassB(string $eventType): bool
+    {
+        return in_array($eventType, self::B_EVENTS, true);
+    }
+
+    public static function known(string $eventType): bool
+    {
+        return array_key_exists($eventType, self::ALLOWED);
+    }
+
+    /**
+     * 校验并返回规范化后的 meta JSON（null 原样返回）。
+     * 非法 → ApiException 503（A 类失败语义；B 类由 AuditWriter 降级）。
+     */
+    public function normalize(string $eventType, ?string $metaJson): ?string
+    {
+        $allowed = self::ALLOWED[$eventType] ?? null;
+        if ($allowed === null) {
+            throw $this->reject('未知审计事件：' . $eventType);
+        }
+
+        if ($metaJson === null || $metaJson === '') {
+            return null;
+        }
+
+        $meta = json_decode($metaJson, true);
+        if (!is_array($meta) || array_is_list($meta)) {
+            throw $this->reject('meta 必须是扁平 JSON 对象');
+        }
+        if (count($meta) > 12) {
+            throw $this->reject('meta 超过 12 个键');
+        }
+
+        foreach ($meta as $key => $value) {
+            if (!is_string($key) || !in_array($key, $allowed, true)) {
+                throw $this->reject('meta 键不在事件白名单：' . (string) $key);
+            }
+            if (in_array($key, self::INT_KEYS, true)) {
+                if (!is_int($value) || $value < 0) {
+                    throw $this->reject('meta 整数类型非法：' . $key);
+                }
+                if (in_array($key, ['from_status', 'to_status'], true) && !in_array($value, [0, 1], true)) {
+                    throw $this->reject('状态值必须为 0/1');
+                }
+                continue;
+            }
+            if (!is_string($value)) {
+                throw $this->reject('meta 字符串类型非法：' . $key);
+            }
+            if ($key === 'changed_fields') {
+                $parts = explode(',', $value);
+                if (array_diff($parts, ['name', 'remark']) !== []
+                    || count($parts) !== count(array_unique($parts))) {
+                    throw $this->reject('changed_fields 仅允许 name/remark 组合且不得重复');
+                }
+            }
+        }
+
+        $normalized = json_encode($meta, JSON_UNESCAPED_UNICODE);
+        if ($normalized === false || strlen($normalized) > 2048) {
+            throw $this->reject('meta 超过 2048 字节');
+        }
+
+        return $normalized;
+    }
+
+    private function reject(string $message): ApiException
+    {
+        return new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, $message, 503);
+    }
+}

@@ -21,13 +21,13 @@ T04 §7.1 的事件表只有认证事件：`login_success`、`refresh_success`�
 
 | 新增 event_type | class | 触发 | meta（仅用新增白名单键） |
 |---|---|---|---|
-| `role_created` | A | 创建角色 | `role_code`, `changed_fields` |
-| `role_updated` | A | 编辑名称/备注 | `role_code`, `changed_fields` |
-| `role_status_changed` | A | 启用/禁用 | `role_code`, `from_status`, `to_status` |
-| `role_permissions_updated` | A | 全量替换权限绑定 | `role_code`, `permission_count` |
-| `role_menus_updated` | A | 全量替换菜单绑定 | `role_code`, `menu_count` |
+| `role_created` | A | 创建角色 | 无 |
+| `role_updated` | A | 编辑名称/备注 | `changed_fields` |
+| `role_status_changed`（T04 已有） | A | 启用/禁用 | `from_status`, `to_status` |
+| `role_permission_changed`（T04 已有） | A | 全量替换权限绑定 | `permission_count` |
+| `role_menu_changed`（T04 已有） | A | 全量替换菜单绑定 | `menu_count` |
 
-新增白名单键（扁平、string/int，单条 ≤12 键、≤2KB）：`role_code`、`changed_fields`、`from_status`、`to_status`、`permission_count`、`menu_count`。
+新增白名单键（扁平、string/int，单条 ≤12 键、≤2KB）：`changed_fields`、`from_status`、`to_status`、`permission_count`、`menu_count`。**不新增 `role_code`，角色审计统一 `target_type=role`、`target_id=角色 ID`。**
 
 `changed_fields` 建议为逗号分隔的字段名白名单值（如 `name,remark`），不写旧值/新值，避免自由文本进入审计。
 
