@@ -40,6 +40,13 @@ final class RouteAccess
         ['PUT', '#^api/v1/system/users/[1-9][0-9]{0,19}/roles$#', 'permission', 'sys.user.assign_role'],
         ['POST', '#^api/v1/system/users/[1-9][0-9]{0,19}/reset-password$#', 'permission', 'sys.user.reset_password'],
         ['GET', '#^api/v1/system/user-role-options$#', 'permission', 'sys.user.assign_role'],
+        ['GET', '#^api/v1/system/menus$#', 'permission', 'sys.menu.read'],
+        ['GET', '#^api/v1/system/menus/[1-9][0-9]{0,19}$#', 'permission', 'sys.menu.read'],
+        ['GET', '#^api/v1/system/menu-options$#', 'permission', 'sys.menu.read'],
+        ['POST', '#^api/v1/system/menus$#', 'permission', 'sys.menu.create'],
+        ['PUT', '#^api/v1/system/menus/[1-9][0-9]{0,19}$#', 'permission', 'sys.menu.update'],
+        ['PUT', '#^api/v1/system/menus/[1-9][0-9]{0,19}/status$#', 'permission', 'sys.menu.update'],
+        ['DELETE', '#^api/v1/system/menus/[1-9][0-9]{0,19}$#', 'permission', 'sys.menu.delete'],
     ];
 
     /**

@@ -230,9 +230,6 @@ final class RoleService
         }
         $normalized = array_values($normalizedMap);
         $ids = array_map('intval', $normalized);
-        if ($this->repo->existingMenuCount($ids) !== count($ids)) {
-            throw $this->invalid('存在不存在的菜单 id');
-        }
 
         Db::startTrans();
         try {
@@ -242,6 +239,12 @@ final class RoleService
             }
             if ((int) $role['is_super'] === 1) {
                 throw new ApiException(ErrorCode::COMMON_CONFLICT, '超级管理员角色不可修改菜单绑定', 409);
+            }
+
+            // 与菜单删除共用 sys_menu 行锁：按 id 升序锁定后复核存在性
+            $lockedMenus = $this->repo->lockMenusByIds($ids);
+            if (count($lockedMenus) !== count($ids)) {
+                throw $this->invalid('存在不存在的菜单 id');
             }
 
             $before = $this->repo->menuIds($roleId);

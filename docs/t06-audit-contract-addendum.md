@@ -77,3 +77,16 @@
 禁用/重置密码只写业务事件（user_disabled / password_reset_by_admin），不为每个 Session 写 session_revoked。
 
 新增权限码 `sys.user.reset_password`（唯一声明源 config/permissions.php）。
+
+## T06-3 菜单管理事件（2026-12-13 批准）
+
+| 事件 | 类型 | meta |
+|---|---|---|
+| `menu_created` | A 类 | 无 |
+| `menu_updated` | A 类 | `changed_fields`，仅允许 name/icon/sort/visible/permission_code/parent_id |
+| `menu_status_changed` | A 类 | `from_status`、`to_status` |
+| `menu_deleted` | A 类 | 无 |
+
+统一 `target_type=menu`、`target_id=菜单 ID`；全部通过 `AuditWriter::write()` 与业务同事务，失败回滚并返回 503；不建 pending、不触发持久熔断。无实际变化（重复启停、无字段变化）不写审计。
+
+实现：`AuditEventValidator` 的 ALLOWED/OPTIONAL/CHANGED_FIELDS_ENUM；测试：`AuditEventValidatorTest::testMenuEventsAccepted`、`MenuManagementTest`。

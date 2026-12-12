@@ -29,6 +29,10 @@ final class AuditEventValidator
         'role_menu_changed'        => ['menu_count'],
         'role_created'             => [],
         'role_updated'             => ['changed_fields'],
+        'menu_created'             => [],
+        'menu_updated'             => ['changed_fields'],
+        'menu_status_changed'      => ['from_status', 'to_status'],
+        'menu_deleted'             => [],
         'user_created'             => [],
         'user_updated'             => ['changed_fields'],
         'user_role_changed'        => ['role_count'],
@@ -44,6 +48,8 @@ final class AuditEventValidator
         'role_status_changed'      => ['from_status', 'to_status'],
         'role_permission_changed'  => ['permission_count'],
         'role_menu_changed'        => ['menu_count'],
+        'menu_updated'             => ['changed_fields'],
+        'menu_status_changed'      => ['from_status', 'to_status'],
         'user_updated'             => ['changed_fields'],
         'user_role_changed'        => ['role_count'],
         'user_disabled'            => ['reason'],
@@ -67,6 +73,7 @@ final class AuditEventValidator
     private const CHANGED_FIELDS_ENUM = [
         'role_updated' => ['name', 'remark'],
         'user_updated' => ['nickname'],
+        'menu_updated' => ['name', 'icon', 'sort', 'visible', 'permission_code', 'parent_id'],
     ];
 
     /** T04 §3.2 的九种合法 auth_session.end_reason */

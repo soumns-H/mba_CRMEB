@@ -91,6 +91,16 @@ final class RoleRepository
         return (int) Db::name('sys_menu')->whereIn('id', $menuIds)->count();
     }
 
+    /** @return array<int,array<string,mixed>> 按 id 升序锁定菜单行 */
+    public function lockMenusByIds(array $menuIds): array
+    {
+        if ($menuIds === []) {
+            return [];
+        }
+        sort($menuIds);
+        return Db::name('sys_menu')->whereIn('id', $menuIds)->order('id', 'asc')->lock(true)->select()->toArray();
+    }
+
     public function replacePermissions(int $roleId, array $permissionIds): void
     {
         Db::name('sys_role_permission')->where('role_id', $roleId)->delete();

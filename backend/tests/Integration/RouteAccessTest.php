@@ -28,6 +28,13 @@ final class RouteAccessTest extends BaseTestCase
             ['PUT', 'api/v1/system/users/12/roles', 'sys.user.assign_role'],
             ['POST', 'api/v1/system/users/12/reset-password', 'sys.user.reset_password'],
             ['GET', 'api/v1/system/user-role-options', 'sys.user.assign_role'],
+            ['GET', 'api/v1/system/menus', 'sys.menu.read'],
+            ['GET', 'api/v1/system/menus/12', 'sys.menu.read'],
+            ['GET', 'api/v1/system/menu-options', 'sys.menu.read'],
+            ['POST', 'api/v1/system/menus', 'sys.menu.create'],
+            ['PUT', 'api/v1/system/menus/12', 'sys.menu.update'],
+            ['PUT', 'api/v1/system/menus/12/status', 'sys.menu.update'],
+            ['DELETE', 'api/v1/system/menus/12', 'sys.menu.delete'],
         ];
 
         foreach ($expected as [$method, $path, $permission]) {

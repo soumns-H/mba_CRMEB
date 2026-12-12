@@ -342,3 +342,27 @@ T04/T06 补充没有菜单 CRUD 事件。建议扩展（A 类，同事务，失�
 1. `MenuResolver` 对 directory 上的 `permission_code` 同样参与过滤，而 T02 规定目录不绑定权限；建议 T06-3 在写入侧强制目录为空，读取侧可保持兼容。
 2. `sys_role_menu` 对菜单存在性仅有应用层校验，无外键；删除菜单前必须显式检查绑定（3.3）。
 3. `sys_menu` 无 `component` 白名单约束，前端只能忽略未知组件；T06-3 应在后端补约束。
+
+---
+
+## 13. 最终裁决与实现（2026-12-13）
+
+D1–D6 全部按建议批准并实施：
+
+| 决策 | 落地 |
+|---|---|
+| D1 审计 | `menu_created/updated/status_changed/deleted`（A 类），已补入审计补充文档 |
+| D2 组件白名单 | `backend/config/menu_components.php`，与 routeRegistry / SysMenuSeeder 一致；仅注册组件可创建 |
+| D3 删除 | 有子节点、有角色绑定、受保护系统菜单 → 409；无引用才硬删除 |
+| D4 字段 | `type/path/component` 创建后不可改；component 仅来自白名单且 path 必须匹配 |
+| D5 层级 | 根仅 directory；menu 必须在目录下；最大三层；禁止自引用/环 |
+| D6 选项 | `GET /system/menu-options` 使用 `sys.menu.read`，不新增权限码 |
+
+补充约束：
+
+- 目录 `permission_code` 必须为 null（创建/更新均返回 422）。
+- 角色菜单绑定事务内按菜单 ID 升序 `FOR UPDATE` 锁定并复核存在性。
+- 菜单删除先锁菜单行，再检查子节点/角色绑定/受保护路径；与绑定共用行锁串行化。
+- 双 Worker 测试验证删除与绑定竞争后不会出现孤儿绑定。
+
+实现文件：`MenuRepository`、`MenuService`、`MenuController`、`route/system.php`、`RouteAccess`、`AuditEventValidator`、`config/menu_components.php`；测试 `MenuManagementTest`、`http_menu_smoke.php`、`menu_role_worker.php`。

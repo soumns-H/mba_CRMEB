@@ -2,6 +2,7 @@
 
 use app\auth\Controller\AuditController;
 use app\auth\Middleware\AccessGuard;
+use app\system\Controller\MenuController;
 use app\system\Controller\RoleController;
 use app\system\Controller\UserController;
 use think\facade\Route;
@@ -30,4 +31,13 @@ Route::group('api/v1/system', function () {
     Route::put('users/:id/roles', UserController::class . '@roles');
     Route::put('users/:id', UserController::class . '@update');
     Route::get('user-role-options', UserController::class . '@roleOptions');
+
+    // 菜单管理：具体路径先于 /menus/:id
+    Route::get('menus/:id', MenuController::class . '@show');
+    Route::get('menu-options', MenuController::class . '@options');
+    Route::get('menus', MenuController::class . '@index');
+    Route::post('menus', MenuController::class . '@store');
+    Route::put('menus/:id/status', MenuController::class . '@status');
+    Route::delete('menus/:id', MenuController::class . '@destroy');
+    Route::put('menus/:id', MenuController::class . '@update');
 })->middleware(AccessGuard::class);

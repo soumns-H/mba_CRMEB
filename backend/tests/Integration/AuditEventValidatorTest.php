@@ -177,6 +177,24 @@ final class AuditEventValidatorTest extends BaseTestCase
         }
     }
 
+    public function testMenuEventsAccepted(): void
+    {
+        $v = $this->validator();
+        $this->assertNull($v->normalize('menu_created', null));
+        $this->assertSame('{"changed_fields":"name,sort"}', $v->normalize('menu_updated', '{"changed_fields":"name,sort"}'));
+        $this->assertSame('{"from_status":1,"to_status":0}', $v->normalize('menu_status_changed', '{"from_status":1,"to_status":0}'));
+        $this->assertNull($v->normalize('menu_deleted', null));
+
+        foreach ([['menu_updated', '{"changed_fields":"path"}'], ['menu_updated', null], ['menu_status_changed', '{"from_status":1}']] as [$event, $meta]) {
+            try {
+                $v->normalize($event, $meta);
+                $this->fail('菜单事件 meta 非法必须拒绝：' . $event);
+            } catch (ApiException $e) {
+                $this->assertSame(503, $e->getHttpStatus());
+            }
+        }
+    }
+
     public function testBClassMapping(): void
     {
         $this->assertTrue(AuditEventValidator::isClassB('login_failure'));
