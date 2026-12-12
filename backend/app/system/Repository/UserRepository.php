@@ -92,18 +92,25 @@ final class UserRepository
         return (bool) Db::name('sys_user_role')->where('user_id', $userId)->where('role_id', $roleId)->find();
     }
 
-    /** 有效超管用户数（status=1、绑定超管角色、角色 status=1）。 */
+    /**
+     * 有效超管用户数（status=1、绑定超管角色、角色 status=1）。
+     * 先对超管角色的绑定行做锁定读，确保并发事务下读到最新成员集合。
+     */
     public function countEffectiveSupers(int $superRoleId, ?int $excludeUserId = null): int
     {
-        $q = Db::name('sys_user')
-            ->alias('u')
-            ->join('sys_user_role ur', 'ur.user_id = u.id')
-            ->join('sys_role r', 'r.id = ur.role_id')
-            ->where('ur.role_id', $superRoleId)
-            ->where('u.status', 1)
-            ->where('r.status', 1);
+        $userIds = array_map('intval', Db::name('sys_user_role')
+            ->where('role_id', $superRoleId)
+            ->order('user_id', 'asc')
+            ->lock(true)
+            ->column('user_id'));
+
+        if ($userIds === []) {
+            return 0;
+        }
+
+        $q = Db::name('sys_user')->whereIn('id', $userIds)->where('status', 1);
         if ($excludeUserId !== null) {
-            $q->where('u.id', '<>', $excludeUserId);
+            $q->where('id', '<>', $excludeUserId);
         }
         return (int) $q->count();
     }
