@@ -5,12 +5,13 @@ import HomePage from '../pages/HomePage'
 import LoginPage from '../pages/LoginPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import RequireAuth from './RequireAuth'
+import RequirePermission from './RequirePermission'
+import { ROUTE_REGISTRY, SYSTEM_HOME_ELEMENT, SYSTEM_HOME_PATH } from './routeRegistry'
 
 /**
  * 路由表：
- *  - /login 公开
- *  - /change-password 需登录；must_change_password 用户被强制收敛到此页
- *  - 其余路由经 RequireAuth，强制改密期间统一重定向
+ *  - /login 公开；/change-password 受登录保护
+ *  - 业务页面由静态注册表生成（未知 component 不可能进入路由）
  */
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -31,6 +32,14 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <HomePage /> },
+      {
+        path: SYSTEM_HOME_PATH.replace(/^\//, ''),
+        element: SYSTEM_HOME_ELEMENT,
+      },
+      ...ROUTE_REGISTRY.map((entry) => ({
+        path: entry.path.replace(/^\//, ''),
+        element: <RequirePermission permission={entry.permission}>{entry.element}</RequirePermission>,
+      })),
       { path: '*', element: <NotFoundPage /> },
     ],
   },

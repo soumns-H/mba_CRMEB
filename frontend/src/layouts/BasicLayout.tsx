@@ -1,28 +1,12 @@
 import { Link, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '../shared/auth/AuthProvider'
-import type { MenuNode } from '../shared/auth/authApi'
+import { buildMenuNav } from '../app/routeRegistry'
 
-function MenuTree({ nodes }: { nodes: MenuNode[] }) {
-  if (nodes.length === 0) {
-    return <p className="app-sidebar-hint">暂无可用菜单</p>
-  }
-
-  return (
-    <ul className="app-menu">
-      {nodes.map((node) => (
-        <li key={node.id}>
-          {node.type === 'menu' ? <Link to={node.path}>{node.name}</Link> : <span>{node.name}</span>}
-          {node.children.length > 0 && <MenuTree nodes={node.children} />}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** 基础布局：顶栏（用户/退出）+ 菜单（来自 /auth/me）+ 主内容区。 */
+/** 基础布局：顶栏（用户/退出）+ 注册表映射后的菜单 + 主内容区。 */
 export default function BasicLayout() {
   const { user, menus, logout } = useAuth()
   const navigate = useNavigate()
+  const groups = buildMenuNav(menus)
 
   async function onLogout() {
     await logout()
@@ -44,7 +28,24 @@ export default function BasicLayout() {
       <div className="app-body">
         <aside className="app-sidebar">
           <p className="app-sidebar-title">导航</p>
-          <MenuTree nodes={menus} />
+          {groups.length === 0 ? (
+            <p className="app-sidebar-hint">暂无可用菜单</p>
+          ) : (
+            <nav className="app-menu">
+              {groups.map((group) => (
+                <div className="app-menu-group" key={group.id}>
+                  <p className="app-menu-title">{group.title}</p>
+                  <ul>
+                    {group.children.map((leaf) => (
+                      <li key={leaf.id}>
+                        <Link to={leaf.path}>{leaf.title}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </nav>
+          )}
         </aside>
 
         <main className="app-main">

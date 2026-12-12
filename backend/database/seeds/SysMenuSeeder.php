@@ -18,7 +18,7 @@ class SysMenuSeeder extends Seeder
     {
         Db::startTrans();
         try {
-            $root = $this->ensure('directory', '系统管理', '/system', '', '', null, 1, 1);
+            $root = $this->ensure('directory', '系统管理', '/system', '', '', null, 0, 1);
 
             $children = [
                 ['用户管理', '/system/users', 'system/users', 'users', 'sys.user.read', 1],
@@ -72,6 +72,10 @@ class SysMenuSeeder extends Seeder
         }
 
         $update = [];
+        // parent_id 属结构字段：根节点必须是 0，子节点必须挂在正确父级下（幂等校正历史错误数据）
+        if ((int) $row['parent_id'] !== $parentId) {
+            $update['parent_id'] = $parentId;
+        }
         if ($row['component'] !== $component) {
             $update['component'] = $component;
         }

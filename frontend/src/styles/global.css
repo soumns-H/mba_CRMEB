@@ -316,3 +316,8 @@ code {
 .notice-message { margin: 0 0 6px; font-size: 14px; }
 .notice-meta { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 12px; color: #6b6b6b; }
 .notice-meta button { margin-left: auto; border: 0; background: transparent; color: #1f6feb; cursor: pointer; }
+.page-placeholder { padding: 24px; }
+.page-placeholder h1 { margin: 0 0 12px; font-size: 20px; }
+.app-menu-group { margin-bottom: 10px; }
+.app-menu-title { margin: 0 0 4px; font-size: 13px; color: #6b6b6b; }
+.app-menu ul { list-style: none; margin: 0; padding: 0 0 0 8px; }
