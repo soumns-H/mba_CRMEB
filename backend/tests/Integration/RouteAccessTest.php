@@ -20,6 +20,14 @@ final class RouteAccessTest extends BaseTestCase
             ['GET', 'api/v1/system/permissions', 'sys.permission.read'],
             ['GET', 'api/v1/system/role-menu-options', 'sys.role.bind_menu'],
             ['GET', 'api/v1/system/role-permission-options', 'sys.role.bind_permission'],
+            ['GET', 'api/v1/system/users', 'sys.user.read'],
+            ['GET', 'api/v1/system/users/12', 'sys.user.read'],
+            ['POST', 'api/v1/system/users', 'sys.user.create'],
+            ['PUT', 'api/v1/system/users/12', 'sys.user.update'],
+            ['PUT', 'api/v1/system/users/12/status', 'sys.user.disable'],
+            ['PUT', 'api/v1/system/users/12/roles', 'sys.user.assign_role'],
+            ['POST', 'api/v1/system/users/12/reset-password', 'sys.user.reset_password'],
+            ['GET', 'api/v1/system/user-role-options', 'sys.user.assign_role'],
         ];
 
         foreach ($expected as [$method, $path, $permission]) {

@@ -3,6 +3,7 @@
 use app\auth\Controller\AuditController;
 use app\auth\Middleware\AccessGuard;
 use app\system\Controller\RoleController;
+use app\system\Controller\UserController;
 use think\facade\Route;
 
 Route::group('api/v1/system', function () {
@@ -19,4 +20,13 @@ Route::group('api/v1/system', function () {
     Route::get('permissions', RoleController::class . '@permissionCatalog');
     Route::get('role-menu-options', RoleController::class . '@menuOptions');
     Route::get('role-permission-options', RoleController::class . '@permissionOptions');
+
+    Route::get('users/:id', UserController::class . '@show');
+    Route::get('users', UserController::class . '@index');
+    Route::post('users', UserController::class . '@store');
+    Route::put('users/:id/status', UserController::class . '@status');
+    Route::put('users/:id/roles', UserController::class . '@roles');
+    Route::post('users/:id/reset-password', UserController::class . '@resetPassword');
+    Route::put('users/:id', UserController::class . '@update');
+    Route::get('user-role-options', UserController::class . '@roleOptions');
 })->middleware(AccessGuard::class);

@@ -32,6 +32,14 @@ final class RouteAccess
         ['GET', '#^api/v1/system/permissions$#', 'permission', 'sys.permission.read'],
         ['GET', '#^api/v1/system/role-menu-options$#', 'permission', 'sys.role.bind_menu'],
         ['GET', '#^api/v1/system/role-permission-options$#', 'permission', 'sys.role.bind_permission'],
+        ['GET', '#^api/v1/system/users$#', 'permission', 'sys.user.read'],
+        ['POST', '#^api/v1/system/users$#', 'permission', 'sys.user.create'],
+        ['GET', '#^api/v1/system/users/[1-9][0-9]{0,19}$#', 'permission', 'sys.user.read'],
+        ['PUT', '#^api/v1/system/users/[1-9][0-9]{0,19}$#', 'permission', 'sys.user.update'],
+        ['PUT', '#^api/v1/system/users/[1-9][0-9]{0,19}/status$#', 'permission', 'sys.user.disable'],
+        ['PUT', '#^api/v1/system/users/[1-9][0-9]{0,19}/roles$#', 'permission', 'sys.user.assign_role'],
+        ['POST', '#^api/v1/system/users/[1-9][0-9]{0,19}/reset-password$#', 'permission', 'sys.user.reset_password'],
+        ['GET', '#^api/v1/system/user-role-options$#', 'permission', 'sys.user.assign_role'],
     ];
 
     /**
