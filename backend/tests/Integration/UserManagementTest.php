@@ -414,6 +414,63 @@ final class UserManagementTest extends BaseTestCase
         }
     }
 
+    public function testConcurrentRoleDisableBlocksNewBinding(): void
+    {
+        $actor = $this->actor();
+        $target = $this->createUserVia('tu_um_' . bin2hex(random_bytes(4)), $actor);
+        $this->pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('um_role_race','Race',0,1)");
+        $roleId = (int) $this->pdo->lastInsertId();
+
+        // 主连接锁定角色行并准备停用（未提交）
+        $this->pdo->beginTransaction();
+        $stmt = $this->pdo->prepare('SELECT id FROM sys_role WHERE id=? FOR UPDATE');
+        $stmt->execute([$roleId]);
+        $this->pdo->prepare('UPDATE sys_role SET status=0 WHERE id=?')->execute([$roleId]);
+
+        $base = sys_get_temp_dir() . '/ms_um_role_' . bin2hex(random_bytes(6));
+        $ready = $base . '.ready';
+        $go = $base . '.go';
+        touch($go);
+        $worker = dirname(__DIR__) . '/Support/user_role_worker.php';
+        $pipes = [];
+        $proc = proc_open(
+            [PHP_BINARY, $worker, $ready, $go, (string) $actor, (string) $target['id'], json_encode([$roleId])],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            dirname(__DIR__, 2)
+        );
+
+        try {
+            $deadline = microtime(true) + 5;
+            while (!is_file($ready) && microtime(true) < $deadline) {
+                usleep(10000);
+            }
+            $this->assertFileExists($ready);
+            usleep(300000); // 让 Worker 阻塞在角色行锁上
+            $this->pdo->commit();
+
+            $out = trim((string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]));
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($proc);
+
+            $decoded = json_decode($out, true);
+            $this->assertIsArray($decoded, 'Worker 输出非法：' . $out);
+            $this->assertSame(422, (int) ($decoded['status'] ?? 0), '停用后的角色不得新增绑定');
+            $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_user_role WHERE user_id={$target['id']} AND role_id={$roleId}")->fetchColumn());
+        } finally {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            if (is_resource($proc)) {
+                @proc_terminate($proc, 9);
+                @proc_close($proc);
+            }
+            @unlink($ready);
+            @unlink($go);
+        }
+    }
+
     public function testAuditFailureRollsBackUserChanges(): void
     {
         $actor = $this->actor();

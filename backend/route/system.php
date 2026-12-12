@@ -23,10 +23,11 @@ Route::group('api/v1/system', function () {
 
     Route::get('users/:id', UserController::class . '@show');
     Route::get('users', UserController::class . '@index');
+    // 具体 POST 子路由必须先于 POST /users，避免被前缀匹配
+    Route::post('users/:id/reset-password', UserController::class . '@resetPassword');
     Route::post('users', UserController::class . '@store');
     Route::put('users/:id/status', UserController::class . '@status');
     Route::put('users/:id/roles', UserController::class . '@roles');
-    Route::post('users/:id/reset-password', UserController::class . '@resetPassword');
     Route::put('users/:id', UserController::class . '@update');
     Route::get('user-role-options', UserController::class . '@roleOptions');
 })->middleware(AccessGuard::class);
