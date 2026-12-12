@@ -102,7 +102,28 @@ final class AuditEventValidatorTest extends BaseTestCase
         }
     }
 
-    public function testClassBMapping(): void
+    public function testReasonEnumsEnforced(): void
+    {
+        $v = $this->validator();
+        $this->assertSame('{"reason":"admin_disabled"}', $v->normalize('user_disabled', '{"reason":"admin_disabled"}'));
+        $this->assertSame('{"reason":"idle_timeout"}', $v->normalize('session_timeout', '{"reason":"idle_timeout"}'));
+
+        foreach ([
+            ['user_disabled', '{"reason":"free text"}'],
+            ['session_timeout', '{"reason":"timeout"}'],
+            ['login_failure', '{"reason":"wrong"}'],
+            ['session_revoked', '{"reason":"admin_revoked","from_reason":"hacked"}'],
+        ] as [$event, $meta]) {
+            try {
+                $v->normalize($event, $meta);
+                $this->fail('非枚举 reason/from_reason 必须拒绝：' . $event);
+            } catch (ApiException $e) {
+                $this->assertSame(503, $e->getHttpStatus());
+            }
+        }
+    }
+
+    public function testBClassMapping(): void
     {
         $this->assertTrue(AuditEventValidator::isClassB('login_failure'));
         $this->assertTrue(AuditEventValidator::isClassB('login_locked'));

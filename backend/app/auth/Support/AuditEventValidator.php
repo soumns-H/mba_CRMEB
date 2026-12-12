@@ -46,6 +46,22 @@ final class AuditEventValidator
     private const INT_KEYS = ['page', 'page_size', 'result_count', 'from_status', 'to_status', 'permission_count', 'menu_count'];
     private const B_EVENTS = ['login_failure', 'login_locked', 'super_access', 'permission_denied', 'audit_read'];
 
+    /** T04 §7.3：reason 为枚举，不接受自由文本 */
+    private const REASON_ENUM = [
+        'login_failure'   => ['bad_credentials'],
+        'login_locked'    => ['locked'],
+        'session_timeout' => ['idle_timeout', 'absolute_timeout'],
+        'user_disabled'   => ['admin_disabled'],
+        'refresh_replay'  => ['replay_detected'],
+        'session_revoked' => ['admin_revoked', 'already_terminated', 'logout', 'user_revoke', 'user_disabled', 'replay_detected', 'max_sessions', 'timeout'],
+    ];
+
+    /** from_reason 只允许作为“原始终止原因”的枚举值 */
+    private const END_REASON_ENUM = [
+        'logout', 'user_revoke', 'admin_revoked', 'replay_detected', 'user_disabled',
+        'timeout', 'max_sessions', 'idle_timeout', 'absolute_timeout', 'password_changed',
+    ];
+
     public static function isClassB(string $eventType): bool
     {
         return in_array($eventType, self::B_EVENTS, true);
@@ -95,6 +111,15 @@ final class AuditEventValidator
             }
             if (!is_string($value)) {
                 throw $this->reject('meta 字符串类型非法：' . $key);
+            }
+            if ($key === 'reason') {
+                $enum = self::REASON_ENUM[$eventType] ?? [];
+                if (!in_array($value, $enum, true)) {
+                    throw $this->reject('reason 不在事件枚举内：' . $value);
+                }
+            }
+            if ($key === 'from_reason' && !in_array($value, self::END_REASON_ENUM, true)) {
+                throw $this->reject('from_reason 不是合法的终止原因：' . $value);
             }
             if ($key === 'changed_fields') {
                 $parts = explode(',', $value);
