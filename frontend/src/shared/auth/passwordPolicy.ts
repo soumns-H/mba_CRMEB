@@ -7,7 +7,9 @@ export function validatePasswordChange(
   if (oldPassword === '') {
     return '请输入当前密码'
   }
-  if (newPassword.length < 6 || newPassword.length > 12) {
+  // 与后端 PHP strlen 一致：UTF-8 字节长度
+  const bytes = new TextEncoder().encode(newPassword).length
+  if (bytes < 6 || bytes > 12) {
     return '新密码长度需为 6–12 位'
   }
   if (newPassword === oldPassword) {

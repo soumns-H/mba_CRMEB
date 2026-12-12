@@ -14,8 +14,8 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'ms_test') {
 }
 
 $password = 'E2e-Pass-2026!';
-$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users'];
-$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role'];
+$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users', 'e2e_create_only', 'e2e_reset_only', 'e2e_reset_target'];
+$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role', 'e2e_create_only_role', 'e2e_reset_only_role'];
 
 function permId(PDO $pdo, string $code): int
 {
@@ -194,6 +194,25 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute(['e2e_users']);
     $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_users', $hash, 'E2E 用户管理员']);
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $usersRole]);
+
+    // T06-2 用户管理：create-only / reset-only 权限组合
+    $partial = [
+        'e2e_create_only_role' => ['e2e_create_only', ['sys.user.read', 'sys.user.create']],
+        'e2e_reset_only_role'  => ['e2e_reset_only', ['sys.user.read', 'sys.user.reset_password']],
+    ];
+    foreach ($partial as $roleCode => [$userName, $codes]) {
+        $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute([$roleCode]);
+        $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('{$roleCode}','{$roleCode}',0,1)");
+        $rid = (int) $pdo->lastInsertId();
+        foreach ($codes as $code) {
+            $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$rid, permId($pdo, $code)]);
+        }
+        $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute([$userName]);
+        $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute([$userName, $hash, $userName]);
+        $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $rid]);
+    }
+    $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute(['e2e_reset_target']);
+    $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_reset_target', $hash, 'E2E 重置目标']);
 
     echo json_encode([
         'password' => $password,

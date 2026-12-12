@@ -27,6 +27,11 @@ describe('validatePasswordChange', () => {
     expect(validatePasswordChange('old', ok, ok + 'x')).toBe('两次输入的新密码不一致')
   })
 
+  it('多字节密码按 UTF-8 字节计数', () => {
+    expect(validatePasswordChange('old', '密码', '密码')).toBeNull() // 6 字节
+    expect(validatePasswordChange('old', '密码密码密码', '密码密码密码')).toBe('新密码长度需为 6–12 位') // 18 字节
+  })
+
   it('缺少当前密码', () => {
     expect(validatePasswordChange('', ok, ok)).toBe('请输入当前密码')
   })

@@ -362,3 +362,6 @@ code {
 .role-option-list label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .role-option-list code { color: #6b6b6b; }
 .tag-super { color: #1f6feb; font-style: normal; font-size: 12px; }
+.detail-list { display: grid; grid-template-columns: 96px 1fr; gap: 8px 12px; margin: 0 0 18px; font-size: 14px; }
+.detail-list dt { color: #6b6b6b; }
+.detail-list dd { margin: 0; }

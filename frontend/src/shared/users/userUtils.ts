@@ -9,6 +9,11 @@ export interface CreateUserInput {
 
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,64}$/
 
+/** 与后端 PHP strlen 对齐：UTF-8 字节长度。 */
+export function utf8Length(value: string): number {
+  return new TextEncoder().encode(value).length
+}
+
 /** 创建用户前端预校验；服务端仍是最终校验方。 */
 export function validateCreateUser(input: CreateUserInput): string | null {
   const username = input.username.trim().toLowerCase()
@@ -18,7 +23,8 @@ export function validateCreateUser(input: CreateUserInput): string | null {
   if (input.nickname.trim().length > 64) {
     return '昵称不得超过 64 字符'
   }
-  if (input.password.length < 6 || input.password.length > 12) {
+  const bytes = utf8Length(input.password)
+  if (bytes < 6 || bytes > 12) {
     return '密码长度需为 6–12 位'
   }
   if (input.password !== input.confirmPassword) {
@@ -29,7 +35,8 @@ export function validateCreateUser(input: CreateUserInput): string | null {
 
 /** 重置密码前端预校验。 */
 export function validateResetPassword(password: string, confirm: string): string | null {
-  if (password.length < 6 || password.length > 12) {
+  const bytes = utf8Length(password)
+  if (bytes < 6 || bytes > 12) {
     return '密码长度需为 6–12 位'
   }
   if (password !== confirm) {

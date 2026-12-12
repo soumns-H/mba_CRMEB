@@ -112,3 +112,55 @@ test('无用户读取权限的账号被页面拒绝', async ({ page }) => {
   await page.goto('/system/users')
   await expect(page.getByRole('heading', { name: '无访问权限' })).toBeVisible()
 })
+
+test('create-only 权限组合：仅可新建，无编辑/分配/重置/启停', async ({ page }) => {
+  await login(page, 'e2e_create_only', MANAGER.password)
+  await openUsers(page)
+
+  await expect(page.getByRole('button', { name: '新建用户' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '编辑' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '分配角色' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '重置密码' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /禁用|启用/ })).toHaveCount(0)
+
+  const username = `e2e_create_only_${Date.now()}`
+  await createUser(page, username, '仅创建')
+  await expect(page.locator('table.data-table tbody tr', { hasText: username }).first()).toBeVisible()
+})
+
+test('reset-only 权限组合：仅可重置他人密码，不能重置自己', async ({ page }) => {
+  await login(page, 'e2e_reset_only', MANAGER.password)
+  await openUsers(page)
+
+  await expect(page.getByRole('button', { name: '新建用户' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '编辑' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '分配角色' })).toHaveCount(0)
+
+  // 自己的行不显示重置密码
+  await page.getByPlaceholder('搜索用户名 / 昵称').fill('e2e_reset_only')
+  const selfRow = page.locator('table.data-table tbody tr', { hasText: 'e2e_reset_only' }).first()
+  await expect(selfRow).toBeVisible()
+  await expect(selfRow.getByRole('button', { name: '重置密码' })).toHaveCount(0)
+
+  await page.getByPlaceholder('搜索用户名 / 昵称').fill('e2e_reset_target')
+  const targetRow = page.locator('table.data-table tbody tr', { hasText: 'e2e_reset_target' }).first()
+  await expect(targetRow.getByRole('button', { name: '重置密码' })).toBeVisible()
+  await targetRow.getByRole('button', { name: '重置密码' }).click()
+  const inputs = page.locator('.dialog input[type="password"]')
+  await inputs.nth(0).fill('New12345')
+  await inputs.nth(1).fill('New12345')
+  await page.getByRole('button', { name: '确认重置' }).click()
+  await expect(page.locator('.form-success')).toContainText('密码已重置')
+})
+
+test('只读详情抽屉展示用户信息', async ({ page }) => {
+  await login(page, MANAGER.username, MANAGER.password)
+  await openUsers(page)
+
+  await page.locator('table.data-table tbody tr').first().getByRole('button', { name: '详情' }).click()
+  await expect(page.getByRole('heading', { name: '用户详情' })).toBeVisible()
+  await expect(page.locator('.detail-list')).toContainText('角色数')
+  await expect(page.locator('.detail-list')).toContainText('强制改密')
+  await page.getByRole('button', { name: '关闭' }).click()
+  await expect(page.locator('.detail-list')).toHaveCount(0)
+})

@@ -53,6 +53,15 @@ describe('validateCreateUser', () => {
     expect(validateCreateUser({ ...base, password: 'Abc1234567890', confirmPassword: 'Abc1234567890' })).toContain('6–12')
     expect(validateCreateUser({ ...base, confirmPassword: 'Other1' })).toContain('不一致')
   })
+
+  it('多字节密码按 UTF-8 字节计数（与后端 strlen 一致）', () => {
+    // 4 个汉字 = 12 字节：合法
+    expect(validateCreateUser({ ...base, password: '密码密码', confirmPassword: '密码密码' })).toBeNull()
+    // 5 个汉字 = 15 字节：超限
+    expect(validateCreateUser({ ...base, password: '密码密码密', confirmPassword: '密码密码密' })).toContain('6–12')
+    // 2 个汉字 = 6 字节：合法
+    expect(validateCreateUser({ ...base, password: '密码', confirmPassword: '密码' })).toBeNull()
+  })
 })
 
 describe('validateResetPassword', () => {
@@ -60,6 +69,11 @@ describe('validateResetPassword', () => {
     expect(validateResetPassword('Abc123', 'Abc123')).toBeNull()
     expect(validateResetPassword('Abc12', 'Abc12')).toContain('6–12')
     expect(validateResetPassword('Abc123', 'Abc124')).toContain('不一致')
+  })
+
+  it('多字节按字节计数', () => {
+    expect(validateResetPassword('密码密码密', '密码密码密')).toContain('6–12')
+    expect(validateResetPassword('密码', '密码')).toBeNull()
   })
 })
 

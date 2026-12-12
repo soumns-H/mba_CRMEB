@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { NormalizedError } from '../../shared/api'
 import type { UserDetail, UserItem, UserRoleOption } from '../../shared/api/users'
 import { usersApi } from '../../shared/api/users'
+import { useAuth } from '../../shared/auth/authContext'
 import Can from '../../shared/auth/Can'
 import Loading from '../../shared/ui/Loading'
 import { canToggleRole, toggleRole, validateCreateUser, validateResetPassword } from '../../shared/users/userUtils'
@@ -16,9 +17,11 @@ function messageOf(cause: unknown): string {
 const EMPTY_CREATE = { username: '', nickname: '', password: '', confirmPassword: '' }
 
 export default function SystemUsersPage() {
+  const { user: currentUser } = useAuth()
   const [list, setList] = useState<UserItem[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
+  const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState<'' | 0 | 1>('')
   const [loading, setLoading] = useState(true)
@@ -52,11 +55,17 @@ export default function SystemUsersPage() {
   const [confirmError, setConfirmError] = useState('')
   const [statusSaving, setStatusSaving] = useState(false)
 
+  const [detailUser, setDetailUser] = useState<UserDetail | null>(null)
+  const [detailError, setDetailError] = useState('')
+  const [detailLoading, setDetailLoading] = useState(false)
+  const loadSeq = useRef(0)
+
   const load = useCallback(async (initial = false) => {
+    const seq = ++loadSeq.current
     if (!initial) {
       setLoading(true)
-      setError('')
     }
+    setError('')
     try {
       const data = await usersApi.list({
         page,
@@ -64,14 +73,30 @@ export default function SystemUsersPage() {
         keyword: keyword.trim() || undefined,
         status: statusFilter === '' ? '' : statusFilter,
       })
+      if (seq !== loadSeq.current) {
+        return
+      }
       setList(data.list)
       setTotal(data.total)
     } catch (cause) {
-      setError(messageOf(cause))
+      if (seq === loadSeq.current) {
+        setError(messageOf(cause))
+      }
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) {
+        setLoading(false)
+      }
     }
   }, [page, keyword, statusFilter])
+
+  // 关键词 300ms 防抖；输入变化时不立即请求
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setKeyword(keywordInput.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [keywordInput])
 
   useEffect(() => {
     const timer = setTimeout(() => { void load(true) }, 0)
@@ -82,6 +107,19 @@ export default function SystemUsersPage() {
     setCreateForm(EMPTY_CREATE)
     setCreateError('')
     setCreateOpen(true)
+  }
+
+  async function openDetail(user: UserItem) {
+    setDetailUser(null)
+    setDetailError('')
+    setDetailLoading(true)
+    try {
+      setDetailUser(await usersApi.get(user.id))
+    } catch (cause) {
+      setDetailError(messageOf(cause))
+    } finally {
+      setDetailLoading(false)
+    }
   }
 
   async function submitCreate() {
@@ -242,8 +280,8 @@ export default function SystemUsersPage() {
       <div className="toolbar">
         <input
           placeholder="搜索用户名 / 昵称"
-          value={keyword}
-          onChange={(e) => { setKeyword(e.target.value); setPage(1) }}
+          value={keywordInput}
+          onChange={(e) => setKeywordInput(e.target.value)}
         />
         <select
           value={String(statusFilter)}
@@ -280,6 +318,7 @@ export default function SystemUsersPage() {
                 <td>{user.must_change_password ? '是' : '—'}</td>
                 <td>{user.role_count}</td>
                 <td className="row-actions">
+                  <button type="button" onClick={() => void openDetail(user)}>详情</button>
                   <Can permission="sys.user.update">
                     <button type="button" onClick={() => openEdit(user)}>编辑</button>
                   </Can>
@@ -287,7 +326,9 @@ export default function SystemUsersPage() {
                     <button type="button" onClick={() => void openRoles(user)}>分配角色</button>
                   </Can>
                   <Can permission="sys.user.reset_password">
-                    <button type="button" onClick={() => openReset(user)}>重置密码</button>
+                    {currentUser?.id !== user.id && (
+                      <button type="button" onClick={() => openReset(user)}>重置密码</button>
+                    )}
                   </Can>
                   <Can permission="sys.user.disable">
                     <button type="button" onClick={() => askStatus(user)}>
@@ -306,6 +347,27 @@ export default function SystemUsersPage() {
         <span>第 {page} / {totalPages} 页，共 {total} 条</span>
         <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>下一页</button>
       </div>
+
+      {(detailLoading || detailUser !== null || detailError !== '') && (
+        <div className="drawer-mask" onClick={() => { if (!detailLoading) { setDetailUser(null); setDetailError('') } }}>
+          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+            <h2>用户详情</h2>
+            {detailLoading && <Loading text="正在加载详情…" />}
+            {detailError !== '' && <p className="form-error" role="alert">{detailError}</p>}
+            {detailUser !== null && (
+              <dl className="detail-list">
+                <dt>用户名</dt><dd><code>{detailUser.username}</code></dd>
+                <dt>昵称</dt><dd>{detailUser.nickname || '—'}</dd>
+                <dt>状态</dt><dd>{detailUser.status === 1 ? '启用' : '禁用'}</dd>
+                <dt>强制改密</dt><dd>{detailUser.must_change_password ? '是' : '否'}</dd>
+                <dt>角色数</dt><dd>{detailUser.role_count}</dd>
+                <dt>角色 ID</dt><dd>{detailUser.role_ids.length > 0 ? detailUser.role_ids.join(', ') : '—'}</dd>
+              </dl>
+            )}
+            <button type="button" disabled={detailLoading} onClick={() => setDetailUser(null)}>关闭</button>
+          </aside>
+        </div>
+      )}
 
       {createOpen && (
         <div className="drawer-mask" onClick={() => { if (!submitting) setCreateOpen(false) }}>
