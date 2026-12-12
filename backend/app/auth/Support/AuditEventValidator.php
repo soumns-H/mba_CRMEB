@@ -52,14 +52,14 @@ final class AuditEventValidator
         'login_locked'    => ['locked'],
         'session_timeout' => ['idle_timeout', 'absolute_timeout'],
         'user_disabled'   => ['admin_disabled'],
-        'refresh_replay'  => ['replay_detected'],
+        'refresh_replay'  => ['replay_detected', 'prev_slot_reuse'],
         'session_revoked' => ['admin_revoked', 'already_terminated', 'logout', 'user_revoke', 'user_disabled', 'replay_detected', 'max_sessions', 'timeout'],
     ];
 
     /** from_reason 只允许作为“原始终止原因”的枚举值 */
     private const END_REASON_ENUM = [
         'logout', 'user_revoke', 'admin_revoked', 'replay_detected', 'user_disabled',
-        'timeout', 'max_sessions', 'idle_timeout', 'absolute_timeout', 'password_changed',
+        'timeout', 'max_sessions', 'idle_timeout', 'absolute_timeout', 'password_changed', 'prev_slot_reuse',
     ];
 
     public static function isClassB(string $eventType): bool
