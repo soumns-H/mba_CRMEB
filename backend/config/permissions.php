@@ -13,6 +13,7 @@ return [
         'sys.user.update'          => '编辑用户',
         'sys.user.disable'         => '禁用/启用用户',
         'sys.user.assign_role'     => '分配角色',
+        'sys.user.reset_password'  => '重置用户密码',
         'sys.role.read'            => '查看角色',
         'sys.role.create'          => '创建角色',
         'sys.role.update'          => '编辑角色',

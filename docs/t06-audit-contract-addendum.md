@@ -59,3 +59,15 @@
 - 旧实现中的 `password_change` / `password_reset` / `refresh_grace` / `logout` 已迁移为规范名称（logout 使用 `session_revoked` + `meta.reason=logout`）。
 - B 类事件：`login_failure`、`login_locked`、`super_access`、`permission_denied`、`audit_read`；非法 meta 降级为 `{"reason":"meta_rejected"}`。
 - 校验入口：`app/auth/Support/AuditEventValidator.php`（经 `AuditWriter` 统一调用，含恢复命令）。
+
+## 6. D2 裁决（T06-2，2026-12-12）
+
+新增事件（全部 A 类）：`user_created`（无 meta）、`user_updated`（changed_fields，仅 nickname）、`user_role_changed`（role_count，允许 0）、`user_enabled`（无 meta）。`user_disabled` 保留，meta 固定 `{"reason":"admin_disabled"}`。
+
+`changed_fields` 按事件分别校验：role_updated → name/remark；user_updated → nickname。
+
+`from_reason` 精确对齐 T04 §3.2 九种 end_reason：logout、password_changed、admin_revoked、user_disabled、replay_detected、concurrency_evicted、idle_timeout、absolute_timeout、logout_all。
+
+禁用/重置密码只写业务事件（user_disabled / password_reset_by_admin），不为每个 Session 写 session_revoked。
+
+新增权限码 `sys.user.reset_password`（唯一声明源 config/permissions.php）。

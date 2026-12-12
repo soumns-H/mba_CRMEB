@@ -40,8 +40,8 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 
 `sys_user` 现有列：`username`、`password_hash`、`nickname`、`status`、`must_change_password`（不新增列）。
 
-- `username`：创建时必填，3–32 位 `[a-z][a-z0-9_]{2,31}`，全库唯一，创建后**不可修改**。
-- `nickname`：1–64 字符，可编辑。
+- `username`：创建时必填，`^[a-z0-9._-]{3,64}$`，入库前统一转小写，全库唯一，创建后**不可修改**。
+- `nickname`：可空；非空时 1–64 字符，可编辑。
 - `status`：0/1；**只允许禁用，不允许物理删除**。
 - 密码：创建时设置初始密码，`must_change_password=1`，首次登录强制改密。
 - 角色：通过 `sys_user_role` 全量替换；不直接绑定权限。
@@ -56,10 +56,10 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 | PUT | `/system/users/{id}` | `sys.user.update` | 仅 nickname |
 | PUT | `/system/users/{id}/status` | `sys.user.disable` | status 0/1 |
 | PUT | `/system/users/{id}/roles` | `sys.user.assign_role` | `role_ids` 全量替换 |
-| POST | `/system/users/{id}/reset-password` | `sys.user.update` | `new_password`，强制改密 + 撤销全部会话 |
+| POST | `/system/users/{id}/reset-password` | `sys.user.reset_password` | `new_password`，强制改密 + 撤销全部会话 |
 | GET | `/system/user-role-options` | `sys.user.assign_role` | 可分配角色列表（id/code/name/is_super/status） |
 
-**权限缺口说明**：`config/permissions.php` 无 `sys.user.reset_password`。设计复用 `sys.user.update`，不新增权限码；若要求独立权限，需要批准新增权限声明并 `perm:sync`。
+**权限**：已批准新增 `sys.user.reset_password`（进入 `config/permissions.php`，`perm:sync` 同步）；不与 `sys.user.update` 复用。
 
 错误：400/422 参数、403 权限、404 用户/角色不存在、409 username 冲突或超管保护冲突、503 审计/依赖失败。
 
@@ -114,7 +114,7 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 | 列表 | 分页、keyword、status 过滤、排序稳定 |
 | 创建 | 合法；username 重复 409；密码策略 422；角色不存在 422；审计 user_created |
 | 编辑 | nickname 变化审计；无变化不写；username 不可改 |
-| 禁用 | 状态变更 + 全部 active Session 变为 user_disabled；审计 user_disabled + session_revoked；审计失败回滚；会话已终止不重复写 |
+| 禁用 | 状态变更 + 全部 active Session 变为 user_disabled；**仅写一条 user_disabled 审计**（不逐个写 session_revoked）；审计失败回滚 |
 | 启用 | 只改 status；旧会话不恢复 |
 | 重置密码 | must_change_password=1；全部会话终止；旧密码失效；审计 password_reset_by_admin；管理员重置自己 422 |
 | 角色分配 | 全量替换/清空；不存在/禁用角色 422；超管角色保护；无变化不审计 |
@@ -135,4 +135,25 @@ T04 §7.2 已有：`user_disabled`（T06 执行禁用）、`password_reset_by_ad
 | D2 未批准 | 阻塞写审计；不实施写操作 |
 | 禁用时大批量 Session 锁 | 按 id 排序锁，单事务；测试覆盖多会话 |
 | 重置密码绕过强制改密 | `must_change_password=1` + 撤销会话；HTTP/E2E 验证 |
-| 最后一个超管被禁用/降权 | Service 层 409 + 测试 |
+| 最后一个超管被禁用/降权 | Service 层 409 + 锁定超管角色行后复核 + 并发测试 |
+
+## 9. D2 裁决修订（2026-12-12，以此为准）
+
+### 9.1 审计事件
+新增 `user_created`、`user_updated`（changed_fields 仅 nickname）、`user_role_changed`（role_count）、`user_enabled`；`user_disabled` 保留且 meta 固定 `{"reason":"admin_disabled"}`。全部 A 类，`AuditWriter::write()` 同事务，失败回滚 503，不建 pending、不熔断。target_type=user，target_id 为用户 ID 字符串。
+
+### 9.2 禁用与重置密码的审计语义
+- 禁用：同一事务锁用户 → 锁全部 active Session（按 id 排序）→ status=0 → 会话 end_reason=user_disabled → **仅写一条 user_disabled**，不逐个写 session_revoked。
+- 重置密码：锁用户 → password_hash 更新 → must_change_password=1 → 不更新 password_changed_at → 全部 active Session revoked/end_reason=password_changed → **仅写一条 password_reset_by_admin**，不逐个写 session_revoked。
+
+### 9.3 from_reason
+精确对齐 T04 §3.2 九种 end_reason：logout、password_changed、admin_revoked、user_disabled、replay_detected、concurrency_evicted、idle_timeout、absolute_timeout、logout_all。
+
+### 9.4 超管并发保护
+“有效超管用户”= 用户 status=1 且绑定 is_super=1 且该角色 status=1。所有可能改变超管成员的操作（用户禁用、角色全量替换）必须先锁定唯一超管角色记录（SELECT ... FOR UPDATE），再统计与修改；锁顺序保持 sys_user → 超管角色 → auth_session 兼容，并补两个并发移除最后超管的测试。
+
+### 9.5 角色选项
+`GET /system/user-role-options` 返回全部角色（含停用）；页面可展示并移除用户已绑定的停用角色；禁止新增绑定停用角色。
+
+### 9.6 敏感边界
+ID 使用 JSON 字符串；响应绝不返回 password_hash；初始密码/重置密码不进入审计 meta、日志或异常；Argon2id 哈希在事务开启前计算；启用用户只置 status=1，不恢复历史 Session。

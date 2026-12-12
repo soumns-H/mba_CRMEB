@@ -142,8 +142,9 @@ final class PermissionSyncTest extends BaseTestCase
     public function testCatalogContainsBaselineCodes(): void
     {
         $codes = array_column(PermissionCatalog::all(), 'code');
-        $this->assertCount(21, $codes);
+        $this->assertCount(22, $codes);
         $this->assertContains('sys.audit.read', $codes);
+        $this->assertContains('sys.user.reset_password', $codes);
         $this->assertContains('auth.session.revoke', $codes);
     }
 }

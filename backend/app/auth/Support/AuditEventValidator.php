@@ -29,6 +29,11 @@ final class AuditEventValidator
         'role_menu_changed'        => ['menu_count'],
         'role_created'             => [],
         'role_updated'             => ['changed_fields'],
+        'user_created'             => [],
+        'user_updated'             => ['changed_fields'],
+        'user_role_changed'        => ['role_count'],
+        'user_enabled'             => [],
+        'user_disabled'            => ['reason'],
         'super_access'             => ['permission_code', 'route', 'method'],
         'permission_denied'        => ['permission_code', 'route', 'method'],
         'audit_read'               => ['query_from', 'query_to', 'query_event_type', 'page', 'page_size', 'result_count'],
@@ -40,10 +45,12 @@ final class AuditEventValidator
         'role_status_changed'      => ['from_status', 'to_status'],
         'role_permission_changed'  => ['permission_count'],
         'role_menu_changed'        => ['menu_count'],
+        'user_updated'             => ['changed_fields'],
+        'user_role_changed'        => ['role_count'],
         'login_failure'            => ['reason'],
     ];
 
-    private const INT_KEYS = ['page', 'page_size', 'result_count', 'from_status', 'to_status', 'permission_count', 'menu_count'];
+    private const INT_KEYS = ['page', 'page_size', 'result_count', 'from_status', 'to_status', 'permission_count', 'menu_count', 'role_count'];
     private const B_EVENTS = ['login_failure', 'login_locked', 'super_access', 'permission_denied', 'audit_read'];
 
     /** T04 §7.3：reason 为枚举，不接受自由文本 */
@@ -56,10 +63,16 @@ final class AuditEventValidator
         'session_revoked' => ['admin_revoked', 'already_terminated', 'logout', 'user_revoke', 'user_disabled', 'replay_detected', 'max_sessions', 'timeout'],
     ];
 
-    /** from_reason 只允许作为“原始终止原因”的枚举值 */
+    /** changed_fields 按事件分别约束（不是全局共用枚举） */
+    private const CHANGED_FIELDS_ENUM = [
+        'role_updated' => ['name', 'remark'],
+        'user_updated' => ['nickname'],
+    ];
+
+    /** T04 §3.2 的九种合法 auth_session.end_reason */
     private const END_REASON_ENUM = [
-        'logout', 'user_revoke', 'admin_revoked', 'replay_detected', 'user_disabled',
-        'timeout', 'max_sessions', 'idle_timeout', 'absolute_timeout', 'password_changed', 'prev_slot_reuse',
+        'logout', 'password_changed', 'admin_revoked', 'user_disabled', 'replay_detected',
+        'concurrency_evicted', 'idle_timeout', 'absolute_timeout', 'logout_all',
     ];
 
     public static function isClassB(string $eventType): bool
@@ -123,9 +136,10 @@ final class AuditEventValidator
             }
             if ($key === 'changed_fields') {
                 $parts = explode(',', $value);
-                if (array_diff($parts, ['name', 'remark']) !== []
+                $enum = self::CHANGED_FIELDS_ENUM[$eventType] ?? [];
+                if ($enum === [] || array_diff($parts, $enum) !== []
                     || count($parts) !== count(array_unique($parts))) {
-                    throw $this->reject('changed_fields 仅允许 name/remark 组合且不得重复');
+                    throw $this->reject('changed_fields 与事件不符：' . $value);
                 }
             }
         }

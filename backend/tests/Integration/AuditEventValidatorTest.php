@@ -123,6 +123,52 @@ final class AuditEventValidatorTest extends BaseTestCase
         }
     }
 
+    public function testUserEventsAndChangedFields(): void
+    {
+        $v = $this->validator();
+        $this->assertNull($v->normalize('user_created', null));
+        $this->assertSame('{"changed_fields":"nickname"}', $v->normalize('user_updated', '{"changed_fields":"nickname"}'));
+        $this->assertSame('{"role_count":0}', $v->normalize('user_role_changed', '{"role_count":0}'));
+        $this->assertNull($v->normalize('user_enabled', null));
+        $this->assertSame('{"reason":"admin_disabled"}', $v->normalize('user_disabled', '{"reason":"admin_disabled"}'));
+
+        // user_updated 不允许角色字段；role_updated 不允许 nickname
+        foreach ([
+            ['user_updated', '{"changed_fields":"name"}'],
+            ['role_updated', '{"changed_fields":"nickname"}'],
+            ['user_updated', null],
+            ['user_role_changed', null],
+        ] as [$event, $meta]) {
+            try {
+                $v->normalize($event, $meta);
+                $this->fail('changed_fields/必填字段必须按事件校验：' . $event);
+            } catch (ApiException $e) {
+                $this->assertSame(503, $e->getHttpStatus());
+            }
+        }
+    }
+
+    public function testFromReasonAlignedToT04NineReasons(): void
+    {
+        $v = $this->validator();
+        foreach ([
+            'logout', 'password_changed', 'admin_revoked', 'user_disabled', 'replay_detected',
+            'concurrency_evicted', 'idle_timeout', 'absolute_timeout', 'logout_all',
+        ] as $reason) {
+            $meta = json_encode(['reason' => 'admin_revoked', 'from_reason' => $reason]);
+            $this->assertNotNull($v->normalize('session_revoked', $meta), $reason);
+        }
+
+        foreach (['user_revoke', 'timeout', 'max_sessions', 'prev_slot_reuse'] as $reason) {
+            try {
+                $v->normalize('session_revoked', json_encode(['reason' => 'admin_revoked', 'from_reason' => $reason]));
+                $this->fail('非 T04 终止原因必须拒绝：' . $reason);
+            } catch (ApiException $e) {
+                $this->assertSame(503, $e->getHttpStatus());
+            }
+        }
+    }
+
     public function testBClassMapping(): void
     {
         $this->assertTrue(AuditEventValidator::isClassB('login_failure'));
