@@ -73,7 +73,7 @@ final class PasswordService
                 throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '用户不存在', 404);
             }
             $this->users->updatePassword($userId, password_hash($new, PASSWORD_ARGON2ID), true, false, $utc);
-            $this->sessions->revokeAllForUser($userId, 'admin_reset', $utc);
+            $this->sessions->revokeAllForUser($userId, 'password_changed', $utc);
             $this->audit->write([
                 'event_type'    => 'password_reset_by_admin',
                 'actor_user_id' => $actorId,
