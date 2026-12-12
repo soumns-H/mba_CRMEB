@@ -69,7 +69,10 @@ T04 §7.2 已有 `user_disabled`、`password_reset_by_admin`。经 D2 批准，�
   - **不为每个 Session 写 session_revoked**（T04 中该事件用于“检测到已禁用”的归因，不是管理员禁用业务事件）。
   - 任一审计/写入失败：整体回滚 + 503，**不建 pending、不触发熔断**（非台账事件）。
 - 目标用户是当前唯一有效超管时禁止禁用（409）。
-- 启用只改 status，不恢复任何旧 Session。
+- 启用规则（P0，防止权限提升）：
+  - 普通账号（当前**未**绑定启用中的 `is_super=1` 角色）：按 `sys.user.disable` 执行，`锁 sys_user → status=1 → 审计一条 user_enabled → COMMIT`，不恢复历史 Session。
+  - 目标用户仍绑定启用中的超管角色：启用会立即恢复其超管能力，因此**只有有效超管操作者**可执行，否则 403；锁顺序 `sys_user → 超管角色记录`，锁后复核用户状态、超管角色状态与 `sys_user_role` 关联；超管角色记录缺失或数据不一致时 **fail-closed**；成功只写一条 `user_enabled`，不恢复历史 Session。
+  - 启用/禁用/角色全量替换三条路径统一以超管角色记录作为事务协调锁。
 
 ### 3.4 管理员重置密码（P0）
 - 事务前计算 Argon2id 哈希；事务：锁用户 → 更新 password_hash、`must_change_password=1`（不更新 `password_changed_at`）→ 全部 active 会话 revoked/end_reason=password_changed → 审计一条 `password_reset_by_admin` → 提交；**不写逐 Session session_revoked**。
@@ -110,6 +113,8 @@ T04 §7.2 已有 `user_disabled`、`password_reset_by_admin`。经 D2 批准，�
 | 启用 | 只改 status；旧会话不恢复 |
 | 重置密码 | must_change_password=1；全部会话终止；旧密码失效；审计 password_reset_by_admin；管理员重置自己 422 |
 | 角色分配 | 全量替换/清空；不存在/禁用角色 422；超管角色保护；无变化不审计 |
+| 启用 | 普通账号启用成功并写 user_enabled；普通管理员启用绑定超管角色的用户 → 403；超管启用成功；审计失败回滚；不恢复历史 Session |
+| 超管并发 | 启用、禁用、角色替换共用超管角色行锁串行化；两个请求同时移除最后超管只允许一个成功；超管角色缺失 fail-closed |
 | 并发 | username 唯一索引 1062；审计失败回滚 |
 | HTTP | 列表/创建/编辑/禁用/重置/角色分配的 200、401、403、409、422；浏览器 E2E 关键路径 |
 
@@ -139,8 +144,17 @@ T04 §7.2 已有 `user_disabled`、`password_reset_by_admin`。经 D2 批准，�
 ### 9.3 from_reason
 精确对齐 T04 §3.2 九种 end_reason：logout、password_changed、admin_revoked、user_disabled、replay_detected、concurrency_evicted、idle_timeout、absolute_timeout、logout_all。
 
-### 9.4 超管并发保护
-“有效超管用户”= 用户 status=1 且绑定 is_super=1 且该角色 status=1。所有可能改变超管成员的操作（用户禁用、角色全量替换）必须先锁定唯一超管角色记录（SELECT ... FOR UPDATE），再统计与修改；锁顺序保持 sys_user → 超管角色 → auth_session 兼容，并补两个并发移除最后超管的测试。
+### 9.4 超管并发与启用保护
+“有效超管用户”= 用户 status=1 且绑定 `is_super=1` 且该角色 status=1。
+
+所有可能改变有效超管成员集合的操作——**禁用用户、启用用户、角色全量替换**——统一：
+
+1. 先锁 `sys_user`（按 T04 顺序）；
+2. 需要判定/变更超管成员时，锁定唯一超管角色记录（`SELECT ... FOR UPDATE`）；
+3. 锁后复核用户、超管角色状态与 `sys_user_role` 关联，再统计有效超管人数并修改；
+4. 超管角色记录缺失或数据不一致时 fail-closed（503/409），不得跳过锁继续；
+5. 锁顺序固定 `sys_user → 超管角色 → auth_session`，不允许反向持锁；
+6. 补并发测试：两个请求同时移除最后超管、普通管理员启用绑定超管角色的用户等。
 
 ### 9.5 角色选项
 `GET /system/user-role-options` 返回全部角色（含停用）；页面可展示并移除用户已绑定的停用角色；禁止新增绑定停用角色。
