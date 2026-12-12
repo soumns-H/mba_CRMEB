@@ -50,6 +50,19 @@ function ensureMenu(PDO $pdo, string $path, ?string $parentPath, string $name, s
     return $id;
 }
 
+if (($argv[1] ?? '') === 'demote') {
+    // 移除角色管理员的 sys.role.create 绑定，用于真实 403 通知验证
+    $stmt = $pdo->prepare("SELECT id FROM sys_role WHERE code='e2e_roles_role'");
+    $stmt->execute();
+    $rid = (int) ($stmt->fetchColumn() ?: 0);
+    $pid = (int) $pdo->query("SELECT id FROM sys_permission WHERE code='sys.role.create'")->fetchColumn();
+    if ($rid > 0 && $pid > 0) {
+        $pdo->prepare('DELETE FROM sys_role_permission WHERE role_id=? AND permission_id=?')->execute([$rid, $pid]);
+    }
+    echo "demoted\n";
+    exit(0);
+}
+
 if (($argv[1] ?? '') === 'seed') {
     $hash = password_hash($password, PASSWORD_ARGON2ID);
 
@@ -130,6 +143,28 @@ if (($argv[1] ?? '') === 'seed') {
     if ((int) $pdo->query('SELECT COUNT(*) FROM sys_menu')->fetchColumn() === 0) {
         $pdo->exec("INSERT INTO sys_menu (parent_id,type,name,path,component,icon,sort,permission_code,status,visible) VALUES (0,'directory','系统管理','/system','','',1,NULL,1,1)");
     }
+    // 分页/搜索/筛选：22 个分页角色 + 1 个已绑定废弃权限的角色
+    $pageRoles = [];
+    for ($i = 1; $i <= 22; $i++) {
+        $code = 'e2e_page_' . str_pad((string) $i, 2, '0', STR_PAD_LEFT);
+        $pageRoles[] = $code;
+        $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute([$code]);
+        $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,0,?)')->execute([$code, '分页角色' . $i, $i % 2]);
+    }
+    $legacyRole = 'e2e_legacy_role';
+    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute([$legacyRole]);
+    $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,0,1)')->execute([$legacyRole, '废弃权限角色']);
+    $legacyRid = (int) $pdo->lastInsertId();
+    $stmtLegacy = $pdo->prepare('SELECT id FROM sys_permission WHERE code=?');
+    $stmtLegacy->execute(['sys.legacy.read']);
+    $legacyPid = (int) ($stmtLegacy->fetchColumn() ?: 0);
+    if ($legacyPid === 0) {
+        $pdo->prepare('INSERT INTO sys_permission (code,name,module,is_deprecated) VALUES (?,?,?,1)')->execute(['sys.legacy.read', '旧权限', 'sys']);
+        $legacyPid = (int) $pdo->lastInsertId();
+    }
+    $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$legacyRid, $legacyPid]);
+    $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$legacyRid, permId($pdo, 'sys.role.read')]);
+
     echo json_encode([
         'password' => $password,
         'super' => 'e2e_super',
@@ -149,6 +184,8 @@ if (($argv[1] ?? '') === 'cleanup') {
     $pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN (SELECT id FROM sys_role WHERE code IN ({$roleIn}))");
     $pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE code IN ({$roleIn}))");
     $pdo->exec("DELETE FROM sys_role WHERE code IN ({$roleIn})");
+    $pdo->exec("DELETE FROM sys_role WHERE code LIKE 'e2e_page_%'");
+    $pdo->exec("DELETE FROM sys_role WHERE code = 'e2e_legacy_role'");
     echo "cleaned\n";
     exit(0);
 }

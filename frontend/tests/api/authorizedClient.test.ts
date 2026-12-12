@@ -86,6 +86,35 @@ describe('authorizedClient', () => {
     off()
   })
 
+  it('多个业务请求并发 401 只刷新一次，全部用新 Token 重试成功', async () => {
+    tokenStore.set('old')
+    let firstWave = true
+    const client = clientWith(async () => {
+      if (firstWave) {
+        throw unauthorized()
+      }
+      return { ok: true }
+    })
+    let refreshCalls = 0
+    const refresh = vi.fn(async () => {
+      refreshCalls += 1
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      firstWave = false
+      tokenStore.set('new')
+      return 'new'
+    })
+    const authorized = createAuthorizedClient(client, createRefreshCoordinator(refresh))
+
+    const results = await Promise.all([
+      authorized.get('/system/roles'),
+      authorized.get('/system/roles'),
+      authorized.get('/system/roles'),
+    ])
+
+    expect(results).toHaveLength(3)
+    expect(refreshCalls).toBe(1)
+  })
+
   it('无 Token 时先刷新再请求', async () => {
     const client = clientWith(async () => ({ ok: true }))
     const authorized = createAuthorizedClient(client, createRefreshCoordinator(async () => {
