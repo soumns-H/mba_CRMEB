@@ -58,7 +58,7 @@ T04 §7.2 已有 `user_disabled`、`password_reset_by_admin`。经 D2 批准，�
 
 ### 3.1 创建
 - 事务：校验 → INSERT user → 审计 `user_created` → 提交；**不写 `sys_user_role`**，角色由独立接口分配。
-- 初始密码 12–128；`password_hash` 使用现有 hasher；`must_change_password=1`。
+- 初始密码 6–12（产品决策，见 `docs/password-policy-change.md`）；`password_hash` 使用现有 hasher；`must_change_password=1`。
 
 ### 3.2 编辑
 - 只允许 nickname；无实际变化不写审计。

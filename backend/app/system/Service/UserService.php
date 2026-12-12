@@ -389,10 +389,10 @@ final class UserService
 
     private function passwordPolicy(string $password): void
     {
-        // 与 PasswordService::assertPolicy 一致：按字节长度 12–128
+        // 与 PasswordService::assertPolicy 一致：按字节长度 6–12（产品决策，见 docs/password-policy-change.md）
         $len = strlen($password);
-        if ($len < 12 || $len > 128) {
-            throw $this->invalid('密码长度必须为 12–128');
+        if ($len < 6 || $len > 12) {
+            throw $this->invalid('密码长度必须为 6–12');
         }
     }
 

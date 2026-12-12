@@ -97,8 +97,8 @@ final class PasswordService
     private function assertPolicy(string $new, ?string $old): void
     {
         $len = strlen($new);
-        if ($len < 12 || $len > 128) {
-            throw new ApiException(ErrorCode::COMMON_VALIDATION_ERROR, '新密码长度必须为 12–128', 422);
+        if ($len < 6 || $len > 12) {
+            throw new ApiException(ErrorCode::COMMON_VALIDATION_ERROR, '新密码长度必须为 6–12', 422);
         }
         if ($old !== null && hash_equals($old, $new)) {
             throw new ApiException(ErrorCode::COMMON_VALIDATION_ERROR, '新密码不能与原密码相同', 422);

@@ -53,7 +53,7 @@ final class UserManagementTest extends BaseTestCase
         return $this->svc()->create($actor, 'um-create-1', '127.0.0.1', 'phpunit', [
             'username' => $username,
             'nickname' => '测试用户',
-            'password' => 'Init-Pass-2026!',
+            'password' => 'Init-26!',
         ]);
     }
 
@@ -76,7 +76,7 @@ final class UserManagementTest extends BaseTestCase
         $user2 = $this->svc()->create($actor, 'um-create-2', '127.0.0.1', 'phpunit', [
             'username' => 'tu_um_' . bin2hex(random_bytes(4)),
             'nickname' => '',
-            'password' => 'Init-Pass-2026!',
+            'password' => 'Init-26!',
             'role_ids' => [(string) $this->superRoleId()],
         ]);
         $this->assertSame([], $user2['role_ids']);
@@ -95,7 +95,7 @@ final class UserManagementTest extends BaseTestCase
             $this->assertSame(409, $e->getHttpStatus());
         }
         try {
-            $this->svc()->create($actor, 'um-x', '127.0.0.1', 'phpunit', ['username' => 'ab', 'password' => 'Init-Pass-2026!']);
+            $this->svc()->create($actor, 'um-x', '127.0.0.1', 'phpunit', ['username' => 'ab', 'password' => 'Init-26!']);
             $this->fail('非法 username 必须 422');
         } catch (ApiException $e) {
             $this->assertSame(422, $e->getHttpStatus());
@@ -180,7 +180,7 @@ final class UserManagementTest extends BaseTestCase
         $sid = $this->createSession((int) $user['id'], rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='));
         $before = (string) $this->pdo->query("SELECT password_hash FROM sys_user WHERE id={$user['id']}")->fetchColumn();
 
-        $this->svc()->resetPassword($actor, 'um-rp-1', '127.0.0.1', 'phpunit', $user['id'], 'New-Pass-2026!');
+        $this->svc()->resetPassword($actor, 'um-rp-1', '127.0.0.1', 'phpunit', $user['id'], 'New-26!');
 
         $after = $this->pdo->query("SELECT password_hash, must_change_password FROM sys_user WHERE id={$user['id']}")->fetch(PDO::FETCH_ASSOC);
         $this->assertNotSame($before, $after['password_hash']);
@@ -191,7 +191,7 @@ final class UserManagementTest extends BaseTestCase
         $this->assertSame(0, $this->auditTotal('session_revoked'));
 
         try {
-            $this->svc()->resetPassword($actor, 'um-rp-2', '127.0.0.1', 'phpunit', (string) $actor, 'New-Pass-2026!');
+            $this->svc()->resetPassword($actor, 'um-rp-2', '127.0.0.1', 'phpunit', (string) $actor, 'New-26!');
             $this->fail('不能重置自己密码');
         } catch (ApiException $e) {
             $this->assertSame(422, $e->getHttpStatus());
@@ -269,7 +269,7 @@ final class UserManagementTest extends BaseTestCase
                 $this->svc()->create($actor, 'um-type-1', '127.0.0.1', 'phpunit', array_merge([
                     'username' => 'tu_um_' . bin2hex(random_bytes(4)),
                     'nickname' => 'x',
-                    'password' => 'Init-Pass-2026!',
+                    'password' => 'Init-26!',
                 ], $bad));
                 $this->fail('非法字段类型必须 422');
             } catch (ApiException $e) {
@@ -323,9 +323,9 @@ final class UserManagementTest extends BaseTestCase
         $this->pdo->exec("CREATE TRIGGER trg_um_audit_all BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'");
         try {
             foreach ([
-                fn () => $this->svc()->create($actor, 'um-af-1', '127.0.0.1', 'phpunit', ['username' => 'tu_um_' . bin2hex(random_bytes(4)), 'password' => 'Init-Pass-2026!']),
+                fn () => $this->svc()->create($actor, 'um-af-1', '127.0.0.1', 'phpunit', ['username' => 'tu_um_' . bin2hex(random_bytes(4)), 'password' => 'Init-26!']),
                 fn () => $this->svc()->update($actor, 'um-af-2', '127.0.0.1', 'phpunit', $user['id'], ['nickname' => 'X']),
-                fn () => $this->svc()->resetPassword($actor, 'um-af-3', '127.0.0.1', 'phpunit', $user['id'], 'New-Pass-2026!'),
+                fn () => $this->svc()->resetPassword($actor, 'um-af-3', '127.0.0.1', 'phpunit', $user['id'], 'New-26!'),
                 fn () => $this->svc()->updateRoles($actor, 'um-af-4', '127.0.0.1', 'phpunit', $user['id'], []),
             ] as $call) {
                 try {

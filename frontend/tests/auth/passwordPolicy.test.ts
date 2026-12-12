@@ -2,19 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { validatePasswordChange } from '../../src/shared/auth/passwordPolicy'
 
 describe('validatePasswordChange', () => {
-  const ok = 'N3w-Password-2026!'
+  const ok = 'N3w-Pass' // 8 位
 
-  it('合法输入通过', () => {
-    expect(validatePasswordChange('old-password-1', ok, ok)).toBeNull()
+  it('合法输入通过（6 位与 12 位边界）', () => {
+    expect(validatePasswordChange('old', 'Abc123', 'Abc123')).toBeNull()
+    expect(validatePasswordChange('old', 'Abc123456789', 'Abc123456789')).toBeNull()
+    expect(validatePasswordChange('old', ok, ok)).toBeNull()
   })
 
-  it('新密码长度不足 12', () => {
-    expect(validatePasswordChange('old', 'short', 'short')).toBe('新密码长度需为 12–128 位')
+  it('新密码长度不足 6', () => {
+    expect(validatePasswordChange('old', 'Abc12', 'Abc12')).toBe('新密码长度需为 6–12 位')
   })
 
-  it('新密码超过 128', () => {
-    const long = 'a'.repeat(129)
-    expect(validatePasswordChange('old', long, long)).toBe('新密码长度需为 12–128 位')
+  it('新密码超过 12', () => {
+    const long = 'a'.repeat(13)
+    expect(validatePasswordChange('old', long, long)).toBe('新密码长度需为 6–12 位')
   })
 
   it('新旧密码相同', () => {

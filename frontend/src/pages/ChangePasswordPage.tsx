@@ -73,13 +73,13 @@ export default function ChangePasswordPage() {
         </label>
 
         <label className="login-field">
-          <span>新密码（12–128 位）</span>
+          <span>新密码（6–12 位）</span>
           <input
             name="new_password"
             type="password"
             autoComplete="new-password"
-            minLength={12}
-            maxLength={128}
+            minLength={6}
+            maxLength={12}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required

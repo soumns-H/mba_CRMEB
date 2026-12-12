@@ -7,8 +7,8 @@ export function validatePasswordChange(
   if (oldPassword === '') {
     return '请输入当前密码'
   }
-  if (newPassword.length < 12 || newPassword.length > 128) {
-    return '新密码长度需为 12–128 位'
+  if (newPassword.length < 6 || newPassword.length > 12) {
+    return '新密码长度需为 6–12 位'
   }
   if (newPassword === oldPassword) {
     return '新密码不能与当前密码相同'
