@@ -167,4 +167,16 @@ final class RoleManagementTest extends BaseTestCase
         $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM auth_pending_op')->fetchColumn(), '不得建立 pending');
         $this->assertNotSame('tripped', (string) $this->pdo->query('SELECT state FROM auth_runtime_state WHERE id=1')->fetchColumn());
     }
+    public function testInvalidMenuIdsRejected(): void
+    {
+        $role = $this->createRole();
+        foreach (['1abc', 1.5, true, 0, -1, ''] as $bad) {
+            try {
+                $this->svc()->updateMenus($this->actor(), 'role-menu-bad', '127.0.0.1', 'phpunit', $role['id'], [$bad]);
+                $this->fail('非法 menu id 必须 422：' . var_export($bad, true));
+            } catch (ApiException $e) {
+                $this->assertSame(422, $e->getHttpStatus());
+            }
+        }
+    }
 }

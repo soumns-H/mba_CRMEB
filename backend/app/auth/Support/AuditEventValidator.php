@@ -7,34 +7,44 @@ use app\support\ErrorCode;
 
 /**
  * 审计事件与 meta 白名单校验（T04 §7.2/§7.3 + T06 补充）。
- * 单一校验入口，所有 AuditWriter 写入都必须经过这里。
+ * 事件字典以 T04 为准；T06 仅新增 role_created / role_updated。
  */
 final class AuditEventValidator
 {
     /** 事件 → 允许的 meta 键 */
     private const ALLOWED = [
-        'login_success'            => ['reason', 'anomaly'],
+        'login_success'            => [],
         'login_failure'            => ['reason'],
-        'logout'                   => ['reason'],
-        'logout_all'               => ['reason'],
-        'password_change'          => ['reason'],
-        'password_reset'           => ['reason'],
-        'refresh_success'          => ['reason'],
-        'refresh_grace'            => ['reason'],
+        'login_locked'             => ['reason'],
+        'refresh_success'          => [],
         'refresh_replay'           => ['reason'],
         'session_revoked'          => ['reason', 'from_reason', 'session_id', 'anomaly'],
+        'session_timeout'          => ['reason'],
+        'session_evicted'          => ['reason'],
+        'user_disabled'            => ['reason'],
+        'password_changed'         => [],
+        'password_reset_by_admin'  => [],
+        'role_status_changed'      => ['from_status', 'to_status'],
+        'role_permission_changed'  => ['permission_count'],
+        'role_menu_changed'        => ['menu_count'],
+        'role_created'             => [],
+        'role_updated'             => ['changed_fields'],
         'super_access'             => ['permission_code', 'route', 'method'],
         'permission_denied'        => ['permission_code', 'route', 'method'],
         'audit_read'               => ['query_from', 'query_to', 'query_event_type', 'page', 'page_size', 'result_count'],
-        'role_created'             => [],
+    ];
+
+    /** 事件 → 必需 meta 键 */
+    private const REQUIRED = [
         'role_updated'             => ['changed_fields'],
         'role_status_changed'      => ['from_status', 'to_status'],
         'role_permission_changed'  => ['permission_count'],
         'role_menu_changed'        => ['menu_count'],
+        'login_failure'            => ['reason'],
     ];
 
     private const INT_KEYS = ['page', 'page_size', 'result_count', 'from_status', 'to_status', 'permission_count', 'menu_count'];
-    private const B_EVENTS = ['super_access', 'permission_denied', 'audit_read'];
+    private const B_EVENTS = ['login_failure', 'login_locked', 'super_access', 'permission_denied', 'audit_read'];
 
     public static function isClassB(string $eventType): bool
     {
@@ -57,14 +67,15 @@ final class AuditEventValidator
             throw $this->reject('未知审计事件：' . $eventType);
         }
 
-        if ($metaJson === null || $metaJson === '') {
-            return null;
+        $meta = [];
+        if ($metaJson !== null && $metaJson !== '') {
+            $decoded = json_decode($metaJson, true);
+            if (!is_array($decoded) || array_is_list($decoded)) {
+                throw $this->reject('meta 必须是扁平 JSON 对象');
+            }
+            $meta = $decoded;
         }
 
-        $meta = json_decode($metaJson, true);
-        if (!is_array($meta) || array_is_list($meta)) {
-            throw $this->reject('meta 必须是扁平 JSON 对象');
-        }
         if (count($meta) > 12) {
             throw $this->reject('meta 超过 12 个键');
         }
@@ -92,6 +103,16 @@ final class AuditEventValidator
                     throw $this->reject('changed_fields 仅允许 name/remark 组合且不得重复');
                 }
             }
+        }
+
+        foreach (self::REQUIRED[$eventType] ?? [] as $required) {
+            if (!array_key_exists($required, $meta)) {
+                throw $this->reject('缺少必需 meta 字段：' . $required);
+            }
+        }
+
+        if ($meta === []) {
+            return null;
         }
 
         $normalized = json_encode($meta, JSON_UNESCAPED_UNICODE);

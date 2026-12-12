@@ -216,7 +216,19 @@ final class RoleService
         if (!is_array($menuIds) || array_values($menuIds) !== $menuIds) {
             throw $this->invalid('menu_ids 必须是数组');
         }
-        $normalized = array_values(array_unique(array_map(fn ($v): string => (string) (int) $v, $menuIds)));
+        $normalizedMap = [];
+        foreach ($menuIds as $value) {
+            if (is_int($value) && $value > 0) {
+                $normalizedMap[$value] = (string) $value;
+                continue;
+            }
+            if (is_string($value) && preg_match('/^[1-9][0-9]*$/', $value) === 1) {
+                $normalizedMap[(int) $value] = (string) (int) $value;
+                continue;
+            }
+            throw $this->invalid('menu_ids 必须为正整数或规范数字字符串');
+        }
+        $normalized = array_values($normalizedMap);
         $ids = array_map('intval', $normalized);
         if ($this->repo->existingMenuCount($ids) !== count($ids)) {
             throw $this->invalid('存在不存在的菜单 id');

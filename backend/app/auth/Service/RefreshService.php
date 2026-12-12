@@ -115,7 +115,7 @@ final class RefreshService
                     }
 
                     $tokens = $this->issuer->issue($userId, $sid);
-                    $this->audit->write($this->auditRow($userId, $sid, 'refresh_grace', $requestId, $ip, $ua));
+                    $this->audit->write($this->auditRow($userId, $sid, 'refresh_success', $requestId, $ip, $ua));
                     Db::commit();
                     return ['tokens' => $tokens, 'refresh' => $newRefresh];
                 }

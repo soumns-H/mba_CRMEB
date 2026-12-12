@@ -51,3 +51,11 @@
 - 角色事件属普通 A 类：审计写入失败 → 业务事务回滚 → 503。
 - **不建立 `auth_pending_op`，不触发持久熔断**（不属于 T04 §7.5 的持久台账事件）。
 - 无实际变化的请求不写“成功变更”审计。
+
+## 5. 与 T04 事件字典的最终对齐
+
+- 规范事件集以 T04 §7.2 为准：`login_success`、`login_failure`(B)、`login_locked`(B)、`refresh_success`、`refresh_replay`、`session_revoked`、`session_timeout`、`session_evicted`、`user_disabled`、`password_changed`、`password_reset_by_admin`、`role_status_changed`、`role_permission_changed`、`role_menu_changed`、`super_access`(B)、`permission_denied`(B)、`audit_read`(B)。
+- T06 仅新增 `role_created`、`role_updated`。
+- 旧实现中的 `password_change` / `password_reset` / `refresh_grace` / `logout` 已迁移为规范名称（logout 使用 `session_revoked` + `meta.reason=logout`）。
+- B 类事件：`login_failure`、`login_locked`、`super_access`、`permission_denied`、`audit_read`；非法 meta 降级为 `{"reason":"meta_rejected"}`。
+- 校验入口：`app/auth/Support/AuditEventValidator.php`（经 `AuditWriter` 统一调用，含恢复命令）。

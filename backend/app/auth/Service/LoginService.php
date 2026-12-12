@@ -51,6 +51,7 @@ final class LoginService
                 'request_id'    => $requestId,
                 'ip'            => $ip,
                 'user_agent'    => substr($ua, 0, 255),
+                'meta'          => json_encode(['reason' => 'bad_credentials'], JSON_UNESCAPED_UNICODE),
             ]);
             throw new ApiException(Errors::INVALID_CREDENTIALS, '用户名或密码错误', 401);
         }

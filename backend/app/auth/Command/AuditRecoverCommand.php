@@ -32,6 +32,7 @@ final class AuditRecoverCommand extends Command
         $auditRepo = app(AuditRepository::class);
         $sessions = app(SessionRepository::class);
         $users = app(UserRepository::class);
+        $auditWriter = app(\app\auth\Service\AuditWriter::class);
 
         $revoked = 0;
         $cancelled = 0;
@@ -66,7 +67,7 @@ final class AuditRecoverCommand extends Command
                 $existing = $auditRepo->byOperation($operationId, true);
 
                 if ($intent === 'admin_revoke') {
-                    $verdict = $this->recoverAdminRevoke($op, $existing, $users, $sessions, $auditRepo);
+                    $verdict = $this->recoverAdminRevoke($op, $existing, $users, $sessions, $auditWriter);
                     if ($verdict === 'done') {
                         Db::commit();
                         $pendingRepo->delete($operationId);
@@ -104,7 +105,7 @@ final class AuditRecoverCommand extends Command
                 if ($verdict === 'confirmed') {
                     $nowUtc = gmdate('Y-m-d H:i:s');
                     $sessions->revoke($sid, 'replay_detected', $nowUtc);
-                    $auditRepo->insert([
+                    $auditWriter->write([
                         'event_type'    => 'refresh_replay',
                         'actor_user_id' => $userId,
                         'target_type'   => 'session',
@@ -273,7 +274,7 @@ final class AuditRecoverCommand extends Command
         ?array $audit,
         \app\auth\Repository\UserRepository $users,
         \app\auth\Repository\SessionRepository $sessions,
-        \app\auth\Repository\AuditRepository $auditRepo
+        \app\auth\Service\AuditWriter $auditWriter
     ): string {
         $uid = (int) $op['user_id'];
         $sid = (string) $op['session_id'];
@@ -316,14 +317,14 @@ final class AuditRecoverCommand extends Command
 
         if ($status === 'active') {
             $sessions->revoke($sid, 'admin_revoked', gmdate('Y-m-d H:i:s'));
-            $auditRepo->insert($this->adminAuditRow($op, 'admin_revoked', null));
+            $auditWriter->write($this->adminAuditRow($op, 'admin_revoked', null));
             return 'done';
         }
 
         if ($endReason === '') {
             return 'blocked';
         }
-        $auditRepo->insert($this->adminAuditRow($op, 'already_terminated', $endReason));
+        $auditWriter->write($this->adminAuditRow($op, 'already_terminated', $endReason));
         return 'done';
     }
 

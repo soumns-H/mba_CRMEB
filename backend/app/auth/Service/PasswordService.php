@@ -39,9 +39,9 @@ final class PasswordService
             }
 
             $this->users->updatePassword($userId, password_hash($new, PASSWORD_ARGON2ID), false, true, $utc);
-            $this->sessions->revokeAllForUser($userId, 'password_change', $utc);
+            $this->sessions->revokeAllForUser($userId, 'password_changed', $utc);
             $this->audit->write([
-                'event_type'    => 'password_change',
+                'event_type'    => 'password_changed',
                 'actor_user_id' => $userId,
                 'target_type'   => 'user',
                 'target_id'     => (string) $userId,
@@ -75,7 +75,7 @@ final class PasswordService
             $this->users->updatePassword($userId, password_hash($new, PASSWORD_ARGON2ID), true, false, $utc);
             $this->sessions->revokeAllForUser($userId, 'admin_reset', $utc);
             $this->audit->write([
-                'event_type'    => 'password_reset',
+                'event_type'    => 'password_reset_by_admin',
                 'actor_user_id' => $actorId,
                 'target_type'   => 'user',
                 'target_id'     => (string) $userId,

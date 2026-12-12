@@ -22,6 +22,14 @@ final class RouteAccess
         ['DELETE', '#^api/v1/auth/sessions/[0-9A-HJKMNP-TV-Z]{26}$#', 'authenticated', null],
         ['DELETE', '#^api/v1/auth/users/[1-9][0-9]{0,19}/sessions/[0-9A-HJKMNP-TV-Z]{26}$#', 'permission', 'sys.session.revoke'],
         ['GET', '#^api/v1/system/audit$#', 'permission', 'sys.audit.read'],
+        ['GET', '#^api/v1/system/roles$#', 'permission', 'sys.role.read'],
+        ['POST', '#^api/v1/system/roles$#', 'permission', 'sys.role.create'],
+        ['GET', '#^api/v1/system/roles/[1-9][0-9]{0,19}$#', 'permission', 'sys.role.read'],
+        ['PUT', '#^api/v1/system/roles/[1-9][0-9]{0,19}$#', 'permission', 'sys.role.update'],
+        ['PUT', '#^api/v1/system/roles/[1-9][0-9]{0,19}/status$#', 'permission', 'sys.role.update'],
+        ['PUT', '#^api/v1/system/roles/[1-9][0-9]{0,19}/permissions$#', 'permission', 'sys.role.bind_permission'],
+        ['PUT', '#^api/v1/system/roles/[1-9][0-9]{0,19}/menus$#', 'permission', 'sys.role.bind_menu'],
+        ['GET', '#^api/v1/system/permissions$#', 'permission', 'sys.permission.read'],
     ];
 
     /**

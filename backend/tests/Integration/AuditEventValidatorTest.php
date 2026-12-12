@@ -14,7 +14,7 @@ final class AuditEventValidatorTest extends BaseTestCase
         return app(AuditEventValidator::class);
     }
 
-    public function testRoleEventsAccepted(): void
+    public function testCanonicalEventsAccepted(): void
     {
         $v = $this->validator();
         $this->assertNull($v->normalize('role_created', null));
@@ -24,10 +24,41 @@ final class AuditEventValidatorTest extends BaseTestCase
         $this->assertSame('{"menu_count":2}', $v->normalize('role_menu_changed', '{"menu_count":2}'));
     }
 
+    public function testT04CanonicalNamesReplaceLegacyOnes(): void
+    {
+        $v = $this->validator();
+        $this->assertTrue($v->known('password_changed'));
+        $this->assertTrue($v->known('password_reset_by_admin'));
+        $this->assertTrue($v->known('login_locked'));
+        $this->assertTrue($v->known('session_timeout'));
+        $this->assertTrue($v->known('session_evicted'));
+        $this->assertTrue($v->known('user_disabled'));
+        $this->assertFalse($v->known('password_change'));
+        $this->assertFalse($v->known('refresh_grace'));
+        $this->assertFalse($v->known('logout'));
+    }
+
     public function testUnknownEventRejected(): void
     {
         $this->expectException(ApiException::class);
         $this->validator()->normalize('role_deleted', null);
+    }
+
+    public function testRoleRequiredMetaEnforced(): void
+    {
+        foreach ([
+            ['role_updated', null],
+            ['role_status_changed', '{"from_status":1}'],
+            ['role_permission_changed', null],
+            ['role_menu_changed', null],
+        ] as [$event, $meta]) {
+            try {
+                $this->validator()->normalize($event, $meta);
+                $this->fail('缺少必需字段必须拒绝：' . $event);
+            } catch (ApiException $e) {
+                $this->assertSame(503, $e->getHttpStatus());
+            }
+        }
     }
 
     public function testNonWhitelistedKeyRejected(): void
@@ -52,7 +83,7 @@ final class AuditEventValidatorTest extends BaseTestCase
         }
     }
 
-    public function testTypeStrictness(): void
+    public function testTypeAndSizeStrictness(): void
     {
         foreach (['{"from_status":"1","to_status":0}', '{"from_status":2,"to_status":0}', '{"permission_count":-1}'] as $bad) {
             try {
@@ -62,23 +93,26 @@ final class AuditEventValidatorTest extends BaseTestCase
                 $this->assertSame(503, $e->getHttpStatus());
             }
         }
-    }
 
-    public function testSizeLimit(): void
-    {
-        $meta = json_encode(['reason' => str_repeat('a', 2100)]);
         try {
-            $this->validator()->normalize('session_revoked', $meta);
+            $this->validator()->normalize('session_revoked', json_encode(['reason' => str_repeat('a', 2100)]));
             $this->fail('超过 2KB 必须拒绝');
         } catch (ApiException $e) {
             $this->assertSame(503, $e->getHttpStatus());
         }
     }
 
+    public function testClassBMapping(): void
+    {
+        $this->assertTrue(AuditEventValidator::isClassB('login_failure'));
+        $this->assertTrue(AuditEventValidator::isClassB('login_locked'));
+        $this->assertTrue(AuditEventValidator::isClassB('super_access'));
+        $this->assertFalse(AuditEventValidator::isClassB('role_created'));
+    }
+
     public function testBClassInvalidMetaDegrades(): void
     {
-        $writer = app(AuditWriter::class);
-        $writer->writeDetached([
+        app(AuditWriter::class)->writeDetached([
             'event_type' => 'audit_read',
             'actor_user_id' => null,
             'target_type' => 'api_resource',

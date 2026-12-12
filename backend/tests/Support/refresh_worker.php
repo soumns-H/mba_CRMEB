@@ -68,7 +68,7 @@ try {
     $audit->execute([$rid]);
     $event = (string) ($audit->fetchColumn() ?: '');
     $branch = match ($event) {
-        'refresh_grace'   => 'S2',
+        'refresh_success' => 'S2',
         'refresh_success' => 'S1',
         default           => 'UNKNOWN',
     };

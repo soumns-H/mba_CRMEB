@@ -52,7 +52,7 @@ final class RefreshStateMachineTest extends BaseTestCase
         $this->assertNotNull($after['rotated_at'], 'rotated_at 必须更新');
         $this->assertNotSame($before['rotated_at'], $after['rotated_at'], 'rotated_at 应变化');
         $this->assertNotSame($before['last_seen_at'], $after['last_seen_at'], 'last_seen_at 应更新');
-        $this->assertSame(1, $this->auditCount('refresh_grace'));
+        $this->assertSame(1, $this->auditCount('refresh_success'));
     }
 
     public function testD03B4UserMissingRejectsWithoutRotation(): void
@@ -94,7 +94,7 @@ final class RefreshStateMachineTest extends BaseTestCase
         }
 
         $this->assertSame($before, $this->sessionRow($sid), '拒绝时不得轮换');
-        $this->assertSame(0, $this->auditCount('refresh_grace'));
+        $this->assertSame(0, $this->auditCount('refresh_success'));
     }
 
     public function testD04NullRotatedAtReturns503WithoutSideEffects(): void
@@ -119,7 +119,7 @@ final class RefreshStateMachineTest extends BaseTestCase
 
         $this->assertSame($before, $this->sessionRow($sid), 'Session 状态不得变化');
         $this->assertSame(0, $this->auditCount('refresh_replay'), '不得写 replay 审计');
-        $this->assertSame(0, $this->auditCount('refresh_grace'), '不得写 grace 审计');
+        $this->assertSame(0, $this->auditCount('refresh_success'), '不得写刷新成功审计');
         $pending = (int) $this->pdo->query('SELECT COUNT(*) FROM auth_pending_op')->fetchColumn();
         $this->assertSame(0, $pending, '不得登记重放 pending');
     }
