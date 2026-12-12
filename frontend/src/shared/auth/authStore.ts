@@ -1,13 +1,8 @@
-import { api } from '../api'
-import { createAuthApi } from './authApi'
 import { onAuthFailure, onPasswordChangeRequired } from './authEvents'
 import type { AuthState } from './authContext'
-import { AuthRefreshError, refreshAccessToken } from './refresh'
-import { createRefreshCoordinator } from './refreshCoordinator'
+import { AuthRefreshError } from './refresh'
+import { authApi } from './sessionRuntime'
 import { tokenStore } from './tokenStore'
-
-const coordinator = createRefreshCoordinator<string>(() => refreshAccessToken(api))
-const authApi = createAuthApi(api, coordinator)
 
 const ANONYMOUS: AuthState = {
   status: 'anonymous',

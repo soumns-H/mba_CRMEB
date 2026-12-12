@@ -1,5 +1,4 @@
-import type { ApiClient } from '../api'
-import { api } from '../api'
+import { authorized, type AuthorizedClient } from './authorizedClient'
 
 export interface RoleItem {
   id: string
@@ -55,7 +54,7 @@ export interface RoleWritePayload {
   remark?: string
 }
 
-export function createRolesApi(client: ApiClient) {
+export function createRolesApi(client: AuthorizedClient = authorized) {
   return {
     list(query: RoleListQuery): Promise<RoleListResult> {
       return client.get<RoleListResult>('/system/roles', { query: query as never })
@@ -90,4 +89,4 @@ export function createRolesApi(client: ApiClient) {
   }
 }
 
-export const rolesApi = createRolesApi(api)
+export const rolesApi = createRolesApi()

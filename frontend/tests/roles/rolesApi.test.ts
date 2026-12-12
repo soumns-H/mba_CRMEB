@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ApiClient } from '../../src/shared/api'
+import type { AuthorizedClient } from '../../src/shared/api/authorizedClient'
 import { createRolesApi } from '../../src/shared/api/roles'
 
 describe('roles api', () => {
@@ -9,7 +9,7 @@ describe('roles api', () => {
       get: async (path: string, options?: unknown) => { calls.push({ method: 'GET', path, options }); return { list: [], total: 0, page: 1, page_size: 20 } },
       post: async (path: string, options?: unknown) => { calls.push({ method: 'POST', path, options }); return {} },
       put: async (path: string, options?: unknown) => { calls.push({ method: 'PUT', path, options }); return {} },
-    } as unknown as ApiClient
+    } as unknown as AuthorizedClient
 
     const roles = createRolesApi(client)
     await roles.list({ page: 2, page_size: 10, keyword: 'ops', status: 1 })
