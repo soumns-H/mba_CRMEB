@@ -1,5 +1,375 @@
-import PlaceholderPage from '../../shared/ui/PlaceholderPage'
+import { useCallback, useEffect, useState } from 'react'
+import { NormalizedError } from '../../shared/api'
+import type { MenuOption, PermissionItem, RoleDetail, RoleItem } from '../../shared/api/roles'
+import { rolesApi } from '../../shared/api/roles'
+import { useAuth } from '../../shared/auth/authContext'
+import Can from '../../shared/auth/Can'
+import Loading from '../../shared/ui/Loading'
+import { buildMenuTree, groupPermissions, toggleSelection, validateRoleForm, type MenuTreeNode } from '../../shared/roles/roleUtils'
+
+interface FormState {
+  code: string
+  name: string
+  remark: string
+}
+
+const EMPTY_FORM: FormState = { code: '', name: '', remark: '' }
+
+function messageOf(cause: unknown): string {
+  return cause instanceof NormalizedError ? `${cause.message}${cause.code ? `（${cause.code}）` : ''}` : '操作失败，请稍后重试'
+}
+
+function MenuCheckList({
+  nodes,
+  selected,
+  onToggle,
+  depth = 0,
+}: {
+  nodes: MenuTreeNode[]
+  selected: string[]
+  onToggle: (id: string) => void
+  depth?: number
+}) {
+  return (
+    <ul className="role-menu-tree">
+      {nodes.map((node) => (
+        <li key={node.id}>
+          <label style={{ paddingLeft: `${depth * 16}px` }}>
+            <input type="checkbox" checked={selected.includes(node.id)} onChange={() => onToggle(node.id)} />
+            <span>{node.name}</span>
+            <code>{node.path}</code>
+            {node.type === 'directory' && <em>目录</em>}
+            {node.status === 0 && <em className="tag-off">停用</em>}
+            {!node.visible && <em className="tag-off">隐藏</em>}
+          </label>
+          {node.children.length > 0 && (
+            <MenuCheckList nodes={node.children} selected={selected} onToggle={onToggle} depth={depth + 1} />
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export default function SystemRolesPage() {
-  return <PlaceholderPage title="角色管理" module="sys" />
+  const { hasPermission } = useAuth()
+  const [list, setList] = useState<RoleItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [keyword, setKeyword] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'' | 0 | 1>('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const [formMode, setFormMode] = useState<'create' | 'edit' | null>(null)
+  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState('')
+
+  const [detail, setDetail] = useState<RoleDetail | null>(null)
+  const [permissionItems, setPermissionItems] = useState<PermissionItem[]>([])
+  const [menuOptions, setMenuOptions] = useState<MenuOption[]>([])
+  const [selectedPerms, setSelectedPerms] = useState<string[]>([])
+  const [selectedMenus, setSelectedMenus] = useState<string[]>([])
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [savingBind, setSavingBind] = useState(false)
+
+  const pageSize = 20
+
+  const load = useCallback(async (initial = false) => {
+    if (!initial) {
+      setLoading(true)
+      setError('')
+    }
+    try {
+      const data = await rolesApi.list({
+        page,
+        page_size: pageSize,
+        keyword: keyword.trim() || undefined,
+        status: statusFilter === '' ? '' : statusFilter,
+      })
+      setList(data.list)
+      setTotal(data.total)
+    } catch (cause) {
+      setError(messageOf(cause))
+    } finally {
+      setLoading(false)
+    }
+  }, [page, keyword, statusFilter])
+
+  useEffect(() => {
+    void load(true)
+  }, [load])
+
+  function openCreate() {
+    setFormMode('create')
+    setEditingId(null)
+    setForm(EMPTY_FORM)
+    setFormError('')
+  }
+
+  function openEdit(role: RoleItem) {
+    setFormMode('edit')
+    setEditingId(role.id)
+    setForm({ code: role.code, name: role.name, remark: role.remark })
+    setFormError('')
+  }
+
+  async function submitForm() {
+    if (formMode === null) {
+      return
+    }
+    const validation = validateRoleForm(form, formMode === 'edit')
+    if (validation !== null) {
+      setFormError(validation)
+      return
+    }
+
+    setSubmitting(true)
+    setFormError('')
+    try {
+      if (formMode === 'create') {
+        await rolesApi.create({ code: form.code, name: form.name, remark: form.remark })
+        setNotice('角色创建成功')
+      } else if (editingId !== null) {
+        await rolesApi.update(editingId, { name: form.name, remark: form.remark })
+        setNotice('角色更新成功')
+      }
+      setFormMode(null)
+      await load()
+      if (detail !== null && editingId === detail.id) {
+        await openDetail(detail.id)
+      }
+    } catch (cause) {
+      setFormError(messageOf(cause))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function toggleStatus(role: RoleItem) {
+    const next = role.status === 1 ? 0 : 1
+    if (!window.confirm(`确认${next === 1 ? '启用' : '禁用'}角色「${role.name}」？`)) {
+      return
+    }
+    try {
+      await rolesApi.updateStatus(role.id, next as 0 | 1)
+      setNotice('状态已更新')
+      await load()
+    } catch (cause) {
+      setError(messageOf(cause))
+    }
+  }
+
+  async function openDetail(id: string) {
+    setDetailLoading(true)
+    setError('')
+    try {
+      const [role, perms, menus] = await Promise.all([
+        rolesApi.get(id),
+        rolesApi.permissions(),
+        rolesApi.menuOptions(),
+      ])
+      setDetail(role)
+      setSelectedPerms(role.permission_codes)
+      setSelectedMenus(role.menu_ids)
+      setPermissionItems(perms.list)
+      setMenuOptions(menus.list)
+    } catch (cause) {
+      setError(messageOf(cause))
+    } finally {
+      setDetailLoading(false)
+    }
+  }
+
+  async function savePermissions() {
+    if (detail === null) {
+      return
+    }
+    setSavingBind(true)
+    setError('')
+    try {
+      const updated = await rolesApi.updatePermissions(detail.id, selectedPerms)
+      setDetail(updated)
+      setSelectedPerms(updated.permission_codes)
+      setNotice('权限绑定已保存')
+    } catch (cause) {
+      setError(messageOf(cause))
+    } finally {
+      setSavingBind(false)
+    }
+  }
+
+  async function saveMenus() {
+    if (detail === null) {
+      return
+    }
+    setSavingBind(true)
+    setError('')
+    try {
+      const updated = await rolesApi.updateMenus(detail.id, selectedMenus)
+      setDetail(updated)
+      setSelectedMenus(updated.menu_ids)
+      setNotice('菜单绑定已保存')
+    } catch (cause) {
+      setError(messageOf(cause))
+    } finally {
+      setSavingBind(false)
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const menuTree = buildMenuTree(menuOptions)
+  const permissionGroups = groupPermissions(permissionItems)
+
+  return (
+    <section className="page">
+      <div className="page-head">
+        <h1 className="page-title">角色管理</h1>
+        <Can permission="sys.role.create">
+          <button type="button" className="btn-primary" onClick={openCreate}>新建角色</button>
+        </Can>
+      </div>
+
+      <div className="toolbar">
+        <input
+          placeholder="搜索 code / 名称"
+          value={keyword}
+          onChange={(e) => { setKeyword(e.target.value); setPage(1) }}
+        />
+        <select value={String(statusFilter)} onChange={(e) => { setStatusFilter(e.target.value === '' ? '' : Number(e.target.value) as 0 | 1); setPage(1) }}>
+          <option value="">全部状态</option>
+          <option value="1">启用</option>
+          <option value="0">禁用</option>
+        </select>
+      </div>
+
+      {notice !== '' && <p className="form-success" role="status">{notice}</p>}
+      {error !== '' && <p className="form-error" role="alert">{error}</p>}
+      {loading ? <Loading text="正在加载角色…" /> : null}
+
+      {!loading && list.length === 0 && error === '' ? (
+        <p className="empty-state">暂无角色</p>
+      ) : (
+        <table className="data-table">
+          <thead>
+            <tr><th>code</th><th>名称</th><th>类型</th><th>状态</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            {list.map((role) => (
+              <tr key={role.id}>
+                <td><code>{role.code}</code></td>
+                <td>{role.name}</td>
+                <td>{role.is_super ? '超级管理员' : '普通角色'}</td>
+                <td>{role.status === 1 ? '启用' : '禁用'}</td>
+                <td className="row-actions">
+                  <button type="button" onClick={() => void openDetail(role.id)}>详情</button>
+                  <Can permission="sys.role.update">
+                    <button type="button" onClick={() => openEdit(role)}>编辑</button>
+                    <button
+                      type="button"
+                      disabled={role.is_super}
+                      title={role.is_super ? '超级管理员角色不可禁用' : undefined}
+                      onClick={() => void toggleStatus(role)}
+                    >
+                      {role.status === 1 ? '禁用' : '启用'}
+                    </button>
+                  </Can>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <div className="pager">
+        <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>上一页</button>
+        <span>第 {page} / {totalPages} 页，共 {total} 条</span>
+        <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>下一页</button>
+      </div>
+
+      {formMode !== null && (
+        <div className="panel">
+          <h2>{formMode === 'create' ? '新建角色' : '编辑角色'}</h2>
+          {formError !== '' && <p className="form-error" role="alert">{formError}</p>}
+          <label className="form-field">
+            <span>code</span>
+            <input value={form.code} disabled={formMode === 'edit'} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+          </label>
+          <label className="form-field">
+            <span>名称</span>
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </label>
+          <label className="form-field">
+            <span>备注</span>
+            <input value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
+          </label>
+          <div className="row-actions">
+            <button type="button" className="btn-primary" disabled={submitting} onClick={() => void submitForm()}>
+              {submitting ? '提交中…' : '保存'}
+            </button>
+            <button type="button" onClick={() => setFormMode(null)}>取消</button>
+          </div>
+        </div>
+      )}
+
+      {detail !== null && (
+        <div className="panel">
+          <h2>角色详情：{detail.name}（{detail.code}）</h2>
+          {detailLoading && <Loading text="正在加载绑定…" />}
+          {detail.is_super && <p className="hint">超级管理员角色的状态与绑定不可修改。</p>}
+
+          <h3>权限绑定</h3>
+          {hasPermission('sys.role.bind_permission') && !detail.is_super ? (
+            <>
+              {permissionGroups.map((group) => (
+                <fieldset key={group.module} className="perm-group">
+                  <legend>{group.module}</legend>
+                  {group.items.map((item) => (
+                    <label key={item.code} className={item.is_deprecated ? 'deprecated' : undefined}>
+                      <input
+                        type="checkbox"
+                        disabled={item.is_deprecated}
+                        checked={selectedPerms.includes(item.code)}
+                        onChange={() => setSelectedPerms(toggleSelection(selectedPerms, item.code))}
+                      />
+                      <code>{item.code}</code> {item.name}
+                      {item.is_deprecated && <em>已废弃</em>}
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+              <button type="button" className="btn-primary" disabled={savingBind} onClick={() => void savePermissions()}>
+                {savingBind ? '保存中…' : '保存权限绑定'}
+              </button>
+            </>
+          ) : (
+            <p>{detail.is_super ? '超管角色不通过绑定获得权限。' : '无权限修改权限绑定。'}</p>
+          )}
+
+          <h3>菜单绑定</h3>
+          {hasPermission('sys.role.bind_menu') && !detail.is_super ? (
+            <>
+              {menuTree.length === 0 ? <p className="empty-state">暂无菜单</p> : (
+                <MenuCheckList
+                  nodes={menuTree}
+                  selected={selectedMenus}
+                  onToggle={(id) => setSelectedMenus(toggleSelection(selectedMenus, id))}
+                />
+              )}
+              <button type="button" className="btn-primary" disabled={savingBind} onClick={() => void saveMenus()}>
+                {savingBind ? '保存中…' : '保存菜单绑定'}
+              </button>
+            </>
+          ) : (
+            <p>{detail.is_super ? '超管角色不依赖菜单绑定。' : '无权限修改菜单绑定。'}</p>
+          )}
+
+          <button type="button" onClick={() => setDetail(null)}>关闭</button>
+        </div>
+      )}
+    </section>
+  )
 }

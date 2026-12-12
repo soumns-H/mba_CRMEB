@@ -124,4 +124,14 @@ final class RoleRepository
             ->select()
             ->toArray();
     }
+
+    /** @return array<int,array<string,mixed>> 完整菜单目录（绑定选项，不按角色过滤） */
+    public function menuCatalog(): array
+    {
+        return Db::name('sys_menu')
+            ->order('sort', 'asc')
+            ->order('id', 'asc')
+            ->select()
+            ->toArray();
+    }
 }

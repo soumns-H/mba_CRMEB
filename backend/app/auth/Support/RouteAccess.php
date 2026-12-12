@@ -30,6 +30,7 @@ final class RouteAccess
         ['PUT', '#^api/v1/system/roles/[1-9][0-9]{0,19}/permissions$#', 'permission', 'sys.role.bind_permission'],
         ['PUT', '#^api/v1/system/roles/[1-9][0-9]{0,19}/menus$#', 'permission', 'sys.role.bind_menu'],
         ['GET', '#^api/v1/system/permissions$#', 'permission', 'sys.permission.read'],
+        ['GET', '#^api/v1/system/role-menu-options$#', 'permission', 'sys.role.bind_menu'],
     ];
 
     /**

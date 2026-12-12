@@ -275,6 +275,23 @@ final class RoleService
         ], $this->repo->permissionCatalog());
     }
 
+    /** 角色菜单绑定的完整选项（全量目录，不按当前用户/角色过滤）。 */
+    public function menuOptions(): array
+    {
+        return array_map(fn (array $row): array => [
+            'id' => (string) $row['id'],
+            'parent_id' => (string) $row['parent_id'],
+            'type' => (string) $row['type'],
+            'name' => (string) $row['name'],
+            'path' => (string) $row['path'],
+            'component' => (string) $row['component'],
+            'permission_code' => $row['permission_code'] === null ? null : (string) $row['permission_code'],
+            'sort' => (int) $row['sort'],
+            'status' => (int) $row['status'],
+            'visible' => (int) $row['visible'] === 1,
+        ], $this->repo->menuCatalog());
+    }
+
     private function audit(int $actorId, string $requestId, string $ip, string $ua, string $event, int $roleId, ?array $meta): void
     {
         $this->audit->write([

@@ -60,6 +60,11 @@ final class RoleController
         return ApiResponse::success(['list' => app(RoleService::class)->permissionsCatalog()]);
     }
 
+    public function menuOptions(): Response
+    {
+        return ApiResponse::success(['list' => app(RoleService::class)->menuOptions()]);
+    }
+
     private function query(Request $request, string $key): ?string
     {
         $value = $request->get($key);

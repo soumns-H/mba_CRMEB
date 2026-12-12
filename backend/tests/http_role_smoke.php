@@ -89,6 +89,12 @@ try {
     $r=http('PUT',$base.'/api/v1/system/roles/'.$newId.'/menus',['Authorization: Bearer '.$tokenAdmin,'Content-Type: application/json'],['menu_ids'=>['1abc']]);
     check('invalid menu id 422', $r['http']===422, 'http='.$r['http']);
 
+    $r=http('GET',$base.'/api/v1/system/role-menu-options',['Authorization: Bearer '.$tokenAdmin]);
+    $opts=$r['json']['data']['list'] ?? null;
+    check('menu options 200', $r['http']===200 && is_array($opts) && (count($opts)===0 || isset($opts[0]['id'], $opts[0]['name'], $opts[0]['parent_id'])), 'http='.$r['http']);
+    $r=http('GET',$base.'/api/v1/system/role-menu-options',['Authorization: Bearer '.$tokenLimited]);
+    check('menu options 403', $r['http']===403, 'http='.$r['http']);
+
     $r=http('GET',$base.'/api/v1/system/permissions',['Authorization: Bearer '.$tokenAdmin]);
     check('permission catalog 200', $r['http']===200 && is_array($r['json']['data']['list'] ?? null), 'http='.$r['http']);
 } finally {

@@ -1,0 +1,90 @@
+import type { ApiClient } from '../api'
+import { api } from '../api'
+
+export interface RoleItem {
+  id: string
+  code: string
+  name: string
+  remark: string
+  is_super: boolean
+  status: number
+}
+
+export interface RoleDetail extends RoleItem {
+  permission_codes: string[]
+  menu_ids: string[]
+}
+
+export interface PermissionItem {
+  code: string
+  name: string
+  module: string
+  is_deprecated: boolean
+}
+
+export interface MenuOption {
+  id: string
+  parent_id: string
+  type: string
+  name: string
+  path: string
+  component: string
+  permission_code: string | null
+  sort: number
+  status: number
+  visible: boolean
+}
+
+export interface RoleListQuery {
+  page?: number
+  page_size?: number
+  keyword?: string
+  status?: number | ''
+}
+
+export interface RoleListResult {
+  list: RoleItem[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface RoleWritePayload {
+  code?: string
+  name: string
+  remark?: string
+}
+
+export function createRolesApi(client: ApiClient) {
+  return {
+    list(query: RoleListQuery): Promise<RoleListResult> {
+      return client.get<RoleListResult>('/system/roles', { query: query as never })
+    },
+    get(id: string): Promise<RoleDetail> {
+      return client.get<RoleDetail>(`/system/roles/${id}`)
+    },
+    create(payload: RoleWritePayload): Promise<RoleDetail> {
+      return client.post<RoleDetail>('/system/roles', { body: payload })
+    },
+    update(id: string, payload: RoleWritePayload): Promise<RoleDetail> {
+      return client.put<RoleDetail>(`/system/roles/${id}`, { body: payload })
+    },
+    updateStatus(id: string, status: 0 | 1): Promise<RoleDetail> {
+      return client.put<RoleDetail>(`/system/roles/${id}/status`, { body: { status } })
+    },
+    updatePermissions(id: string, codes: string[]): Promise<RoleDetail> {
+      return client.put<RoleDetail>(`/system/roles/${id}/permissions`, { body: { permission_codes: codes } })
+    },
+    updateMenus(id: string, menuIds: string[]): Promise<RoleDetail> {
+      return client.put<RoleDetail>(`/system/roles/${id}/menus`, { body: { menu_ids: menuIds } })
+    },
+    permissions(): Promise<{ list: PermissionItem[] }> {
+      return client.get<{ list: PermissionItem[] }>('/system/permissions')
+    },
+    menuOptions(): Promise<{ list: MenuOption[] }> {
+      return client.get<{ list: MenuOption[] }>('/system/role-menu-options')
+    },
+  }
+}
+
+export const rolesApi = createRolesApi(api)
