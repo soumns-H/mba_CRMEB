@@ -247,10 +247,15 @@ export default function SystemRolesPage() {
     if (detail === null || !canSavePerms) {
       return
     }
+    const seq = detailSeq.current
+    const roleId = detail.id
     setSavingBind(true)
     setError('')
     try {
-      const updated = await rolesApi.updatePermissions(detail.id, selectedPerms)
+      const updated = await rolesApi.updatePermissions(roleId, selectedPerms)
+      if (seq !== detailSeq.current) {
+        return
+      }
       setDetail(updated)
       setSelectedPerms(updated.permission_codes)
       setNotice('权限绑定已保存')
@@ -265,10 +270,15 @@ export default function SystemRolesPage() {
     if (detail === null || !canSaveMenus) {
       return
     }
+    const seq = detailSeq.current
+    const roleId = detail.id
     setSavingBind(true)
     setError('')
     try {
-      const updated = await rolesApi.updateMenus(detail.id, selectedMenus)
+      const updated = await rolesApi.updateMenus(roleId, selectedMenus)
+      if (seq !== detailSeq.current) {
+        return
+      }
       setDetail(updated)
       setSelectedMenus(updated.menu_ids)
       setNotice('菜单绑定已保存')
@@ -456,7 +466,7 @@ export default function SystemRolesPage() {
             <p>{detail.is_super ? '超管角色不依赖菜单绑定。' : '无权限修改菜单绑定。'}</p>
           )}
 
-          <button type="button" onClick={() => { detailSeq.current += 1; setDetail(null) }}>关闭</button>
+          <button type="button" disabled={savingBind} onClick={() => { detailSeq.current += 1; setDetail(null) }}>关闭</button>
         </div>
       )}
     </section>

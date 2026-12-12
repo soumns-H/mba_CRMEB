@@ -1,4 +1,5 @@
 import { env } from '../config/env'
+import { tokenStore } from '../auth/tokenStore'
 import { createGlobalErrorHook } from '../errors/apiErrorHandler'
 import { createClient } from './client'
 
@@ -7,6 +8,17 @@ export const api = createClient({
   baseUrl: env.apiBaseUrl,
   timeout: env.timeoutMs,
   hooks: {
+    request: [
+      // 业务请求统一注入内存 Access Token；已显式设置的 Authorization 不覆盖
+      (ctx) => {
+        if (!ctx.headers.Authorization) {
+          const token = tokenStore.get()
+          if (token !== null) {
+            ctx.headers.Authorization = `Bearer ${token}`
+          }
+        }
+      },
+    ],
     error: [createGlobalErrorHook()],
   },
 })

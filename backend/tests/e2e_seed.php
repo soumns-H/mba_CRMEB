@@ -14,8 +14,8 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'ms_test') {
 }
 
 $password = 'E2e-Pass-2026!';
-$users = ['e2e_super', 'e2e_limited', 'e2e_force'];
-$roles = ['e2e_limited_role'];
+$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer'];
+$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role'];
 
 function permId(PDO $pdo, string $code): int
 {
@@ -111,6 +111,25 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([$ids['e2e_limited'], $limitedRole]);
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([$ids['e2e_force'], $superRole]);
 
+    // T06-1 角色管理：普通管理员 / 只读查看者
+    foreach (['e2e_roles_role' => ['sys.role.read','sys.role.create','sys.role.update','sys.role.bind_permission','sys.role.bind_menu','sys.permission.read'], 'e2e_roles_viewer_role' => ['sys.role.read']] as $rc => $codes) {
+        $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute([$rc]);
+        $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('{$rc}','{$rc}',0,1)");
+        $rid = (int) $pdo->lastInsertId();
+        foreach ($codes as $code) {
+            $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$rid, permId($pdo, $code)]);
+        }
+        $roleIds[$rc] = $rid;
+    }
+    foreach (['e2e_roles' => 'e2e_roles_role', 'e2e_roles_viewer' => 'e2e_roles_viewer_role'] as $un => $rc) {
+        $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute([$un]);
+        $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute([$un, $hash, $un]);
+        $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $roleIds[$rc]]);
+    }
+    // 保证菜单目录非空，供角色绑定页使用
+    if ((int) $pdo->query('SELECT COUNT(*) FROM sys_menu')->fetchColumn() === 0) {
+        $pdo->exec("INSERT INTO sys_menu (parent_id,type,name,path,component,icon,sort,permission_code,status,visible) VALUES (0,'directory','系统管理','/system','','',1,NULL,1,1)");
+    }
     echo json_encode([
         'password' => $password,
         'super' => 'e2e_super',
