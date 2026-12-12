@@ -27,6 +27,7 @@ test('角色列表、新建与重复 code 409', async ({ page }) => {
   await page.getByLabel('名称').fill('E2E 新建角色')
   await page.getByRole('button', { name: '保存' }).click()
   await expect(page.locator('.form-success')).toContainText('创建成功')
+  await page.getByPlaceholder('搜索 code / 名称').fill(code)
   await expect(page.getByText(code)).toBeVisible()
 
   // 重复 code → 409 错误展示
