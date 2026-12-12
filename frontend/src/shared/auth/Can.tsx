@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useAuth } from './AuthProvider'
+import { useAuth } from './authContext'
 
 export interface CanProps {
   permission: string

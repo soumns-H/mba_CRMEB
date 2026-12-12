@@ -1,0 +1,41 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const SUPER = { username: 'e2e_super', password: 'E2e-Pass-2026!' }
+const LIMITED = { username: 'e2e_limited', password: 'E2e-Pass-2026!' }
+
+async function login(page: Page, username: string, password: string) {
+  await page.goto('/login')
+  await page.getByLabel('用户名').fill(username)
+  await page.getByLabel('密码').fill(password)
+  await page.getByRole('button', { name: '登录' }).click()
+  await expect(page.getByRole('button', { name: '退出' })).toBeVisible()
+}
+
+test('超管看到完整系统菜单并可进入占位页', async ({ page }) => {
+  await login(page, SUPER.username, SUPER.password)
+
+  for (const name of ['用户管理', '角色管理', '菜单管理', '权限清单']) {
+    await expect(page.getByRole('link', { name })).toBeVisible()
+  }
+
+  await page.getByRole('link', { name: '用户管理' }).click()
+  await expect(page).toHaveURL(/\/system\/users$/)
+  await expect(page.getByRole('heading', { name: '用户管理' })).toBeVisible()
+
+  await page.getByRole('link', { name: '角色管理' }).click()
+  await expect(page).toHaveURL(/\/system\/roles$/)
+  await expect(page.getByRole('heading', { name: '角色管理' })).toBeVisible()
+})
+
+test('受限用户菜单只显示已授权项，直接访问受限页面被拒绝', async ({ page }) => {
+  await login(page, LIMITED.username, LIMITED.password)
+
+  await expect(page.getByRole('link', { name: '用户管理' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '角色管理' })).toHaveCount(0)
+
+  await page.goto('/system/roles')
+  await expect(page.getByRole('heading', { name: '无访问权限' })).toBeVisible()
+
+  await page.goto('/definitely-not-exists')
+  await expect(page.getByRole('heading', { name: '404' })).toBeVisible()
+})

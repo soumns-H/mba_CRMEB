@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useAuth } from '../shared/auth/AuthProvider'
+import { useAuth } from '../shared/auth/authContext'
 
 export interface RequirePermissionProps {
   permission: string

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../src/shared/api'
 import { NormalizedError } from '../../src/shared/api'
 import { AuthRefreshError, refreshAccessToken } from '../../src/shared/auth/refresh'

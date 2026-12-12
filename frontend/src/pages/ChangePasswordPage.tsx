@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { NormalizedError } from '../shared/api'
-import { useAuth } from '../shared/auth/AuthProvider'
+import { useAuth } from '../shared/auth/authContext'
 import { validatePasswordChange } from '../shared/auth/passwordPolicy'
 
 /**

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import Can from '../../src/shared/auth/Can'
-import { AuthContext } from '../../src/shared/auth/AuthProvider'
+import { AuthContext } from '../../src/shared/auth/authContext'
 
 function render(permissions: string[], node: ReactElement): string {
   const value = {

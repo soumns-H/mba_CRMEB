@@ -1,6 +1,6 @@
 import { Navigate, useLocation } from 'react-router'
 import type { ReactNode } from 'react'
-import { useAuth } from '../shared/auth/AuthProvider'
+import { useAuth } from '../shared/auth/authContext'
 import { resolveAuthRedirect } from '../shared/auth/guards'
 import Loading from '../shared/ui/Loading'
 

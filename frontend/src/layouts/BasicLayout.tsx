@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate } from 'react-router'
-import { useAuth } from '../shared/auth/AuthProvider'
+import { useAuth } from '../shared/auth/authContext'
 import { buildMenuNav } from '../app/routeRegistry'
 
 /** 基础布局：顶栏（用户/退出）+ 注册表映射后的菜单 + 主内容区。 */
