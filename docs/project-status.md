@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-13 |
-| 基线提交 | 功能 `d715e63`；文档 `b459c46`；S4-0 计划另提交 |
+| 基线提交 | 功能 `d715e63`；S4-0 前文档 `b459c46`；S4-0 执行记录 `857597b` |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -50,7 +50,7 @@ npm run dev          # http://127.0.0.1:5173
 |---|---|---|
 | 登录、认证状态、Refresh/CSRF、single-flight | 已实现 | `shared/auth`、`shared/api` |
 | 强制改密闭环 | 已实现 | `ChangePasswordPage` |
-| 基础布局、动态导航 | 已实现（三级导航存在缺陷，见 P1-01） | `BasicLayout`、`routeRegistry` |
+| 基础布局、动态导航 | 已实现/已关闭（三级导航 S1-b 已修复，P1-01 已关闭） | `BasicLayout`、`routeRegistry` |
 | 用户管理 | 已实现/已关闭 | `pages/system/SystemUsersPage.tsx` |
 | 角色管理 | 已实现/已关闭 | `pages/system/SystemRolesPage.tsx` |
 | 权限清单 | 已实现 | `pages/system/SystemPermissionsPage.tsx` |
@@ -63,9 +63,9 @@ npm run dev          # http://127.0.0.1:5173
 | 测试 | 最近本地执行记录 | 说明 |
 |---|---|---|
 | 后端 PHPUnit | `OK (218 tests, 975 assertions)` | `d715e63`（S3-c），DSH 本地执行 |
-| S4-0 后端全量 | `OK (218 tests, 975 assertions)` | `b459c46` + 未改代码，DSH 本地重跑 |
-| S4-0 前端 | Vitest 23 files / 150 tests；TS/Lint/Build 通过 | `b459c46`，DSH 本地执行 |
-| S4-0 Playwright 全量 | **28 passed / 5 failed（33 项）** | 失败为测试脚本/共享数据问题，详见 `s4-integration-acceptance-plan.md` |
+| S4-0 后端全量 | `OK (218 tests, 975 assertions)` | `857597b`，功能代码仍为 `d715e63`，DSH 本地重跑 |
+| S4-0 前端 | Vitest 23 files / 150 tests；TS/Lint/Build 通过 | `857597b`，功能代码仍为 `d715e63`，DSH 本地执行 |
+| S4-0 Playwright 全量 | **28 passed / 5 failed（33 项）** | `857597b`，失败为测试脚本/共享数据问题，详见 `s4-integration-acceptance-plan.md` |
 | AdminSessionQueryTest | `5 tests / 39 assertions` | `d715e63`，DSH 本地执行 |
 | MenuSeederTest | `5 tests / 39 assertions` | `d715e63`（7 菜单：1 目录 + 6 页面） |
 | HTTP Session Smoke | `13/13` | `d715e63`，`tests/http_admin_session_smoke.php` |
@@ -103,9 +103,9 @@ npm run dev          # http://127.0.0.1:5173
 | 1 | 系统可用性恢复（导航/数据/两级→三级） | 已关闭 |
 | 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 已关闭 |
 | 3 | 系统管理功能补齐（菜单/审计/Session） | 已关闭（S3-a `6d4c182`；S3-b `339b7ce`；S3-c `d715e63`） |
-| 4 | 全系统集成验收 | **进行中（S4-0）**，计划见 `s4-integration-acceptance-plan.md` |
+| 4 | 全系统集成验收 | **S4-0 已关闭**；S4-1 尚未启动，等待用户授权 |
 | 5 | V1.0 稳定性与交付 | 未开始 |
 
 ## 7. 结论
 
-后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 1/2/3 全部关闭。阶段 4 已启动并处于 **S4-0 基线核验**：全量回归已执行，浏览器全量 28/33，通过项与失败项、集成缺口详见 [s4-integration-acceptance-plan.md](s4-integration-acceptance-plan.md)。阶段 5 未启动。
+后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 1/2/3 全部关闭。阶段 4 的 **S4-0 已关闭**：全量回归已执行，Playwright 保留真实结果 **28 passed / 5 failed**，缺口详见 [s4-integration-acceptance-plan.md](s4-integration-acceptance-plan.md)。S4-1 尚未启动，阶段 5 未启动，等待用户授权。
