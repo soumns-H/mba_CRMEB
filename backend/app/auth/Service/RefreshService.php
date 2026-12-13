@@ -50,8 +50,6 @@ final class RefreshService
 
         $sid = (string) $matches[0]['id'];
         $userId = (int) $matches[0]['user_id'];
-        $now = $this->clock->now();
-        $utc = gmdate('Y-m-d H:i:s', $now);
         $timeoutPhase = false;
 
         Db::startTrans();
@@ -70,6 +68,10 @@ final class RefreshService
             if ($s['status'] !== 'active') {
                 throw new ApiException(Errors::SESSION_REVOKED, '会话已失效', 401);
             }
+
+            // T04 §1.3：锁内重新取得 UTC 时间，不得复用进锁前快照
+            $now = $this->clock->now();
+            $utc = gmdate('Y-m-d H:i:s', $now);
 
             $absolute = strtotime($s['absolute_expires_at'] . ' UTC');
             $idle = $now - strtotime($s['last_seen_at'] . ' UTC');

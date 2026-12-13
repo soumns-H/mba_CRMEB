@@ -51,7 +51,7 @@
 
 ## 3. 测试
 
-`SessionTimeoutTest`：**11 tests / 43 assertions**
+`SessionTimeoutTest`：**13 tests / 58 assertions**
 
 - 空闲 29:59 有效，且普通请求不更新 `last_seen_at`；
 - 空闲 30:00 整 → 401 + `expired/idle_timeout` + 审计 `{"reason":"idle_timeout"}`；
@@ -68,7 +68,7 @@
 回归：
 
 ```
-后端全量: OK (182 tests, 782 assertions)   （ms_test）
+后端全量: OK (184 tests, 797 assertions)   （ms_test）
 HTTP Smoke: ALL PASS（失败 0）
 RefreshStateMachineTest / ConcurrentRefreshTest 包含于全量
 ```
@@ -89,3 +89,15 @@ RefreshStateMachineTest / ConcurrentRefreshTest 包含于全量
 - 未修改 JWT / Refresh 非超时状态机 / 限流 / pending-Breaker 协议 / Migration / 前端；
 - 未处理 S2-b（登录异常 503 映射）、S2-c、S2-d；
 - `SessionController` 本人撤销仍使用 `user_revoke`（历史值，不在本切片超时范围，记录待后续评估）。
+
+## 6. S2-a-FIX：锁内时间口径
+
+T04 §1.3 要求锁内复核用例不得复用进锁前时间。修正：
+
+- `RefreshService`：删除事务前的 `now/utc`；在取得 `sys_user` 锁与 `auth_session` 锁并确认 active 后调用 `Clock::now()`，同一快照用于绝对/空闲判断、宽限窗口与轮换写入。
+- `LoginService`：删除事务前的 `now/utc`；先锁用户、再 `lockActiveForUser()` 锁定全部 active Session，之后取当前时间判断过期、写新会话与绝对过期时间。
+
+确定性验证（独立 Worker + 文件 Clock + 主连接持锁）：
+
+- Refresh：T0 时未过期；Worker 在用户锁上等待；期间时钟推进到 T0+1800 后提交；Worker 用锁内时间判定 `idle_timeout`，不签发新 Refresh。
+- Login：T0 时未过期；Worker 等待用户锁；时钟推进到 T0+1800 后提交；旧 Session 终止并审计，新 Session 的 `created_at/last_seen_at/absolute_expires_at` 均使用 T0+1800。

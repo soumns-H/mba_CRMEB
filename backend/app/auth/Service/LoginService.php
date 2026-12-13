@@ -56,9 +56,6 @@ final class LoginService
             throw new ApiException(Errors::INVALID_CREDENTIALS, '用户名或密码错误', 401);
         }
 
-        $now = $this->clock->now();
-        $utc = gmdate('Y-m-d H:i:s', $now);
-
         Db::startTrans();
         try {
             $locked = $this->users->lockById((int) $user['id']);
@@ -68,12 +65,20 @@ final class LoginService
                 throw new ApiException(Errors::INVALID_CREDENTIALS, '用户名或密码错误', 401);
             }
 
-            // 登录时终止逻辑过期 Session：绝对优先，逐条审计
-            $expired = $this->sessions->lockExpiredForUser((int) $locked['id'], $utc, (int) config('auth.idle_ttl'));
-            foreach ($expired as $session) {
-                $reason = strtotime((string) $session['absolute_expires_at'] . ' UTC') <= $now
-                    ? 'absolute_timeout'
-                    : 'idle_timeout';
+            // T04 §1.3：取得用户锁与 Session 锁后再取当前时间
+            $sessions = $this->sessions->lockActiveForUser((int) $locked['id']);
+            $now = $this->clock->now();
+            $utc = gmdate('Y-m-d H:i:s', $now);
+            $idle = (int) config('auth.idle_ttl');
+            $cutoff = gmdate('Y-m-d H:i:s', $now - $idle);
+
+            foreach ($sessions as $session) {
+                $absolute = strtotime((string) $session['absolute_expires_at'] . ' UTC');
+                $lastSeen = strtotime((string) $session['last_seen_at'] . ' UTC');
+                if ($absolute > $now && $lastSeen > strtotime($cutoff . ' UTC')) {
+                    continue;
+                }
+                $reason = $absolute <= $now ? 'absolute_timeout' : 'idle_timeout';
                 $this->sessions->expire((string) $session['id'], $reason, $utc);
                 $this->audit->write([
                     'event_type'    => 'session_timeout',

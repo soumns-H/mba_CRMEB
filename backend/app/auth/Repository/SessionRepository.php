@@ -84,19 +84,14 @@ final class SessionRepository
     }
 
     /**
-     * 登录时锁定该用户所有已超时的 active Session（绝对优先）。
+     * 登录/过期判断：锁定该用户全部 active Session（锁顺序 sys_user → auth_session）。
      * @return array<int,array<string,mixed>>
      */
-    public function lockExpiredForUser(int $userId, string $nowUtc, int $idleSeconds): array
+    public function lockActiveForUser(int $userId): array
     {
-        $cutoff = gmdate('Y-m-d H:i:s', strtotime($nowUtc . ' UTC') - $idleSeconds);
         return Db::name('auth_session')
             ->where('user_id', $userId)
             ->where('status', 'active')
-            ->where(function ($q) use ($nowUtc, $cutoff) {
-                $q->where('absolute_expires_at', '<=', $nowUtc)
-                  ->whereOr('last_seen_at', '<=', $cutoff);
-            })
             ->order('id', 'asc')
             ->lock(true)
             ->select()->toArray();
