@@ -75,7 +75,7 @@ npm run dev          # http://127.0.0.1:5173
 
 | 编号 | 级别 | 问题 | 位置 | 处理阶段 |
 |---|---|---|---|---|
-| P0-01 | P0 | `/system` 菜单自引用形成环，`MenuResolver` 返回空树，导航不可用（本地开发库已证实） | `sys_menu` 数据 / `MenuResolver` | 1 |
+| P0-01 | P0 | `/system` 菜单自引用形成环，`MenuResolver` 返回空树，导航不可用（本地开发库已证实并修复；截图环境待确认） | `sys_menu` 数据 / `MenuResolver` | 1（开发库已修，见 `s1-a-menu-integrity-repair.md`） |
 | P1-01 | P1 | 前端导航只解析两层，三级目录下的页面被跳过 | `routeRegistry.tsx` `buildMenuNav()` | 1 |
 | P1-02 | P1 | `SysMenuSeeder` 覆盖管理员调整的 `parent_id`，违反 T03 D21 | `SysMenuSeeder::ensure()` | B |
 | P1-03 | P1 | Session 空闲判断用 `>` 且每个请求 `touch()`，与 T04 的 `>=`/仅 Refresh 更新不一致 | `SessionService::validate()` | B |

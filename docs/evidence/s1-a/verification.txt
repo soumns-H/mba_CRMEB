@@ -1,0 +1,80 @@
+{
+    "verified_at": "2026-12-13T02:20:27+00:00",
+    "root": {
+        "id": 1,
+        "parent_id": 0,
+        "path": "\/system",
+        "type": "directory"
+    },
+    "menu_count": 5,
+    "role_menu_count": 5,
+    "role_menu_unchanged": true,
+    "diff": [
+        "menu 1.parent_id: 1 -> 0",
+        "menu 1.updated_at: 2026-12-10 19:22:33 -> 2026-12-13 10:20:21"
+    ],
+    "resolver_tree_count": 1,
+    "resolver_tree": [
+        {
+            "id": "1",
+            "parent_id": "0",
+            "type": "directory",
+            "name": "系统管理",
+            "path": "\/system",
+            "component": "",
+            "icon": "",
+            "sort": 1,
+            "visible": true,
+            "children": [
+                {
+                    "id": "2",
+                    "parent_id": "1",
+                    "type": "menu",
+                    "name": "用户管理",
+                    "path": "\/system\/users",
+                    "component": "system\/users",
+                    "icon": "users",
+                    "sort": 1,
+                    "visible": true,
+                    "children": []
+                },
+                {
+                    "id": "3",
+                    "parent_id": "1",
+                    "type": "menu",
+                    "name": "角色管理",
+                    "path": "\/system\/roles",
+                    "component": "system\/roles",
+                    "icon": "roles",
+                    "sort": 2,
+                    "visible": true,
+                    "children": []
+                },
+                {
+                    "id": "4",
+                    "parent_id": "1",
+                    "type": "menu",
+                    "name": "菜单管理",
+                    "path": "\/system\/menus",
+                    "component": "system\/menus",
+                    "icon": "menus",
+                    "sort": 3,
+                    "visible": true,
+                    "children": []
+                },
+                {
+                    "id": "5",
+                    "parent_id": "1",
+                    "type": "menu",
+                    "name": "权限清单",
+                    "path": "\/system\/permissions",
+                    "component": "system\/permissions",
+                    "icon": "permissions",
+                    "sort": 4,
+                    "visible": true,
+                    "children": []
+                }
+            ]
+        }
+    ]
+}
