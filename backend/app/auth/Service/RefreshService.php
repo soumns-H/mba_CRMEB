@@ -52,6 +52,7 @@ final class RefreshService
         $userId = (int) $matches[0]['user_id'];
         $now = $this->clock->now();
         $utc = gmdate('Y-m-d H:i:s', $now);
+        $timeoutPhase = false;
 
         Db::startTrans();
         try {
@@ -70,9 +71,16 @@ final class RefreshService
                 throw new ApiException(Errors::SESSION_REVOKED, '会话已失效', 401);
             }
 
-            if (strtotime($s['absolute_expires_at'] . ' UTC') <= $now
-                || $now - strtotime($s['last_seen_at'] . ' UTC') >= (int) config('auth.idle_ttl')) {
-                $this->sessions->revoke($sid, 'timeout', $utc);
+            $absolute = strtotime($s['absolute_expires_at'] . ' UTC');
+            $idle = $now - strtotime($s['last_seen_at'] . ' UTC');
+            if ($absolute <= $now || $idle >= (int) config('auth.idle_ttl')) {
+                $reason = $absolute <= $now ? 'absolute_timeout' : 'idle_timeout';
+                $timeoutPhase = true;
+                $this->sessions->expire($sid, $reason, $utc);
+                $this->audit->write(array_merge(
+                    $this->auditRow($userId, $sid, 'session_timeout', $requestId, $ip, $ua),
+                    ['meta' => json_encode(['reason' => $reason], JSON_UNESCAPED_UNICODE)]
+                ));
                 Db::commit();
                 throw new ApiException(Errors::SESSION_REVOKED, '会话已超时', 401);
             }
@@ -125,6 +133,10 @@ final class RefreshService
             throw $e;
         } catch (\Throwable $e) {
             $this->safeRollback();
+            if ($timeoutPhase) {
+                // 超时审计失败：回滚终止，返回 503；不进入 pending/持久熔断
+                throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '认证服务暂时不可用', 503, null, $e);
+            }
             $this->trip($sid, $userId, $hash, 'current', $matches[0]['rotated_at'] ?? null, (int) ($matches[0]['grace_used'] ?? 0), $requestId, 'refresh_audit_failed');
             throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '认证服务暂时不可用', 503, null, $e);
         }

@@ -12,8 +12,7 @@ final class SessionRepository
     }
 
     /** @return array<int, array<string,mixed>> */
-    public function findByHash(string $hash): array
-    {
+    public function findByHash(string $hash): array    {
         return Db::name('auth_session')
             ->where(function ($q) use ($hash) {
                 $q->where('current_token_hash', $hash)->whereOr('prev_token_hash', $hash);
@@ -73,6 +72,36 @@ final class SessionRepository
         ]);
     }
 
+    /** 超时终止：status=expired，不覆盖已终止记录（调用方需先锁定并确认 active）。 */
+    public function expire(string $sid, string $reason, string $nowUtc): void
+    {
+        Db::name('auth_session')->where('id', $sid)->where('status', 'active')->update([
+            'status'     => 'expired',
+            'end_reason' => $reason,
+            'ended_at'   => $nowUtc,
+            'updated_at' => $nowUtc,
+        ]);
+    }
+
+    /**
+     * 登录时锁定该用户所有已超时的 active Session（绝对优先）。
+     * @return array<int,array<string,mixed>>
+     */
+    public function lockExpiredForUser(int $userId, string $nowUtc, int $idleSeconds): array
+    {
+        $cutoff = gmdate('Y-m-d H:i:s', strtotime($nowUtc . ' UTC') - $idleSeconds);
+        return Db::name('auth_session')
+            ->where('user_id', $userId)
+            ->where('status', 'active')
+            ->where(function ($q) use ($nowUtc, $cutoff) {
+                $q->where('absolute_expires_at', '<=', $nowUtc)
+                  ->whereOr('last_seen_at', '<=', $cutoff);
+            })
+            ->order('id', 'asc')
+            ->lock(true)
+            ->select()->toArray();
+    }
+
     public function revokeAllForUser(int $userId, string $reason, string $nowUtc): int
     {
         return Db::name('auth_session')
@@ -81,24 +110,6 @@ final class SessionRepository
             ->update([
                 'status'     => 'revoked',
                 'end_reason' => $reason,
-                'ended_at'   => $nowUtc,
-                'updated_at' => $nowUtc,
-            ]);
-    }
-
-    public function markExpired(int $userId, string $nowUtc, int $idleSeconds): int
-    {
-        $cutoff = gmdate('Y-m-d H:i:s', strtotime($nowUtc . ' UTC') - $idleSeconds);
-        return Db::name('auth_session')
-            ->where('user_id', $userId)
-            ->where('status', 'active')
-            ->where(function ($q) use ($nowUtc, $cutoff) {
-                $q->where('absolute_expires_at', '<=', $nowUtc)
-                  ->whereOr('last_seen_at', '<', $cutoff);
-            })
-            ->update([
-                'status'     => 'expired',
-                'end_reason' => 'timeout',
                 'ended_at'   => $nowUtc,
                 'updated_at' => $nowUtc,
             ]);

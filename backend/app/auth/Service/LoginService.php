@@ -68,13 +68,31 @@ final class LoginService
                 throw new ApiException(Errors::INVALID_CREDENTIALS, '用户名或密码错误', 401);
             }
 
-            $this->sessions->markExpired((int) $locked['id'], $utc, (int) config('auth.idle_ttl'));
+            // 登录时终止逻辑过期 Session：绝对优先，逐条审计
+            $expired = $this->sessions->lockExpiredForUser((int) $locked['id'], $utc, (int) config('auth.idle_ttl'));
+            foreach ($expired as $session) {
+                $reason = strtotime((string) $session['absolute_expires_at'] . ' UTC') <= $now
+                    ? 'absolute_timeout'
+                    : 'idle_timeout';
+                $this->sessions->expire((string) $session['id'], $reason, $utc);
+                $this->audit->write([
+                    'event_type'    => 'session_timeout',
+                    'actor_user_id' => (int) $locked['id'],
+                    'target_type'   => 'session',
+                    'target_id'     => (string) $session['id'],
+                    'result'        => 'success',
+                    'request_id'    => $requestId,
+                    'ip'            => $ip,
+                    'user_agent'    => substr($ua, 0, 255),
+                    'meta'          => json_encode(['reason' => $reason], JSON_UNESCAPED_UNICODE),
+                ]);
+            }
             while ($this->sessions->countActive((int) $locked['id']) >= (int) config('auth.max_sessions')) {
                 $oldest = $this->sessions->activeForUser((int) $locked['id'])[0] ?? null;
                 if ($oldest === null) {
                     break;
                 }
-                $this->sessions->revoke($oldest['id'], 'max_sessions', $utc);
+                $this->sessions->revoke($oldest['id'], 'concurrency_evicted', $utc);
             }
 
             $sid = Random::ulid();

@@ -6,6 +6,7 @@ use app\auth\Service\Breaker;
 use app\auth\Service\PermissionAuthorizer;
 use app\auth\Service\SessionService;
 use app\auth\Support\Errors;
+use app\auth\Support\AuditContext;
 use app\auth\Support\JwtVerifier;
 use app\auth\Support\RouteAccess;
 use app\support\ApiException;
@@ -47,6 +48,12 @@ final class AccessGuard
         }
 
         $claims = app(JwtVerifier::class)->verify($m[1]);
+        // 请求级审计上下文：Service 不依赖 Request；每次请求覆盖绑定
+        app()->instance(AuditContext::class, new AuditContext(
+            (string) $request->requestId,
+            (string) $request->ip(),
+            substr((string) $request->header('user-agent', ''), 0, 255)
+        ));
         $ctx = app(SessionService::class)->validate((string) $claims['sid'], (int) $claims['sub']);
         $request->sessionContext = $ctx;
 
