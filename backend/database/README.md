@@ -14,7 +14,10 @@ php think migrate:run
 php think migrate:status
 php think migrate:rollback -t 0   # 全回滚（默认只退最后一步）
 
-# 种子（必须按依赖顺序逐个执行）
+# 完整初始化（7 个 Seeder 共用一个顶层事务）
+php think seed:bootstrap
+
+# 单 Seeder 维护（同样经过统一事务协调器；不等于完整初始化）
 php think seed:run -s SysRoleSeeder
 php think seed:run -s SysPermissionSeeder
 php think seed:run -s SysMenuSeeder
@@ -27,7 +30,8 @@ php think seed:run -s AuthRuntimeStateSeeder
 php database/verify/schema_check.php
 ```
 
-> 为什么必须逐个 `-s`：`seed:run` 按文件名顺序执行，`SysAdminUserSeeder` 会早于角色/权限执行而失败；数字前缀会被 Phinx 当作类名来源导致识别失败。
+> **标准初始化只使用 `seed:bootstrap`**：7 个 Seeder 在同一个顶层事务中执行，任一失败整批回滚；1062/1213 整批重试一次，1205 与其他错误不重试。
+> `seed:run -s` 仅用于单 Seeder 维护，不能把逐条执行七条命令当作完整原子初始化。
 
 ## 目录
 

@@ -6,27 +6,24 @@ use think\migration\Seeder;
 
 require_once dirname(__DIR__) . '/seed_support.php';
 
-/** 运行时状态种子行：id=1, state=healthy。 */
+/** 运行时状态种子行：id=1, state=healthy（T04 补充初始化）。 */
 class AuthRuntimeStateSeeder extends Seeder
 {
     public function run(): void
     {
-        Db::startTrans();
-        try {
-            $exists = b1_exists('auth_runtime_state', ['id' => 1]);
-            if (!$exists) {
-                Db::name('auth_runtime_state')->insert([
-                    'id'    => 1,
-                    'state' => 'healthy',
-                ]);
-                echo "  [runtime_state] created\n";
-            } else {
-                echo "  [runtime_state] ok\n";
-            }
-            Db::commit();
-        } catch (Throwable $e) {
-            Db::rollback();
-            throw $e;
+        SeederBatchRunner::runSingle($this);
+    }
+
+    /** @return string[] */
+    public function executeSteps(SeedContext $ctx): array
+    {
+        if (!b1_exists('auth_runtime_state', ['id' => 1])) {
+            Db::name('auth_runtime_state')->insert([
+                'id'    => 1,
+                'state' => 'healthy',
+            ]);
+            return ['  [runtime_state] created'];
         }
+        return ['  [runtime_state] ok'];
     }
 }

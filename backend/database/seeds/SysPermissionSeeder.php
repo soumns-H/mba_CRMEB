@@ -15,35 +15,34 @@ class SysPermissionSeeder extends Seeder
 {
     public function run(): void
     {
-        Db::startTrans();
-        try {
-            $created = 0;
-            $updated = 0;
-            $all = PermissionCatalog::all();
-            foreach ($all as $item) {
-                $row = Db::name('sys_permission')->where('code', $item['code'])->find();
-                if ($row === null) {
-                    Db::name('sys_permission')->insert([
-                        'code'   => $item['code'],
-                        'name'   => $item['name'],
-                        'module' => $item['module'],
-                    ]);
-                    $created++;
-                    continue;
-                }
-                if ((string) $row['name'] !== $item['name'] || (string) $row['module'] !== $item['module']) {
-                    Db::name('sys_permission')->where('id', $row['id'])->update([
-                        'name'   => $item['name'],
-                        'module' => $item['module'],
-                    ]);
-                    $updated++;
-                }
+        SeederBatchRunner::runSingle($this);
+    }
+
+    /** @return string[] */
+    public function executeSteps(SeedContext $ctx): array
+    {
+        $created = 0;
+        $updated = 0;
+        $all = PermissionCatalog::all();
+        foreach ($all as $item) {
+            $row = Db::name('sys_permission')->where('code', $item['code'])->find();
+            if ($row === null) {
+                Db::name('sys_permission')->insert([
+                    'code'   => $item['code'],
+                    'name'   => $item['name'],
+                    'module' => $item['module'],
+                ]);
+                $created++;
+                continue;
             }
-            echo "  [permission] created={$created} updated={$updated} total=" . count($all) . "\n";
-            Db::commit();
-        } catch (Throwable $e) {
-            Db::rollback();
-            throw $e;
+            if ((string) $row['name'] !== $item['name'] || (string) $row['module'] !== $item['module']) {
+                Db::name('sys_permission')->where('id', $row['id'])->update([
+                    'name'   => $item['name'],
+                    'module' => $item['module'],
+                ]);
+                $updated++;
+            }
         }
+        return ["  [permission] created={$created} updated={$updated} total=" . count($all)];
     }
 }

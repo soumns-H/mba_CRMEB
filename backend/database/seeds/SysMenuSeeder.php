@@ -14,28 +14,33 @@ require_once dirname(__DIR__) . '/seed_support.php';
  */
 class SysMenuSeeder extends Seeder
 {
+    /** @var string[] */
+    private array $messages = [];
+
     public function run(): void
     {
-        Db::startTrans();
-        try {
-            $root = $this->ensure('directory', '系统管理', '/system', '', '', null, 0, 1);
+        SeederBatchRunner::runSingle($this);
+    }
 
-            $children = [
-                ['用户管理', '/system/users', 'system/users', 'users', 'sys.user.read', 1],
-                ['角色管理', '/system/roles', 'system/roles', 'roles', 'sys.role.read', 2],
-                ['菜单管理', '/system/menus', 'system/menus', 'menus', 'sys.menu.read', 3],
-                ['权限清单', '/system/permissions', 'system/permissions', 'permissions', 'sys.permission.read', 4],
-            ];
+    /** @return string[] */
+    public function executeSteps(SeedContext $ctx): array
+    {
+        $this->messages = [];
+        $root = $this->ensure('directory', '系统管理', '/system', '', '', null, 0, 1);
 
-            foreach ($children as $c) {
-                $this->ensure('menu', $c[0], $c[1], $c[2], $c[3], $c[4], $root, $c[5]);
-            }
-            echo "  [menu] ensured 5 menus\n";
-            Db::commit();
-        } catch (Throwable $e) {
-            Db::rollback();
-            throw $e;
+        $children = [
+            ['用户管理', '/system/users', 'system/users', 'users', 'sys.user.read', 1],
+            ['角色管理', '/system/roles', 'system/roles', 'roles', 'sys.role.read', 2],
+            ['菜单管理', '/system/menus', 'system/menus', 'menus', 'sys.menu.read', 3],
+            ['权限清单', '/system/permissions', 'system/permissions', 'permissions', 'sys.permission.read', 4],
+        ];
+
+        foreach ($children as $c) {
+            $this->ensure('menu', $c[0], $c[1], $c[2], $c[3], $c[4], $root, $c[5]);
         }
+        $this->messages[] = '  [menu] ensured 5 menus';
+
+        return $this->messages;
     }
 
     private function ensure(
@@ -63,8 +68,8 @@ class SysMenuSeeder extends Seeder
                 'status'          => 1,
                 'visible'         => 1,
             ]);
-            echo "  [menu] created {$path}\n";
-            return (int)$id;
+            $this->messages[] = "  [menu] created {$path}";
+            return (int) $id;
         }
 
         if ($row['type'] !== $type) {
@@ -82,6 +87,6 @@ class SysMenuSeeder extends Seeder
         if ($update !== []) {
             Db::name('sys_menu')->where('id', $row['id'])->update($update);
         }
-        return (int)$row['id'];
+        return (int) $row['id'];
     }
 }

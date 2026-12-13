@@ -8,6 +8,34 @@ declare(strict_types=1);
 
 use think\facade\Db;
 
+require_once __DIR__ . '/SeederBatchRunner.php';
+
+/** 生成随机管理员初始密码：≥16 位，覆盖大小写/数字/符号，使用 CSPRNG。 */
+function b1_generate_admin_password(): string
+{
+    $upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    $lower = 'abcdefghijkmnopqrstuvwxyz';
+    $digits = '23456789';
+    $symbols = '!@#$%^&*()-_=+[]{}:,.?';
+    $all = $upper . $lower . $digits . $symbols;
+
+    $pick = static fn (string $chars): string => $chars[random_int(0, strlen($chars) - 1)];
+    $chars = [
+        $pick($upper),
+        $pick($lower),
+        $pick($digits),
+        $pick($symbols),
+    ];
+    for ($i = count($chars); $i < 20; $i++) {
+        $chars[] = $pick($all);
+    }
+    for ($i = count($chars) - 1; $i > 0; $i--) {
+        $j = random_int(0, $i);
+        [$chars[$i], $chars[$j]] = [$chars[$j], $chars[$i]];
+    }
+    return implode('', $chars);
+}
+
 /** 读取必填环境变量（不打印内容）。 */
 function b1_env_required(string $name): string
 {

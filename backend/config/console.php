@@ -10,5 +10,6 @@ return [
         \app\auth\Command\AuditRecoverCommand::class,
         \app\auth\Command\PermissionSyncCommand::class,
         \app\system\Command\MenuIntegrityCommand::class,
+        \app\system\Command\SeedBootstrapCommand::class,
     ],
 ];

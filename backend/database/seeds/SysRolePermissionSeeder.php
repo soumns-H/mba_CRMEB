@@ -11,25 +11,24 @@ class SysRolePermissionSeeder extends Seeder
 {
     public function run(): void
     {
-        Db::startTrans();
-        try {
-            $roleId = b1_id('sys_role', ['code' => 'super_admin']);
-            $perms  = Db::name('sys_permission')->whereLike('code', 'sys.%')->column('id');
-            $added  = 0;
-            foreach ($perms as $pid) {
-                if (!b1_exists('sys_role_permission', ['role_id' => $roleId, 'permission_id' => $pid])) {
-                    Db::name('sys_role_permission')->insert([
-                        'role_id'       => $roleId,
-                        'permission_id' => $pid,
-                    ]);
-                    $added++;
-                }
+        SeederBatchRunner::runSingle($this);
+    }
+
+    /** @return string[] */
+    public function executeSteps(SeedContext $ctx): array
+    {
+        $roleId = b1_id('sys_role', ['code' => 'super_admin']);
+        $perms  = Db::name('sys_permission')->whereLike('code', 'sys.%')->column('id');
+        $added  = 0;
+        foreach ($perms as $pid) {
+            if (!b1_exists('sys_role_permission', ['role_id' => $roleId, 'permission_id' => $pid])) {
+                Db::name('sys_role_permission')->insert([
+                    'role_id'       => $roleId,
+                    'permission_id' => $pid,
+                ]);
+                $added++;
             }
-            echo "  [role_permission] super_admin total=" . count($perms) . " added={$added}\n";
-            Db::commit();
-        } catch (Throwable $e) {
-            Db::rollback();
-            throw $e;
         }
+        return ["  [role_permission] super_admin total=" . count($perms) . " added={$added}"];
     }
 }
