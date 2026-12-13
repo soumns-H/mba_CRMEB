@@ -14,7 +14,7 @@ export interface AuthState {
 export interface AuthContextValue extends AuthState {
   login(username: string, password: string): Promise<void>
   logout(): Promise<void>
-  reload(): Promise<void>
+  reload(): Promise<boolean>
   resetAuth(): void
   changePassword(oldPassword: string, newPassword: string): Promise<void>
   hasPermission(code: string): boolean

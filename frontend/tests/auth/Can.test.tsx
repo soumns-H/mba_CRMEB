@@ -13,7 +13,7 @@ function render(permissions: string[], node: ReactElement): string {
     error: null,
     login: async () => undefined,
     logout: async () => undefined,
-    reload: async () => undefined,
+    reload: async () => true,
     resetAuth: () => undefined,
     changePassword: async () => undefined,
     hasPermission: (code: string) => permissions.includes(code),
