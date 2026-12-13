@@ -28,6 +28,10 @@ return [
             'path'  => '/system/audit',
             'label' => '审计日志',
         ],
+        'system/sessions' => [
+            'path'  => '/system/sessions',
+            'label' => 'Session 管理',
+        ],
     ],
 
     /** SysMenuSeeder 管理的基础菜单：运营界面不可硬删除，只能停用/隐藏 */
@@ -38,5 +42,6 @@ return [
         '/system/menus',
         '/system/permissions',
         '/system/audit',
+        '/system/sessions',
     ],
 ];

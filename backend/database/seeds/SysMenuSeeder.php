@@ -7,7 +7,7 @@ use think\migration\Seeder;
 require_once dirname(__DIR__) . '/seed_support.php';
 
 /**
- * 基础菜单：1 个目录 + 5 个页面。
+ * 基础菜单：1 个目录 + 6 个页面。
  * 已存在时只同步 component / permission_code 等系统定义字段；
  * parent_id / name / icon / sort / visible / status 属运营配置，不覆盖、不校正。
  * 同 path 但 type 不一致 → 视为结构冲突，抛错退出。
@@ -34,12 +34,13 @@ class SysMenuSeeder extends Seeder
             ['菜单管理', '/system/menus', 'system/menus', 'menus', 'sys.menu.read', 3],
             ['权限清单', '/system/permissions', 'system/permissions', 'permissions', 'sys.permission.read', 4],
             ['审计日志', '/system/audit', 'system/audit', 'audit', 'sys.audit.read', 5],
+            ['Session 管理', '/system/sessions', 'system/sessions', 'sessions', 'sys.session.read', 6],
         ];
 
         foreach ($children as $c) {
             $this->ensure('menu', $c[0], $c[1], $c[2], $c[3], $c[4], $root, $c[5]);
         }
-        $this->messages[] = '  [menu] ensured 6 menus';
+        $this->messages[] = '  [menu] ensured 7 menus';
 
         return $this->messages;
     }

@@ -35,6 +35,7 @@ final class RouteAccessTest extends BaseTestCase
             ['PUT', 'api/v1/system/menus/12', 'sys.menu.update'],
             ['PUT', 'api/v1/system/menus/12/status', 'sys.menu.update'],
             ['DELETE', 'api/v1/system/menus/12', 'sys.menu.delete'],
+            ['GET', 'api/v1/system/sessions', 'sys.session.read'],
         ];
 
         foreach ($expected as [$method, $path, $permission]) {
@@ -50,6 +51,8 @@ final class RouteAccessTest extends BaseTestCase
             ['DELETE', 'api/v1/system/roles/12'],
             ['POST', 'api/v1/system/roles/12/status'],
             ['GET', 'api/v1/system/roles/abc'],
+            ['POST', 'api/v1/system/sessions'],
+            ['GET', 'api/v1/system/sessions/12'],
         ] as [$method, $path]) {
             $this->assertNull(RouteAccess::match($method, $path), "{$method} {$path}");
         }

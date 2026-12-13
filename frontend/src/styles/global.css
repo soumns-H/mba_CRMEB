@@ -383,3 +383,7 @@ code {
 .audit-table { min-width: 1280px; }
 .audit-table td, .audit-table th { white-space: nowrap; }
 .audit-table .meta-json { max-width: 360px; white-space: pre-wrap; word-break: break-word; }
+/* Session 管理 */
+.session-table { min-width: 1500px; }
+.session-table td, .session-table th { white-space: nowrap; vertical-align: middle; }
+.session-table .meta-json { max-width: 360px; white-space: pre-wrap; word-break: break-word; }

@@ -129,6 +129,41 @@ final class SessionRepository
     }
 
     /**
+     * 管理员跨用户查询（只读，不锁行、不更新、不写审计）。
+     * @return array{rows:array<int,array<string,mixed>>,total:int}
+     */
+    public function searchAdmin(?string $keyword, string $status, int $page, int $pageSize): array
+    {
+        $base = function () {
+            return Db::name('auth_session')->alias('s')
+                ->leftJoin('sys_user u', 'u.id = s.user_id');
+        };
+        $apply = function ($query) use ($keyword, $status) {
+            if ($status !== 'all') {
+                $query->where('s.status', $status);
+            }
+            if ($keyword !== null) {
+                $like = '%' . $keyword . '%';
+                $query->where(function ($q) use ($like) {
+                    $q->where('u.username', 'like', $like)
+                        ->whereOr('u.nickname', 'like', $like)
+                        ->whereOrRaw('CONVERT(s.id USING utf8mb4) LIKE ?', [$like]);
+                });
+            }
+            return $query;
+        };
+
+        $total = (int) $apply($base())->count();
+        $rows = $apply($base())
+            ->field('s.id,s.user_id,s.status,s.login_ip,s.user_agent,s.device_label,s.created_at,s.last_seen_at,s.absolute_expires_at,s.ended_at,s.end_reason,u.username,u.nickname')
+            ->order('s.id', 'desc')
+            ->page($page, $pageSize)
+            ->select()->toArray();
+
+        return ['rows' => $rows, 'total' => $total];
+    }
+
+    /**
      * S2 宽限轮换：条件更新。
      * 条件：id / status=active / grace_used=0 / current 与 prev 均匹配锁内快照。
      * prev_token_hash 保持不变；返回影响行数，由调用方负责回滚。

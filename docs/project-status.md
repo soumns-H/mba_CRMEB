@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-13 |
-| 基线提交 | `6d4c182`（S3-b 之前的功能基线） |
+| 基线提交 | `339b7ce`（S3-c 之前的功能基线） |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -40,7 +40,7 @@ npm run dev          # http://127.0.0.1:5173
 | 菜单管理（7 接口、树、审计、并发保护） | 已关闭 | `/api/v1/system/menus*`、`/system/menu-options` | `MenuManagementTest`、`http_menu_smoke.php` |
 | 审计查询 API | 已实现 | `/api/v1/system/audit` | 审计集成/冒烟 |
 | 本人 Session / 管理员单 Session 撤销 | 部分实现 | `/api/v1/auth/sessions*` | 认证测试 |
-| 管理员 Session 列表查询 | **未实现** | 无 | — |
+| 管理员 Session 列表查询 | 已实现（S3-c：`GET /api/v1/system/sessions`） | 管理员 Session 测试/冒烟 |
 
 后端模块边界：Controller → Service → Repository；Service 唯一开启事务；所有 API 经 `AccessGuard` + `RouteAccess`。
 
@@ -56,7 +56,7 @@ npm run dev          # http://127.0.0.1:5173
 | 权限清单 | 已实现 | `pages/system/SystemPermissionsPage.tsx` |
 | 菜单管理 | 已实现（S3-a：树表、创建、编辑、启停、删除） | `pages/system/SystemMenusPage.tsx` |
 | 审计日志查询 | 已实现（S3-b：只读页面、过滤、分页） | `pages/system/SystemAuditPage.tsx` |
-| Session 管理 | **未实现** | — |
+| Session 管理 | 已实现（S3-c：跨用户查询、状态筛选、强制下线） | `pages/system/SystemSessionsPage.tsx` |
 
 ## 4. 测试进度
 
@@ -96,7 +96,7 @@ npm run dev          # http://127.0.0.1:5173
 | A | 状态同步与整改设计（本文档） | 已关闭（`def322e`） |
 | 1 | 系统可用性恢复（导航/数据/两级→三级） | 待授权 |
 | 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 已关闭 |
-| 3 | 系统管理功能补齐（菜单/审计/Session） | S3-a 已关闭；S3-b 实施完成待审；S3-c 未开始 |
+| 3 | 系统管理功能补齐（菜单/审计/Session） | S3-a/S3-b 已关闭；S3-c 实施完成待审 |
 | 4 | 全系统集成验收 | 未开始 |
 | 5 | V1.0 稳定性与交付 | 未开始 |
 

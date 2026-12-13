@@ -3,6 +3,7 @@ import type { MenuNode } from '../shared/auth/authApi'
 import SystemHomePage from '../pages/system/SystemHomePage'
 import SystemAuditPage from '../pages/system/SystemAuditPage'
 import SystemMenusPage from '../pages/system/SystemMenusPage'
+import SystemSessionsPage from '../pages/system/SystemSessionsPage'
 import SystemPermissionsPage from '../pages/system/SystemPermissionsPage'
 import SystemRolesPage from '../pages/system/SystemRolesPage'
 import SystemUsersPage from '../pages/system/SystemUsersPage'
@@ -55,6 +56,13 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
     permission: 'sys.audit.read',
     title: '审计日志',
     element: <SystemAuditPage />,
+  },
+  {
+    component: 'system/sessions',
+    path: '/system/sessions',
+    permission: 'sys.session.read',
+    title: 'Session 管理',
+    element: <SystemSessionsPage />,
   },
 ]
 

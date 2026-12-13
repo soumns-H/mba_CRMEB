@@ -27,13 +27,14 @@ function menu(overrides: Partial<MenuNode>): MenuNode {
 }
 
 describe('routeRegistry', () => {
-  it('五个合法 component 映射到固定 path / 页面权限', () => {
+  it('六个合法 component 映射到固定 path / 页面权限', () => {
     const expected = [
       ['system/users', '/system/users', 'sys.user.read'],
       ['system/roles', '/system/roles', 'sys.role.read'],
       ['system/menus', '/system/menus', 'sys.menu.read'],
       ['system/permissions', '/system/permissions', 'sys.permission.read'],
       ['system/audit', '/system/audit', 'sys.audit.read'],
+      ['system/sessions', '/system/sessions', 'sys.session.read'],
     ]
     for (const [component, path, permission] of expected) {
       const entry = findRouteByComponent(component)
@@ -42,7 +43,7 @@ describe('routeRegistry', () => {
       expect(entry?.permission).toBe(permission)
       expect(findRouteByPath(path)?.component).toBe(component)
     }
-    expect(ROUTE_REGISTRY).toHaveLength(5)
+    expect(ROUTE_REGISTRY).toHaveLength(6)
   })
 
   it('未知 component 不映射', () => {

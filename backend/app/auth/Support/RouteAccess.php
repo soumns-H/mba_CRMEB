@@ -19,6 +19,7 @@ final class RouteAccess
         ['POST', '#^api/v1/auth/change-password$#', 'authenticated', null],
         ['GET', '#^api/v1/auth/me$#', 'authenticated', null],
         ['GET', '#^api/v1/auth/sessions$#', 'authenticated', null],
+        ['GET', '#^api/v1/system/sessions$#', 'permission', 'sys.session.read'],
         ['DELETE', '#^api/v1/auth/sessions/[0-9A-HJKMNP-TV-Z]{26}$#', 'authenticated', null],
         ['DELETE', '#^api/v1/auth/users/[1-9][0-9]{0,19}/sessions/[0-9A-HJKMNP-TV-Z]{26}$#', 'permission', 'sys.session.revoke'],
         ['GET', '#^api/v1/system/audit$#', 'permission', 'sys.audit.read'],
