@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-13 |
-| 基线提交 | `d715e63`（S3-c 验收提交） |
+| 基线提交 | 功能 `d715e63`；文档 `b459c46`；S4-0 计划另提交 |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -63,6 +63,9 @@ npm run dev          # http://127.0.0.1:5173
 | 测试 | 最近本地执行记录 | 说明 |
 |---|---|---|
 | 后端 PHPUnit | `OK (218 tests, 975 assertions)` | `d715e63`（S3-c），DSH 本地执行 |
+| S4-0 后端全量 | `OK (218 tests, 975 assertions)` | `b459c46` + 未改代码，DSH 本地重跑 |
+| S4-0 前端 | Vitest 23 files / 150 tests；TS/Lint/Build 通过 | `b459c46`，DSH 本地执行 |
+| S4-0 Playwright 全量 | **28 passed / 5 failed（33 项）** | 失败为测试脚本/共享数据问题，详见 `s4-integration-acceptance-plan.md` |
 | AdminSessionQueryTest | `5 tests / 39 assertions` | `d715e63`，DSH 本地执行 |
 | MenuSeederTest | `5 tests / 39 assertions` | `d715e63`（7 菜单：1 目录 + 6 页面） |
 | HTTP Session Smoke | `13/13` | `d715e63`，`tests/http_admin_session_smoke.php` |
@@ -80,13 +83,13 @@ npm run dev          # http://127.0.0.1:5173
 | 编号 | 级别 | 问题 | 位置 | 处理阶段 |
 |---|---|---|---|---|
 | P0-01 | P0 | `/system` 菜单自引用形成环，`MenuResolver` 返回空树，导航不可用（本地开发库已证实并修复；截图环境待确认） | `sys_menu` 数据 / `MenuResolver` | 1（开发库已修，见 `s1-a-menu-integrity-repair.md`） |
-| P1-01 | P1 | 前端导航只解析两层，三级目录下的页面被跳过（S1-b 已改递归解析，待验收） | `routeRegistry.tsx` | 1（S1-b） |
-| P1-02 | P1 | `SysMenuSeeder` 覆盖管理员调整的 `parent_id`，违反 T03 D21（S1-c 已修复，待验收） | `SysMenuSeeder::ensure()` | 1 |
-| P1-03 | P1 | Session 空闲判断用 `>` 且每个请求 `touch()`，与 T04 的 `>=`/仅 Refresh 更新不一致（S2-a 已修复，待验收） | `SessionService::validate()` | 2 |
-| P1-03b | P1 | 空闲/绝对超时写入 `end_reason='timeout'`，不在 T04 §3.2 九种合法值内（S2-a 已修复，待验收） | `SessionService`、`RefreshService`、`LoginService` | 2 |
-| P2-01 | P2 | 登录成功事务异常统一映射 401，依赖/审计失败应为 503（S2-b 已修复，待验收） | `LoginService` | 2 |
-| P2-02 | P2 | Seeder 无 D24/D26 的 1062/1213 重试协调（S2-c 已实施，待审查） | `database/seeds/*` | 2 |
-| P2-03 | P2 | Role/Audit 数字入参未做 `PHP_INT_MAX` 边界比较（S2-d 已修复，待验收） | `RoleService`、`AuditQueryService` | 2 |
+| P1-01 | P1 | 前端导航只解析两层，三级目录下的页面被跳过（S1-b 已修复，已关闭） | `routeRegistry.tsx` | 1（S1-b） |
+| P1-02 | P1 | `SysMenuSeeder` 覆盖管理员调整的 `parent_id`，违反 T03 D21（S1-c 已修复，已关闭） | `SysMenuSeeder::ensure()` | 1 |
+| P1-03 | P1 | Session 空闲判断用 `>` 且每个请求 `touch()`，与 T04 的 `>=`/仅 Refresh 更新不一致（S2-a 已修复，已关闭） | `SessionService::validate()` | 2 |
+| P1-03b | P1 | 空闲/绝对超时写入 `end_reason='timeout'`，不在 T04 §3.2 九种合法值内（S2-a 已修复，已关闭） | `SessionService`、`RefreshService`、`LoginService` | 2 |
+| P2-01 | P2 | 登录成功事务异常统一映射 401，依赖/审计失败应为 503（S2-b 已修复，已关闭） | `LoginService` | 2 |
+| P2-02 | P2 | Seeder 无 D24/D26 的 1062/1213 重试协调（S2-c 已修复，已关闭） | `database/seeds/*` | 2 |
+| P2-03 | P2 | Role/Audit 数字入参未做 `PHP_INT_MAX` 边界比较（S2-d 已修复，已关闭） | `RoleService`、`AuditQueryService` | 2 |
 | — | 待决 | 生产配置、部署、备份、CI 未形成交付 | 全仓 | G |
 
 详细整改方案见 [repository-audit-remediation-plan.md](repository-audit-remediation-plan.md)。
@@ -97,12 +100,12 @@ npm run dev          # http://127.0.0.1:5173
 |---|---|---|
 | 0 | V1.0 全仓盘点与路线图（[盘点](v1.0-repository-inventory.md) / [路线图](v1.0-complete-project-roadmap.md)） | 文档已交付，待评审 |
 | A | 状态同步与整改设计（本文档） | 已关闭（`def322e`） |
-| 1 | 系统可用性恢复（导航/数据/两级→三级） | 待授权 |
+| 1 | 系统可用性恢复（导航/数据/两级→三级） | 已关闭 |
 | 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 已关闭 |
 | 3 | 系统管理功能补齐（菜单/审计/Session） | 已关闭（S3-a `6d4c182`；S3-b `339b7ce`；S3-c `d715e63`） |
-| 4 | 全系统集成验收 | 未开始，等待用户授权 |
+| 4 | 全系统集成验收 | **进行中（S4-0）**，计划见 `s4-integration-acceptance-plan.md` |
 | 5 | V1.0 稳定性与交付 | 未开始 |
 
 ## 7. 结论
 
-后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 3 三个切片全部关闭。阶段 4（全系统集成验收）未启动，等待用户授权。
+后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 1/2/3 全部关闭。阶段 4 已启动并处于 **S4-0 基线核验**：全量回归已执行，浏览器全量 28/33，通过项与失败项、集成缺口详见 [s4-integration-acceptance-plan.md](s4-integration-acceptance-plan.md)。阶段 5 未启动。
