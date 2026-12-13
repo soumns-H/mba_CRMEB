@@ -40,23 +40,24 @@ catch (\Throwable $e) {
 
 ## 3. 事务回滚验证
 
-`LoginFailureMappingTest`：**4 tests / 20 assertions**
+`LoginFailureMappingTest`：**5 tests / 27 assertions**
 
 | 用例 | 断言 |
 |---|---|
 | A `login_success` 审计失败 | 503 + `COMMON_DEPENDENCY_UNAVAILABLE`；无新 Session；`last_login_at` 不变；无 `login_success`；**不补写 `login_failure`** |
 | B Session 创建失败（触发器） | 503；无新 Session；`last_login_at` 不变 |
 | C 错误密码 | 401 + `login_failure` 计数 +1 |
-| D 正常登录 | Token/Refresh/CSRF 返回；Session +1；`login_success` +1；`last_login_at` 更新 |
+| D 限流 | 连续 5 次错误密码后第 6 次 429 `AUTH_LOGIN_LOCKED` |
+| E 正常登录 | Token/Refresh/CSRF 返回；Session +1；`login_success` +1；`last_login_at` 更新 |
 
 故障触发器均在 `finally` 清理。
 
 ## 4. 回归
 
 ```
-LoginFailureMappingTest: OK (4 tests, 20 assertions)
+LoginFailureMappingTest: OK (5 tests, 27 assertions)
 SessionTimeoutTest:       OK (13 tests, 58 assertions)
-后端全量:                 OK (188 tests, 817 assertions)   （ms_test）
+后端全量:                 OK (189 tests, 825 assertions)   （ms_test）
 HTTP Smoke:               ALL PASS（失败 0，修复后重跑）
 ```
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\Attributes\CoversNothing;
 use app\auth\Service\LoginService;
 use app\auth\Support\Errors;
+use app\auth\Support\RateLimiter;
 use app\support\ApiException;
 use app\support\ErrorCode;
 
@@ -89,6 +90,29 @@ final class LoginFailureMappingTest extends BaseTestCase
             $this->assertSame(Errors::INVALID_CREDENTIALS, $e->getErrorCode());
         }
         $this->assertSame($before + 1, $this->auditCount('login_failure'));
+    }
+
+    public function testLoginRateLimitStill429(): void
+    {
+        $username = 'tu_s2b_rate_' . bin2hex(random_bytes(3));
+        $this->createUser($username, 'Qa-Test-Pass-2026!');
+        try {
+            for ($i = 0; $i < 5; $i++) {
+                try {
+                    $this->login($username, 'Wrong-Password-' . $i);
+                    $this->fail('错误密码必须 401');
+                } catch (ApiException $e) {
+                    $this->assertSame(401, $e->getHttpStatus());
+                }
+            }
+            $this->login($username, 'Wrong-Password-5');
+            $this->fail('超过限流必须 429');
+        } catch (ApiException $e) {
+            $this->assertSame(429, $e->getHttpStatus());
+            $this->assertSame(Errors::LOGIN_LOCKED, $e->getErrorCode());
+        } finally {
+            app(RateLimiter::class)->clear($username . '|127.0.0.1');
+        }
     }
 
     public function testSuccessfulLoginStillWorksAndAudits(): void
