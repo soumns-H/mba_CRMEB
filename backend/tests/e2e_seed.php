@@ -50,6 +50,16 @@ function ensureMenu(PDO $pdo, string $path, ?string $parentPath, string $name, s
     return $id;
 }
 
+/** 规范超管必须拥有 sys.role.bind_permission；测试临时移除后由此恢复。 */
+function ensureSuperBindPermission(PDO $pdo): void
+{
+    $roleId = (int) $pdo->query("SELECT id FROM sys_role WHERE code='super_admin' AND is_super=1 AND status=1")->fetchColumn();
+    $permissionId = (int) $pdo->query("SELECT id FROM sys_permission WHERE code='sys.role.bind_permission'")->fetchColumn();
+    if ($roleId > 0 && $permissionId > 0) {
+        $pdo->prepare('INSERT IGNORE INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$roleId, $permissionId]);
+    }
+}
+
 /** 静态 Fixture 角色：先取旧 ID，清理全部关联，再删除角色。 */
 function cleanupStaticFixtureRoles(PDO $pdo, array $roleCodes): void
 {
@@ -353,6 +363,7 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->exec("DELETE FROM auth_pending_op WHERE session_id IN (SELECT id FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username IN ({$userIn})))");
     $pdo->exec("DELETE FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username IN ({$userIn}))");
     $pdo->exec("UPDATE auth_runtime_state SET state='healthy', tripped_at=NULL WHERE id=1");
+    ensureSuperBindPermission($pdo);
 
     echo json_encode([
         'password' => $password,
@@ -370,6 +381,7 @@ if (($argv[1] ?? '') === 'cleanup') {
     $pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE LEFT(path, CHAR_LENGTH('/e2e-')) = '/e2e-')");
     $pdo->exec("DELETE FROM sys_menu WHERE LEFT(path, CHAR_LENGTH('/e2e-')) = '/e2e-'");
     $pdo->exec('UPDATE auth_runtime_state SET state=\'healthy\', tripped_at=NULL WHERE id=1');
+    ensureSuperBindPermission($pdo);
     echo "cleaned\n";
     exit(0);
 }

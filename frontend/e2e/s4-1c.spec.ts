@@ -1,4 +1,6 @@
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
 
 const PASSWORD = 'E2e-Pass-2026!'
 const ADMIN = { username: 'e2e_users', password: PASSWORD }
@@ -81,25 +83,50 @@ async function setTargetRoles(page: Page, codes: string[]) {
 async function restoreViaApi(request: APIRequestContext): Promise<void> {
   const token = await apiLogin(request, ADMIN)
   const list = await apiGet(request, `/api/v1/system/users?keyword=${encodeURIComponent(TARGET.username)}`, token)
+  expect(list.status()).toBe(200)
   const listBody = await list.json()
-  const targetId = String(listBody?.data?.list?.[0]?.id ?? '')
-  if (targetId === '') {
-    return
-  }
+  const matched = (listBody?.data?.list ?? []).filter((item: { username?: string }) => item.username === TARGET.username)
+  expect(matched).toHaveLength(1)
+  const targetId = String(matched[0].id)
+
   const options = await apiGet(request, '/api/v1/system/user-role-options', token)
+  expect(options.status()).toBe(200)
   const optionsBody = await options.json()
-  const roleIds = (optionsBody?.data?.list ?? [])
+  const roleOptions = optionsBody?.data?.list ?? []
+  const roleIds = roleOptions
     .filter((item: { code?: string }) => item.code === ROLE_A || item.code === ROLE_B)
     .map((item: { id?: string }) => String(item.id))
-  await request.put(`/api/v1/system/users/${targetId}/roles`, {
+  expect(roleIds).toHaveLength(2)
+
+  const update = await request.put(`/api/v1/system/users/${targetId}/roles`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { role_ids: roleIds },
   })
+  expect(update.status()).toBe(200)
+
+  const detail = await apiGet(request, `/api/v1/system/users/${targetId}`, token)
+  expect(detail.status()).toBe(200)
+  const detailBody = await detail.json()
+  const finalRoles = [...(detailBody?.data?.role_ids ?? [])].map(String).sort()
+  expect(finalRoles).toEqual([...roleIds].sort())
+}
+
+function superPermission(action: 'remove' | 'restore' | 'check') {
+  const script = path.resolve(process.cwd(), '../backend/tests/e2e_super_permission.php')
+  const output = execFileSync(process.env.PHP_BINARY ?? 'php', [script, action], { encoding: 'utf8' })
+  const payload = JSON.parse(output.trim())
+  expect(payload.ok).toBe(true)
+  expect(payload.role?.code).toBe('super_admin')
+  expect(payload.role?.is_super).toBe(1)
+  expect(payload.role?.status).toBe(1)
+  return payload as { permission_id: number; role_id: number; exists: boolean; existed_before: boolean }
 }
 
 test('独立 BrowserContext：多角色并集、移除与恢复', async ({ browser, request }) => {
   let adminContext: BrowserContext | null = null
   let targetContext: BrowserContext | null = null
+  let primaryError: unknown = null
+  let restoreError: unknown = null
   try {
     adminContext = await browser.newContext()
     targetContext = await browser.newContext()
@@ -164,32 +191,58 @@ test('独立 BrowserContext：多角色并集、移除与恢复', async ({ brows
     expect((await apiGet(request, '/api/v1/system/roles', targetToken)).status()).toBe(200)
     await targetPage.goto('/system/users')
     await expect(targetPage.getByText('sys.user.read')).toBeVisible()
+  } catch (cause) {
+    primaryError = cause
   } finally {
     try {
       await restoreViaApi(request)
-    } catch {
-      // 保留原始失败，不遮蔽
+    } catch (cause) {
+      restoreError = cause
+      console.error('[s4-1c] target role restore failed', cause)
+    } finally {
+      await targetContext?.close()
+      await adminContext?.close()
     }
-    await targetContext?.close()
-    await adminContext?.close()
+  }
+  if (primaryError !== null) {
+    throw primaryError
+  }
+  if (restoreError !== null) {
+    throw restoreError
   }
 })
 
 test('超管只绕过一般权限，不绕过认证与路由声明', async ({ request }) => {
-  // role-permission-options 需要 sys.role.bind_permission；e2e_super 的规范超管角色未显式绑定该权限
-  const superToken = await apiLogin(request, SUPER)
-  const superResponse = await apiGet(request, '/api/v1/system/role-permission-options', superToken)
-  expect(superResponse.status()).toBe(200)
+  let restoreInfo: { exists: boolean } | null = null
+  try {
+    // role-permission-options 需要 sys.role.bind_permission；先精确移除 super_admin 这一条关联
+    const removed = superPermission('remove')
+    expect(removed.existed_before).toBe(true)
+    expect(removed.exists).toBe(false)
 
-  const targetToken = await apiLogin(request, TARGET)
-  const normalResponse = await apiGet(request, '/api/v1/system/role-permission-options', targetToken)
-  expect(normalResponse.status()).toBe(403)
+    const superToken = await apiLogin(request, SUPER)
+    const superResponse = await apiGet(request, '/api/v1/system/role-permission-options', superToken)
+    expect(superResponse.status()).toBe(200)
 
-  const anonymous = await request.get('/api/v1/system/role-permission-options')
-  expect(anonymous.status()).toBe(401)
+    // 超管不能绕过 HTTP 方法约束：只声明 GET 的接口使用 POST
+    const methodResponse = await request.post('/api/v1/system/role-permission-options', {
+      headers: { Authorization: `Bearer ${superToken}` },
+    })
+    expect([403, 404, 405]).toContain(methodResponse.status())
 
-  const invalid = await request.get('/api/v1/system/role-permission-options', {
-    headers: { Authorization: 'Bearer invalid-token' },
-  })
-  expect(invalid.status()).toBe(401)
+    const targetToken = await apiLogin(request, TARGET)
+    const normalResponse = await apiGet(request, '/api/v1/system/role-permission-options', targetToken)
+    expect(normalResponse.status()).toBe(403)
+
+    const anonymous = await request.get('/api/v1/system/role-permission-options')
+    expect(anonymous.status()).toBe(401)
+
+    const invalid = await request.get('/api/v1/system/role-permission-options', {
+      headers: { Authorization: 'Bearer invalid-token' },
+    })
+    expect(invalid.status()).toBe(401)
+  } finally {
+    restoreInfo = superPermission('restore')
+    expect(restoreInfo.exists).toBe(true)
+  }
 })
