@@ -94,7 +94,7 @@ npm run dev          # http://127.0.0.1:5173
 | P2-01 | P2 | 登录成功事务异常统一映射 401，依赖/审计失败应为 503（S2-b 已修复，已关闭） | `LoginService` | 2 |
 | P2-02 | P2 | Seeder 无 D24/D26 的 1062/1213 重试协调（S2-c 已修复，已关闭） | `database/seeds/*` | 2 |
 | P2-03 | P2 | Role/Audit 数字入参未做 `PHP_INT_MAX` 边界比较（S2-d 已修复，已关闭） | `RoleService`、`AuditQueryService` | 2 |
-| P2-04 | P2 | 测试全局删除角色/权限/菜单表且不恢复，造成 `ms_test` 跨轮污染、超管基线与 E2E 假失败（S4-1a `fc4b265` + `985bef4` + `863d2bf` 已修复，待复核） | `tests/Integration/*`、`tests/e2e_seed.php` | 4 |
+| P2-04 | P2 | 测试全局删除角色/权限/菜单表且不恢复，造成 `ms_test` 跨轮污染、超管基线与 E2E 假失败（S4-1a `fc4b265` + `985bef4` + `863d2bf` 已修复，已关闭） | `tests/Integration/*`、`tests/e2e_seed.php` | 4 |
 | — | 待决 | 生产配置、部署、备份、CI 未形成交付 | 全仓 | G |
 
 详细整改方案见 [repository-audit-remediation-plan.md](repository-audit-remediation-plan.md)。
@@ -108,9 +108,9 @@ npm run dev          # http://127.0.0.1:5173
 | 1 | 系统可用性恢复（导航/数据/两级→三级） | 已关闭 |
 | 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 已关闭 |
 | 3 | 系统管理功能补齐（菜单/审计/Session） | 已关闭（S3-a `6d4c182`；S3-b `339b7ce`；S3-c `d715e63`） |
-| 4 | 全系统集成验收 | **进行中（S4-1a 实施完成待复核）**；S4-1b/S4-1c 未启动 |
+| 4 | 全系统集成验收 | S4-0 已关闭；S4-1a 已关闭；S4-1b 已授权进入实施；S4-1c/S4-2–S4-5 未启动 |
 | 5 | V1.0 稳定性与交付 | 未开始 |
 
 ## 7. 结论
 
-后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 1/2/3 全部关闭。阶段 4 的 **S4-0 已关闭**；**S4-1a 测试数据隔离与超管基线保护（`fc4b265` + 补充 `985bef4`、`863d2bf`）实施完成，待复核**。S4-1b/S4-1c 未启动，阶段 5 未启动。Playwright 的 S4-0 历史结果仍保留 **28 passed / 5 failed**；S4-1a 定向 roles/users/menus **13/13**。
+后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 1/2/3 全部关闭。阶段 4 的 **S4-0、S4-1a 已关闭**；**S4-1b 已授权进入实施**；S4-1c/S4-2–S4-5、阶段 5 未启动。Playwright 的 S4-0 历史结果仍保留 **28 passed / 5 failed**；S4-1a 定向 roles/users/menus **13/13**。
