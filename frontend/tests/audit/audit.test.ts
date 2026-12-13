@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { AuthorizedClient } from '../../src/shared/api/authorizedClient'
 import { createAuditApi, type AuditListResult } from '../../src/shared/api/audit'
 import {
+  auditPagerVisible,
+  auditTableVisible,
   buildAuditQuery,
   defaultLocalRange,
   isoToLocalDisplay,
@@ -136,5 +138,14 @@ describe('audit payload/display', () => {
   it('meta 空/非空', () => {
     expect(metaText(null)).toBe('')
     expect(metaText({ a: 1 })).toContain('"a": 1')
+  })
+
+  it('错误或加载状态不渲染旧表格/旧分页', () => {
+    expect(auditTableVisible('', 1, false)).toBe(true)
+    expect(auditPagerVisible('', false)).toBe(true)
+    expect(auditTableVisible('查询失败', 1, false)).toBe(false)
+    expect(auditPagerVisible('查询失败', false)).toBe(false)
+    expect(auditTableVisible('', 1, true)).toBe(false)
+    expect(auditPagerVisible('', true)).toBe(false)
   })
 })

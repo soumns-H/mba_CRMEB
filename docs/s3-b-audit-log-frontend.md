@@ -26,7 +26,8 @@
 - 表格：时间、事件、操作者（null=未登录）、目标类型/ID、结果、Request ID、IP、可展开 meta JSON；
 - 分页：上一页/下一页、页码/总页数/总条数、20/50/100；
 - 查询按钮触发，请求序号防止旧响应覆盖；
-- 403/422/503 统一错误提示，失败不显示成功/空结果误报。
+- 403/422/503 统一错误提示，失败不显示成功/空结果误报；
+- 新查询开始即清空旧结果；校验失败/请求失败不保留旧表格与旧分页，错误状态不渲染表格/分页。
 
 ## 3. 路由与菜单接入
 
@@ -42,7 +43,7 @@
 后端全量:      OK (213 tests, 928 assertions)
 MenuSeederTest: OK (5 tests, 35 assertions)
 HTTP 审计冒烟:  16 通过 / 0 失败
-前端 Vitest:    22 files / 144 tests passed（审计 9 tests）
+前端 Vitest:    22 files / 145 tests passed（审计 10 tests）
 TypeScript:     exit 0
 ESLint:         0 errors / 0 warnings
 Build:          ✓ built
@@ -54,7 +55,7 @@ Chromium E2E（真实后端 + ms_test）：
 audit.spec.ts: 3 passed
 1. e2e_audit 从导航进入；默认查询、event_type 过滤、meta 展开、page_size 切换
 2. 无 sys.audit.read 直接访问被拒绝
-3. 非法时间范围显示错误且不误报成功
+3. 非法时间范围显示错误且不误报成功；旧表格/旧分页不再显示
 ```
 
 ## 5. 已知限制

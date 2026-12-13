@@ -89,3 +89,12 @@ export function buildAuditQuery(input: AuditQueryInput, page: number, pageSize: 
 export function metaText(meta: Record<string, string | number> | null): string {
   return meta === null ? '' : JSON.stringify(meta, null, 2)
 }
+
+/** 错误/加载状态不得继续展示旧表格与旧分页。 */
+export function auditTableVisible(error: string, listLength: number, loading: boolean): boolean {
+  return !loading && error === '' && listLength > 0
+}
+
+export function auditPagerVisible(error: string, loading: boolean): boolean {
+  return !loading && error === ''
+}

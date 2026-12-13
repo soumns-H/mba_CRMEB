@@ -3,6 +3,8 @@ import { NormalizedError } from '../../shared/api'
 import type { AuditListResult, AuditRecord } from '../../shared/api/audit'
 import { auditApi } from '../../shared/api/audit'
 import {
+  auditPagerVisible,
+  auditTableVisible,
   buildAuditQuery,
   defaultLocalRange,
   isoToLocalDisplay,
@@ -38,17 +40,18 @@ export default function SystemAuditPage() {
   const seq = useRef(0)
 
   const execute = useCallback(async (queryInput: AuditQueryInput, page: number, size: number) => {
+    const current = ++seq.current
+    // 新查询开始即丢弃旧结果；失败时不得继续展示上一次查询内容
+    setResult(EMPTY_RESULT)
+    setNotice('')
     const validation = validateAuditQuery(queryInput)
     if (validation !== null) {
       setError(validation)
-      setNotice('')
       setLoading(false)
       return
     }
-    const current = ++seq.current
     setLoading(true)
     setError('')
-    setNotice('')
     try {
       const data = await auditApi.list(buildAuditQuery(queryInput, page, size))
       if (current !== seq.current) {
@@ -58,6 +61,7 @@ export default function SystemAuditPage() {
       setNotice(`共 ${data.total} 条记录`)
     } catch (cause) {
       if (current === seq.current) {
+        setResult(EMPTY_RESULT)
         setError(messageOf(cause))
       }
     } finally {
@@ -137,7 +141,7 @@ export default function SystemAuditPage() {
 
       {!loading && error === '' && result.list.length === 0 ? (
         <p className="empty-state">没有符合条件的审计记录</p>
-      ) : !loading && result.list.length > 0 ? (
+      ) : auditTableVisible(error, result.list.length, loading) ? (
         <div className="table-scroll">
           <table className="data-table audit-table">
             <thead>
@@ -172,24 +176,25 @@ export default function SystemAuditPage() {
         </div>
       ) : null}
 
-      <div className="pager">
-        <button type="button" disabled={!canPrev || loading} onClick={() => void execute(input, result.page - 1, result.page_size)}>上一页</button>
-        <span>第 {result.page} / {totalPages} 页，共 {result.total} 条</span>
-        <button type="button" disabled={!canNext || loading} onClick={() => void execute(input, result.page + 1, result.page_size)}>下一页</button>
-        <select
-          value={String(pageSize)}
-          disabled={loading}
-          onChange={(e) => {
-            const size = Number(e.target.value)
-            setPageSize(size)
-            void execute(input, 1, size)
-          }}
-        >
-          <option value="20">每页 20</option>
-          <option value="50">每页 50</option>
-          <option value="100">每页 100</option>
-        </select>
-      </div>
+      {auditPagerVisible(error, loading) && (
+        <div className="pager">
+          <button type="button" disabled={!canPrev} onClick={() => void execute(input, result.page - 1, result.page_size)}>上一页</button>
+          <span>第 {result.page} / {totalPages} 页，共 {result.total} 条</span>
+          <button type="button" disabled={!canNext} onClick={() => void execute(input, result.page + 1, result.page_size)}>下一页</button>
+          <select
+            value={String(pageSize)}
+            onChange={(e) => {
+              const size = Number(e.target.value)
+              setPageSize(size)
+              void execute(input, 1, size)
+            }}
+          >
+            <option value="20">每页 20</option>
+            <option value="50">每页 50</option>
+            <option value="100">每页 100</option>
+          </select>
+        </div>
+      )}
     </section>
   )
 }
