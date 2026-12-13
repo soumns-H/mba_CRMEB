@@ -8,8 +8,8 @@ require_once dirname(__DIR__) . '/seed_support.php';
 
 /**
  * 基础菜单：1 个目录 + 4 个页面。
- * 已存在时只更新 component / permission_code 等系统定义字段；
- * name / icon / sort / visible / status 属运营配置，不覆盖。
+ * 已存在时只同步 component / permission_code 等系统定义字段；
+ * parent_id / name / icon / sort / visible / status 属运营配置，不覆盖、不校正。
  * 同 path 但 type 不一致 → 视为结构冲突，抛错退出。
  */
 class SysMenuSeeder extends Seeder
@@ -72,10 +72,7 @@ class SysMenuSeeder extends Seeder
         }
 
         $update = [];
-        // parent_id 属结构字段：根节点必须是 0，子节点必须挂在正确父级下（幂等校正历史错误数据）
-        if ((int) $row['parent_id'] !== $parentId) {
-            $update['parent_id'] = $parentId;
-        }
+        // parent_id 属运营配置（T03 D21）：已有记录不覆盖、不校正；坏数据由 menu:integrity 处理
         if ($row['component'] !== $component) {
             $update['component'] = $component;
         }

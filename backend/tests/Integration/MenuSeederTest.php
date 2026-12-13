@@ -53,18 +53,55 @@ final class MenuSeederTest extends BaseTestCase
         $this->assertSame(0, (int) $root['parent_id']);
     }
 
-    public function testExistingWrongRootIsCorrectedWithoutTouchingOperations(): void
+    public function testExistingParentIdAndOperationsPreservedWhileSystemFieldsSync(): void
     {
         $this->seed();
-        $this->pdo->exec("UPDATE sys_menu SET parent_id=1, name='系统管理-运营改名', sort=9, visible=0 WHERE path='/system'");
+        $before = [];
+        foreach ($this->menus() as $row) {
+            $before[$row['path']] = (int) $row['id'];
+        }
+        $rootId = $before['/system'];
+        $usersId = $before['/system/users'];
+
+        $this->pdo->exec("INSERT INTO sys_menu (parent_id,type,name,path,component,icon,sort,status,visible) VALUES (0,'directory','运营目录','/operations','','',1,1,1)");
+        $opsId = (int) $this->pdo->lastInsertId();
+        $this->pdo->exec("UPDATE sys_menu SET parent_id={$opsId} WHERE path='/system'");
+        $this->pdo->exec(
+            "UPDATE sys_menu SET parent_id={$opsId}, name='运营用户', icon='op-icon', sort=99, visible=0, status=0, component='legacy/component', permission_code='legacy.code' WHERE id={$usersId}"
+        );
 
         $this->seed();
 
-        $root = array_values(array_filter($this->menus(), fn (array $r): bool => $r['path'] === '/system'))[0];
-        $this->assertSame(0, (int) $root['parent_id'], '应幂等校正错误根节点');
-        $this->assertSame('系统管理-运营改名', $root['name'], '不得覆盖运营字段 name');
-        $this->assertSame(9, (int) $root['sort'], '不得覆盖运营字段 sort');
-        $this->assertSame(0, (int) $root['visible'], '不得覆盖运营字段 visible');
+        $rows = [];
+        foreach ($this->menus() as $row) {
+            $rows[$row['path']] = $row;
+        }
+        $this->assertSame($before['/system'], (int) $rows['/system']['id'], '菜单 ID 不得变化');
+        $this->assertSame($before['/system/users'], (int) $rows['/system/users']['id'], '菜单 ID 不得变化');
+        $this->assertSame($opsId, (int) $rows['/system']['parent_id'], '已有根节点 parent_id 必须保留运营值');
+        $this->assertSame($opsId, (int) $rows['/system/users']['parent_id'], '已有页面 parent_id 必须保留运营值');
+
+        $this->assertSame('运营用户', $rows['/system/users']['name'], '不得覆盖运营字段 name');
+        $this->assertSame('op-icon', $rows['/system/users']['icon'], '不得覆盖运营字段 icon');
+        $this->assertSame(99, (int) $rows['/system/users']['sort'], '不得覆盖运营字段 sort');
+        $this->assertSame(0, (int) $rows['/system/users']['visible'], '不得覆盖运营字段 visible');
+        $this->assertSame(0, (int) $rows['/system/users']['status'], '不得覆盖运营字段 status');
+        $this->assertSame('system/users', $rows['/system/users']['component'], '系统字段 component 应恢复');
+        $this->assertSame('sys.user.read', $rows['/system/users']['permission_code'], '系统字段 permission_code 应恢复');
+
+        $this->assertCount(6, $rows, '不得产生重复菜单');
+        foreach (['/system/roles', '/system/menus', '/system/permissions'] as $path) {
+            $this->assertSame($before[$path], (int) $rows[$path]['id']);
+        }
+        $this->assertSame($rootId, (int) $rows['/system']['id']);
+    }
+
+    public function testTypeConflictStillThrows(): void
+    {
+        $this->seed();
+        $this->pdo->exec("UPDATE sys_menu SET type='directory' WHERE path='/system/users'");
+        $this->expectException(RuntimeException::class);
+        $this->seed();
     }
 
     public function testSuperMenuTreeReturnsRootAndFourChildren(): void

@@ -77,7 +77,7 @@ npm run dev          # http://127.0.0.1:5173
 |---|---|---|---|---|
 | P0-01 | P0 | `/system` 菜单自引用形成环，`MenuResolver` 返回空树，导航不可用（本地开发库已证实并修复；截图环境待确认） | `sys_menu` 数据 / `MenuResolver` | 1（开发库已修，见 `s1-a-menu-integrity-repair.md`） |
 | P1-01 | P1 | 前端导航只解析两层，三级目录下的页面被跳过（S1-b 已改递归解析，待验收） | `routeRegistry.tsx` | 1（S1-b） |
-| P1-02 | P1 | `SysMenuSeeder` 覆盖管理员调整的 `parent_id`，违反 T03 D21 | `SysMenuSeeder::ensure()` | B |
+| P1-02 | P1 | `SysMenuSeeder` 覆盖管理员调整的 `parent_id`，违反 T03 D21（S1-c 已修复，待验收） | `SysMenuSeeder::ensure()` | 1 |
 | P1-03 | P1 | Session 空闲判断用 `>` 且每个请求 `touch()`，与 T04 的 `>=`/仅 Refresh 更新不一致 | `SessionService::validate()` | B |
 | P1-03b | P1 | 空闲/绝对超时写入 `end_reason='timeout'`，不在 T04 §3.2 九种合法值内 | `SessionService`、`RefreshService` | B（需确认映射） |
 | P2-01 | P2 | 登录成功事务异常统一映射 401，依赖/审计失败应为 503 | `LoginService` catch | B |
