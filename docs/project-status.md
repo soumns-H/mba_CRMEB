@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-13 |
-| 基线提交 | `339b7ce`（S3-c 之前的功能基线） |
+| 基线提交 | `d715e63`（S3-c 验收提交） |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -40,7 +40,7 @@ npm run dev          # http://127.0.0.1:5173
 | 菜单管理（7 接口、树、审计、并发保护） | 已关闭 | `/api/v1/system/menus*`、`/system/menu-options` | `MenuManagementTest`、`http_menu_smoke.php` |
 | 审计查询 API | 已实现 | `/api/v1/system/audit` | 审计集成/冒烟 |
 | 本人 Session / 管理员单 Session 撤销 | 部分实现 | `/api/v1/auth/sessions*` | 认证测试 |
-| 管理员 Session 列表查询 | 已实现（S3-c：`GET /api/v1/system/sessions`） | 管理员 Session 测试/冒烟 |
+| 管理员 Session 列表查询 | 已关闭（S3-c） | `/api/v1/system/sessions` | `AdminSessionQueryTest`、`http_admin_session_smoke.php` |
 
 后端模块边界：Controller → Service → Repository；Service 唯一开启事务；所有 API 经 `AccessGuard` + `RouteAccess`。
 
@@ -62,14 +62,18 @@ npm run dev          # http://127.0.0.1:5173
 
 | 测试 | 最近本地执行记录 | 说明 |
 |---|---|---|
-| 后端 PHPUnit | `OK (153 tests, 694 assertions)` | 基线 `0a6383e`，本次未重跑 |
-| 菜单 HTTP Smoke | `17/17` | `tests/http_menu_smoke.php` |
-| 用户 HTTP Smoke | `22/22` | `tests/http_user_smoke.php` |
-| 并发 Worker | 菜单层级 3 组 + 角色/菜单删除 + 超管 2 组 | `tests/Support/*_worker.php` |
-| 前端 Vitest | `20 files / 115 tests` | 基线 `0304f98` 后前端无代码变更 |
-| Playwright Chromium | 用户管理 6/6；角色等既有用例 | 未在本次盘点重跑 |
+| 后端 PHPUnit | `OK (218 tests, 975 assertions)` | `d715e63`（S3-c），DSH 本地执行 |
+| AdminSessionQueryTest | `5 tests / 39 assertions` | `d715e63`，DSH 本地执行 |
+| MenuSeederTest | `5 tests / 39 assertions` | `d715e63`（7 菜单：1 目录 + 6 页面） |
+| HTTP Session Smoke | `13/13` | `d715e63`，`tests/http_admin_session_smoke.php` |
+| 菜单 HTTP Smoke | `17/17` | 历史记录，基线 `0a6383e` 前 |
+| 用户 HTTP Smoke | `22/22` | 历史记录，基线 `0a6383e` 前 |
+| 并发 Worker | 菜单层级 3 组 + 角色/菜单删除 + 超管 2 组 | 历史记录，未在本轮重跑 |
+| 前端 Vitest | `23 files / 150 tests` | `d715e63`，DSH 本地执行 |
+| TypeScript / ESLint / Build | 通过 / 0 errors 0 warnings / ✓ | `d715e63`，DSH 本地执行 |
+| Playwright Chromium | Session 3/3；审计 3/3；菜单 2/2 | `d715e63` 前后端真实联调，DSH 本地执行 |
 
-未覆盖：菜单前端、审计前端、管理员 Session 列表、生产部署/CI。
+未覆盖：生产部署、备份、CI。
 
 ## 5. 已知缺陷与技术债
 
@@ -83,7 +87,6 @@ npm run dev          # http://127.0.0.1:5173
 | P2-01 | P2 | 登录成功事务异常统一映射 401，依赖/审计失败应为 503（S2-b 已修复，待验收） | `LoginService` | 2 |
 | P2-02 | P2 | Seeder 无 D24/D26 的 1062/1213 重试协调（S2-c 已实施，待审查） | `database/seeds/*` | 2 |
 | P2-03 | P2 | Role/Audit 数字入参未做 `PHP_INT_MAX` 边界比较（S2-d 已修复，待验收） | `RoleService`、`AuditQueryService` | 2 |
-| — | 待决 | 管理员 Session 列表 API 与 `sys.session.read` 路由缺失 | 后端 | E |
 | — | 待决 | 生产配置、部署、备份、CI 未形成交付 | 全仓 | G |
 
 详细整改方案见 [repository-audit-remediation-plan.md](repository-audit-remediation-plan.md)。
@@ -96,10 +99,10 @@ npm run dev          # http://127.0.0.1:5173
 | A | 状态同步与整改设计（本文档） | 已关闭（`def322e`） |
 | 1 | 系统可用性恢复（导航/数据/两级→三级） | 待授权 |
 | 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 已关闭 |
-| 3 | 系统管理功能补齐（菜单/审计/Session） | S3-a/S3-b 已关闭；S3-c 实施完成待审 |
-| 4 | 全系统集成验收 | 未开始 |
+| 3 | 系统管理功能补齐（菜单/审计/Session） | 已关闭（S3-a `6d4c182`；S3-b `339b7ce`；S3-c `d715e63`） |
+| 4 | 全系统集成验收 | 未开始，等待用户授权 |
 | 5 | V1.0 稳定性与交付 | 未开始 |
 
 ## 7. 结论
 
-后端管理能力已基本闭合，前端已补齐菜单与审计页面；当前剩余管理员 Session 列表（S3-c）与历史文档同步。
+后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 3 三个切片全部关闭。阶段 4（全系统集成验收）未启动，等待用户授权。
