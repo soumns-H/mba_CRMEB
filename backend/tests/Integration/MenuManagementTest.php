@@ -14,13 +14,46 @@ final class MenuManagementTest extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->cleanupT36();
         $this->prefix = '/t36/' . bin2hex(random_bytes(3));
-        $this->pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE path LIKE '/t36/%')");
-        $this->pdo->exec("DELETE FROM sys_menu WHERE path LIKE '/t36/%'");
-        $this->pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN (SELECT id FROM sys_role WHERE code LIKE 't36_role_%')");
-        $this->pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE code LIKE 't36_role_%')");
-        $this->pdo->exec("DELETE FROM sys_role WHERE code LIKE 't36_role_%'");
-        $this->pdo->exec("DELETE FROM sys_permission WHERE code LIKE 't36.old_%'");
+    }
+
+    protected function tearDown(): void
+    {
+        $this->cleanupT36();
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_user WHERE LEFT(username, CHAR_LENGTH('t36_actor_')) = 't36_actor_'")->fetchColumn());
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_menu WHERE LEFT(path, CHAR_LENGTH('/t36/')) = '/t36/'")->fetchColumn());
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_role WHERE LEFT(code, CHAR_LENGTH('t36_role_')) = 't36_role_'")->fetchColumn());
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_permission WHERE LEFT(code, CHAR_LENGTH('t36.old_')) = 't36.old_'")->fetchColumn());
+        parent::tearDown();
+    }
+
+    private function cleanupT36(): void
+    {
+        $menuIds = array_map('intval', $this->pdo->query("SELECT id FROM sys_menu WHERE LEFT(path, CHAR_LENGTH('/t36/')) = '/t36/'")->fetchAll(PDO::FETCH_COLUMN));
+        $roleIds = array_map('intval', $this->pdo->query("SELECT id FROM sys_role WHERE LEFT(code, CHAR_LENGTH('t36_role_')) = 't36_role_'")->fetchAll(PDO::FETCH_COLUMN));
+        $userIds = array_map('intval', $this->pdo->query("SELECT id FROM sys_user WHERE LEFT(username, CHAR_LENGTH('t36_actor_')) = 't36_actor_'")->fetchAll(PDO::FETCH_COLUMN));
+        $menuIn = $menuIds === [] ? 'NULL' : implode(',', $menuIds);
+        $roleIn = $roleIds === [] ? 'NULL' : implode(',', $roleIds);
+        $userIn = $userIds === [] ? 'NULL' : implode(',', $userIds);
+
+        if ($userIds !== []) {
+            $this->pdo->exec("DELETE FROM auth_pending_op WHERE user_id IN ({$userIn}) OR session_id IN (SELECT id FROM auth_session WHERE user_id IN ({$userIn}))");
+            $this->pdo->exec("DELETE FROM auth_session WHERE user_id IN ({$userIn})");
+            $this->pdo->exec("DELETE FROM sys_user_role WHERE user_id IN ({$userIn})");
+            $this->pdo->exec("DELETE FROM sys_user WHERE id IN ({$userIn})");
+        }
+        if ($menuIds !== []) {
+            $this->pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN ({$menuIn})");
+            $this->pdo->exec("DELETE FROM sys_menu WHERE id IN ({$menuIn})");
+        }
+        if ($roleIds !== []) {
+            $this->pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN ({$roleIn})");
+            $this->pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN ({$roleIn})");
+            $this->pdo->exec("DELETE FROM sys_user_role WHERE role_id IN ({$roleIn})");
+            $this->pdo->exec("DELETE FROM sys_role WHERE id IN ({$roleIn})");
+        }
+        $this->pdo->exec("DELETE FROM sys_permission WHERE LEFT(code, CHAR_LENGTH('t36.old_')) = 't36.old_'");
     }
 
     private function svc(): MenuService

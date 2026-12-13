@@ -53,8 +53,8 @@ function ensureMenu(PDO $pdo, string $path, ?string $parentPath, string $name, s
 /** 只清理明确由 E2E 动态创建的用户/角色/菜单，幂等。 */
 function cleanupDynamicFixtures(PDO $pdo): void
 {
-    $userIds = array_map('intval', $pdo->query("SELECT id FROM sys_user WHERE username LIKE 'e2e_user_%' OR username LIKE 'e2e_edit_%' OR username LIKE 'e2e_create_only_%'")->fetchAll(PDO::FETCH_COLUMN));
-    $roleIds = array_map('intval', $pdo->query("SELECT id FROM sys_role WHERE code LIKE 'e2e_ui_%' OR code LIKE 'e2e_page_%' OR code IN ('e2e_super_role','e2e_legacy_role')")->fetchAll(PDO::FETCH_COLUMN));
+    $userIds = array_map('intval', $pdo->query("SELECT id FROM sys_user WHERE LEFT(username, CHAR_LENGTH('e2e_user_')) = 'e2e_user_' OR LEFT(username, CHAR_LENGTH('e2e_edit_')) = 'e2e_edit_' OR LEFT(username, CHAR_LENGTH('e2e_create_only_')) = 'e2e_create_only_'")->fetchAll(PDO::FETCH_COLUMN));
+    $roleIds = array_map('intval', $pdo->query("SELECT id FROM sys_role WHERE LEFT(code, CHAR_LENGTH('e2e_ui_')) = 'e2e_ui_' OR LEFT(code, CHAR_LENGTH('e2e_page_')) = 'e2e_page_' OR code IN ('e2e_super_role','e2e_legacy_role')")->fetchAll(PDO::FETCH_COLUMN));
     $userIn = $userIds === [] ? 'NULL' : implode(',', $userIds);
     $roleIn = $roleIds === [] ? 'NULL' : implode(',', $roleIds);
 
@@ -73,8 +73,28 @@ function cleanupDynamicFixtures(PDO $pdo): void
         $pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN ({$roleIn})");
         $pdo->exec("DELETE FROM sys_role WHERE id IN ({$roleIn})");
     }
-    $pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE path LIKE '/e2e-%')");
-    $pdo->exec("DELETE FROM sys_menu WHERE path LIKE '/e2e-%'");
+    $pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE LEFT(path, CHAR_LENGTH('/e2e-')) = '/e2e-')");
+    $pdo->exec("DELETE FROM sys_menu WHERE LEFT(path, CHAR_LENGTH('/e2e-')) = '/e2e-'");
+}
+
+/**
+ * 静态 Fixture 用户：先按旧用户名取旧 ID，清旧 Session/pending，再删除用户。
+ * @param string[] $usernames
+ */
+function cleanupStaticFixtureUsers(PDO $pdo, array $usernames): void
+{
+    if ($usernames === []) {
+        return;
+    }
+    $in = implode(',', array_map([$pdo, 'quote'], $usernames));
+    $ids = array_map('intval', $pdo->query("SELECT id FROM sys_user WHERE username IN ({$in})")->fetchAll(PDO::FETCH_COLUMN));
+    if ($ids !== []) {
+        $idIn = implode(',', $ids);
+        $pdo->exec("DELETE FROM auth_pending_op WHERE user_id IN ({$idIn}) OR session_id IN (SELECT id FROM auth_session WHERE user_id IN ({$idIn}))");
+        $pdo->exec("DELETE FROM auth_session WHERE user_id IN ({$idIn})");
+        $pdo->exec("DELETE FROM sys_user_role WHERE user_id IN ({$idIn})");
+        $pdo->exec("DELETE FROM sys_user WHERE id IN ({$idIn})");
+    }
 }
 
 if (($argv[1] ?? '') === 'promote') {
@@ -112,6 +132,7 @@ if (($argv[1] ?? '') === 'demote') {
 if (($argv[1] ?? '') === 'seed') {
     $hash = password_hash($password, PASSWORD_ARGON2ID);
     cleanupDynamicFixtures($pdo);
+    cleanupStaticFixtureUsers($pdo, $users);
 
     // 超管只允许使用规范 super_admin；基线异常时失败，不得创建替代超管
     $super = $pdo->query("SELECT id,is_super,status FROM sys_role WHERE code='super_admin'")->fetch(PDO::FETCH_ASSOC);
@@ -313,18 +334,14 @@ if (($argv[1] ?? '') === 'seed') {
 
 if (($argv[1] ?? '') === 'cleanup') {
     cleanupDynamicFixtures($pdo);
+    cleanupStaticFixtureUsers($pdo, $users);
     $in = implode(',', array_map([$pdo, 'quote'], $users));
     $roleIn = implode(',', array_map([$pdo, 'quote'], $roles));
-    $pdo->exec("DELETE FROM auth_pending_op WHERE user_id IN (SELECT id FROM sys_user WHERE username IN ({$in}))");
-    $pdo->exec("DELETE FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username IN ({$in}))");
-    $pdo->exec("DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username IN ({$in}))");
-    $pdo->exec("DELETE FROM sys_user WHERE username IN ({$in})");
-    $pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE path LIKE '/e2e-%')");
-    $pdo->exec("DELETE FROM sys_menu WHERE path LIKE '/e2e-%'");
+    $pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE LEFT(path, CHAR_LENGTH('/e2e-')) = '/e2e-')");
+    $pdo->exec("DELETE FROM sys_menu WHERE LEFT(path, CHAR_LENGTH('/e2e-')) = '/e2e-'");
     $pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN (SELECT id FROM sys_role WHERE code IN ({$roleIn}))");
     $pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE code IN ({$roleIn}))");
     $pdo->exec("DELETE FROM sys_role WHERE code IN ({$roleIn})");
-    $pdo->exec("DELETE FROM sys_role WHERE code LIKE 'e2e_page_%'");
     $pdo->exec("DELETE FROM sys_role WHERE code = 'e2e_legacy_role'");
     $pdo->exec("UPDATE auth_runtime_state SET state='healthy', tripped_at=NULL WHERE id=1");
     echo "cleaned\n";

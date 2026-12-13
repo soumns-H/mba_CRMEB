@@ -24,14 +24,14 @@ final class UserManagementTest extends BaseTestCase
     /** 只清理本测试类明确前缀的数据，不触碰规范超管角色。 */
     private function cleanupTestData(): void
     {
-        $this->pdo->exec("DELETE FROM auth_pending_op WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'tu_um_%') OR session_id IN (SELECT id FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'tu_um_%'))");
-        $this->pdo->exec("DELETE FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'tu_um_%')");
-        $this->pdo->exec("DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'tu_um_%')");
-        $this->pdo->exec("DELETE FROM sys_user WHERE username LIKE 'tu_um_%'");
-        $this->pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN (SELECT id FROM sys_role WHERE code LIKE 'um_role_%')");
-        $this->pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE code LIKE 'um_role_%')");
-        $this->pdo->exec("DELETE FROM sys_user_role WHERE role_id IN (SELECT id FROM sys_role WHERE code LIKE 'um_role_%')");
-        $this->pdo->exec("DELETE FROM sys_role WHERE code LIKE 'um_role_%'");
+        $this->pdo->exec("DELETE FROM auth_pending_op WHERE user_id IN (SELECT id FROM sys_user WHERE LEFT(username, CHAR_LENGTH('tu_um_')) = 'tu_um_') OR session_id IN (SELECT id FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE LEFT(username, CHAR_LENGTH('tu_um_')) = 'tu_um_'))");
+        $this->pdo->exec("DELETE FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE LEFT(username, CHAR_LENGTH('tu_um_')) = 'tu_um_')");
+        $this->pdo->exec("DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE LEFT(username, CHAR_LENGTH('tu_um_')) = 'tu_um_')");
+        $this->pdo->exec("DELETE FROM sys_user WHERE LEFT(username, CHAR_LENGTH('tu_um_')) = 'tu_um_'");
+        $this->pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN (SELECT id FROM sys_role WHERE LEFT(code, CHAR_LENGTH('um_role_')) = 'um_role_')");
+        $this->pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE LEFT(code, CHAR_LENGTH('um_role_')) = 'um_role_')");
+        $this->pdo->exec("DELETE FROM sys_user_role WHERE role_id IN (SELECT id FROM sys_role WHERE LEFT(code, CHAR_LENGTH('um_role_')) = 'um_role_')");
+        $this->pdo->exec("DELETE FROM sys_role WHERE LEFT(code, CHAR_LENGTH('um_role_')) = 'um_role_'");
     }
 
     private function svc(): UserService
