@@ -50,6 +50,24 @@ function ensureMenu(PDO $pdo, string $path, ?string $parentPath, string $name, s
     return $id;
 }
 
+/** 静态 Fixture 角色：先取旧 ID，清理全部关联，再删除角色。 */
+function cleanupStaticFixtureRoles(PDO $pdo, array $roleCodes): void
+{
+    if ($roleCodes === []) {
+        return;
+    }
+    $in = implode(',', array_map([$pdo, 'quote'], $roleCodes));
+    $ids = array_map('intval', $pdo->query("SELECT id FROM sys_role WHERE code IN ({$in})")->fetchAll(PDO::FETCH_COLUMN));
+    if ($ids === []) {
+        return;
+    }
+    $idIn = implode(',', $ids);
+    $pdo->exec("DELETE FROM sys_user_role WHERE role_id IN ({$idIn})");
+    $pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN ({$idIn})");
+    $pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN ({$idIn})");
+    $pdo->exec("DELETE FROM sys_role WHERE id IN ({$idIn})");
+}
+
 /** 只清理明确由 E2E 动态创建的用户/角色/菜单，幂等。 */
 function cleanupDynamicFixtures(PDO $pdo): void
 {
@@ -133,6 +151,7 @@ if (($argv[1] ?? '') === 'seed') {
     $hash = password_hash($password, PASSWORD_ARGON2ID);
     cleanupDynamicFixtures($pdo);
     cleanupStaticFixtureUsers($pdo, $users);
+    cleanupStaticFixtureRoles($pdo, $roles);
 
     // 超管只允许使用规范 super_admin；基线异常时失败，不得创建替代超管
     $super = $pdo->query("SELECT id,is_super,status FROM sys_role WHERE code='super_admin'")->fetch(PDO::FETCH_ASSOC);
@@ -142,8 +161,7 @@ if (($argv[1] ?? '') === 'seed') {
     }
     $superRole = (int) $super['id'];
 
-    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute(['e2e_limited_role']);
-    $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_limited_role','e2e-limited',0,1)");
+    $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,0,1)')->execute(['e2e_limited_role','e2e-limited']);
     $limitedRole = (int) $pdo->lastInsertId();
 
     // 权限
@@ -197,7 +215,6 @@ if (($argv[1] ?? '') === 'seed') {
 
     // T06-1 角色管理：普通管理员 / 只读查看者
     foreach (['e2e_roles_role' => ['sys.role.read','sys.role.create','sys.role.update','sys.role.bind_permission','sys.role.bind_menu','sys.permission.read'], 'e2e_roles_viewer_role' => ['sys.role.read']] as $rc => $codes) {
-        $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute([$rc]);
         $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('{$rc}','{$rc}',0,1)");
         $rid = (int) $pdo->lastInsertId();
         foreach ($codes as $code) {
@@ -219,11 +236,9 @@ if (($argv[1] ?? '') === 'seed') {
     for ($i = 1; $i <= 22; $i++) {
         $code = 'e2e_page_' . str_pad((string) $i, 2, '0', STR_PAD_LEFT);
         $pageRoles[] = $code;
-        $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute([$code]);
         $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,0,?)')->execute([$code, '分页角色' . $i, $i % 2]);
     }
     $legacyRole = 'e2e_legacy_role';
-    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute([$legacyRole]);
     $pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,0,1)')->execute([$legacyRole, '废弃权限角色']);
     $legacyRid = (int) $pdo->lastInsertId();
     $stmtLegacy = $pdo->prepare('SELECT id FROM sys_permission WHERE code=?');
@@ -237,7 +252,6 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$legacyRid, permId($pdo, 'sys.role.read')]);
 
     // T06-2 用户管理：拥有完整用户管理权限的普通管理员
-    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute(['e2e_users_role']);
     $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_users_role','e2e-users',0,1)");
     $usersRole = (int) $pdo->lastInsertId();
     foreach (['sys.user.read', 'sys.user.create', 'sys.user.update', 'sys.user.disable', 'sys.user.assign_role', 'sys.user.reset_password'] as $code) {
@@ -253,7 +267,6 @@ if (($argv[1] ?? '') === 'seed') {
         'e2e_reset_only_role'  => ['e2e_reset_only', ['sys.user.read', 'sys.user.reset_password']],
     ];
     foreach ($partial as $roleCode => [$userName, $codes]) {
-        $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute([$roleCode]);
         $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('{$roleCode}','{$roleCode}',0,1)");
         $rid = (int) $pdo->lastInsertId();
         foreach ($codes as $code) {
@@ -267,7 +280,6 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_reset_target', $hash, 'E2E 重置目标']);
 
     // 无菜单绑定的角色/用户：前端空菜单状态
-    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute(['e2e_nomenu_role']);
     $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_nomenu_role','e2e-nomenu',0,1)");
     $nomenuRole = (int) $pdo->lastInsertId();
     $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute(['e2e_nomenu']);
@@ -275,7 +287,6 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $nomenuRole]);
 
     // 菜单管理：完整菜单权限（S3-a E2E）
-    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute(['e2e_menus_role']);
     $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_menus_role','e2e-menus',0,1)");
     $menusRole = (int) $pdo->lastInsertId();
     foreach (['sys.menu.read', 'sys.menu.create', 'sys.menu.update', 'sys.menu.delete'] as $code) {
@@ -286,7 +297,6 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $menusRole]);
 
     // 审计日志：只读权限 + 审计菜单（S3-b E2E）
-    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute(['e2e_audit_role']);
     $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_audit_role','e2e-audit',0,1)");
     $auditRole = (int) $pdo->lastInsertId();
     $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$auditRole, permId($pdo, 'sys.audit.read')]);
@@ -298,7 +308,6 @@ if (($argv[1] ?? '') === 'seed') {
 
     // Session 管理：读写管理员、只读用户、真实 Session 目标用户（S3-c E2E）
     foreach ([['e2e_sessions_role', ['sys.session.read', 'sys.session.revoke']], ['e2e_sessions_viewer_role', ['sys.session.read']]] as [$roleCode, $codes]) {
-        $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute([$roleCode]);
         $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('{$roleCode}','{$roleCode}',0,1)");
         $rid = (int) $pdo->lastInsertId();
         foreach ($codes as $code) {
@@ -335,15 +344,10 @@ if (($argv[1] ?? '') === 'seed') {
 if (($argv[1] ?? '') === 'cleanup') {
     cleanupDynamicFixtures($pdo);
     cleanupStaticFixtureUsers($pdo, $users);
-    $in = implode(',', array_map([$pdo, 'quote'], $users));
-    $roleIn = implode(',', array_map([$pdo, 'quote'], $roles));
+    cleanupStaticFixtureRoles($pdo, $roles);
     $pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE LEFT(path, CHAR_LENGTH('/e2e-')) = '/e2e-')");
     $pdo->exec("DELETE FROM sys_menu WHERE LEFT(path, CHAR_LENGTH('/e2e-')) = '/e2e-'");
-    $pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN (SELECT id FROM sys_role WHERE code IN ({$roleIn}))");
-    $pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE code IN ({$roleIn}))");
-    $pdo->exec("DELETE FROM sys_role WHERE code IN ({$roleIn})");
-    $pdo->exec("DELETE FROM sys_role WHERE code = 'e2e_legacy_role'");
-    $pdo->exec("UPDATE auth_runtime_state SET state='healthy', tripped_at=NULL WHERE id=1");
+    $pdo->exec('UPDATE auth_runtime_state SET state=\'healthy\', tripped_at=NULL WHERE id=1');
     echo "cleaned\n";
     exit(0);
 }
