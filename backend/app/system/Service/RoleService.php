@@ -6,6 +6,7 @@ use app\auth\Service\AuditWriter;
 use app\system\Repository\RoleRepository;
 use app\support\ApiException;
 use app\support\ErrorCode;
+use app\support\IntInput;
 use think\facade\Db;
 
 /**
@@ -329,7 +330,7 @@ final class RoleService
 
     private function roleId(string $id): int
     {
-        if (preg_match('/^[1-9][0-9]{0,19}$/', $id) !== 1) {
+        if (preg_match('/^[1-9][0-9]{0,19}$/', $id) !== 1 || !IntInput::fits($id)) {
             throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '角色不存在', 404);
         }
         return (int) $id;
@@ -366,8 +367,8 @@ final class RoleService
         if ($value === '') {
             return $default;
         }
-        if (preg_match('/^[0-9]+$/', $value) !== 1 || (int) $value < 1) {
-            throw $this->invalid($field . ' 必须为正整数');
+        if (preg_match('/^[1-9][0-9]{0,19}$/', $value) !== 1 || !IntInput::fits($value)) {
+            throw $this->invalid($field . ' 必须为正整数且在整数范围内');
         }
         return (int) $value;
     }

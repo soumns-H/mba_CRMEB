@@ -82,7 +82,7 @@ npm run dev          # http://127.0.0.1:5173
 | P1-03b | P1 | 空闲/绝对超时写入 `end_reason='timeout'`，不在 T04 §3.2 九种合法值内（S2-a 已修复，待验收） | `SessionService`、`RefreshService`、`LoginService` | 2 |
 | P2-01 | P2 | 登录成功事务异常统一映射 401，依赖/审计失败应为 503（S2-b 已修复，待验收） | `LoginService` | 2 |
 | P2-02 | P2 | Seeder 无 D24/D26 的 1062/1213 重试协调（S2-c 已实施，待审查） | `database/seeds/*` | 2 |
-| P2-03 | P2 | Role/Audit 数字入参未做 `PHP_INT_MAX` 边界比较 | `RoleService`、`AuditQueryService` | B |
+| P2-03 | P2 | Role/Audit 数字入参未做 `PHP_INT_MAX` 边界比较（S2-d 已修复，待验收） | `RoleService`、`AuditQueryService` | 2 |
 | — | 待决 | 管理员 Session 列表 API 与 `sys.session.read` 路由缺失 | 后端 | E |
 | — | 待决 | 生产配置、部署、备份、CI 未形成交付 | 全仓 | G |
 

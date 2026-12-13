@@ -5,6 +5,7 @@ namespace app\auth\Service;
 use app\auth\Repository\AuditRepository;
 use app\support\ApiException;
 use app\support\ErrorCode;
+use app\support\IntInput;
 
 /**
  * 审计查询（T04 §7.7 / §10.3）。
@@ -87,7 +88,7 @@ final class AuditQueryService
 
         $actor = $this->scalarString($q['actor_user_id'] ?? null);
         if ($actor !== null) {
-            if (preg_match('/^[1-9][0-9]{0,19}$/', $actor) !== 1) {
+            if (preg_match('/^[1-9][0-9]{0,19}$/', $actor) !== 1 || !IntInput::fits($actor)) {
                 throw $this->invalid('actor_user_id 非法');
             }
             $filters['actor_user_id'] = (int) $actor;
@@ -156,7 +157,7 @@ final class AuditQueryService
         if ($value === null || $value === '') {
             return $default;
         }
-        if (!is_string($value) || preg_match('/^[0-9]+$/', $value) !== 1) {
+        if (!is_string($value) || preg_match('/^[1-9][0-9]{0,19}$/', $value) !== 1 || !IntInput::fits($value)) {
             throw $this->invalid('分页参数非法');
         }
         $n = (int) $value;
