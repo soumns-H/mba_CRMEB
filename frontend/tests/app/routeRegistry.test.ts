@@ -3,8 +3,10 @@ import type { MenuNode } from '../../src/shared/auth/authApi'
 import {
   ROUTE_REGISTRY,
   buildMenuNav,
+  buildMenuNavDetailed,
   findRouteByComponent,
   findRouteByPath,
+  isNavGroup,
 } from '../../src/app/routeRegistry'
 
 function menu(overrides: Partial<MenuNode>): MenuNode {
@@ -99,5 +101,83 @@ describe('routeRegistry', () => {
 
   it('空菜单返回空导航', () => {
     expect(buildMenuNav([])).toEqual([])
+  })
+
+  it('递归解析三级目录（目录 → 目录 → 页面）', () => {
+    const nav = buildMenuNav([
+      menu({
+        id: 'root',
+        type: 'directory',
+        name: '系统管理',
+        path: '/system',
+        component: '',
+        children: [
+          menu({
+            id: 'sub',
+            type: 'directory',
+            name: '二级目录',
+            path: '/system/sub',
+            component: '',
+            children: [
+              menu({ id: 'page', name: '用户页面', path: '/system/users', component: 'system/users' }),
+            ],
+          }),
+        ],
+      }),
+    ])
+
+    expect(nav).toHaveLength(1)
+    const sub = nav[0]?.children[0]
+    expect(sub && isNavGroup(sub)).toBe(true)
+    if (sub && isNavGroup(sub)) {
+      expect(sub.title).toBe('二级目录')
+      expect(sub.children[0]).toMatchObject({ path: '/system/users', title: '用户页面' })
+    }
+  })
+
+  it('父目录无合法子节点时整棵子树隐藏', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const nav = buildMenuNav([
+      menu({
+        id: 'root',
+        type: 'directory',
+        name: '系统管理',
+        path: '/system',
+        component: '',
+        children: [
+          menu({ id: 'bad', type: 'directory', name: '空目录', path: '/system/empty', component: '', children: [] }),
+        ],
+      }),
+    ])
+    expect(nav).toEqual([])
+    warn.mockRestore()
+  })
+
+  it('重复 path 去重并记录诊断', () => {
+    const result = buildMenuNavDetailed([
+      menu({ id: 'a', path: '/system/users', component: 'system/users' }),
+      menu({ id: 'b', path: '/system/users', component: 'system/users', name: '重复' }),
+    ])
+    expect(result.items).toHaveLength(1)
+    expect(result.skipped).toEqual([{ id: 'b', path: '/system/users', reason: 'duplicate' }])
+  })
+
+  it('未知组件与未知类型记录诊断', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const result = buildMenuNavDetailed([
+      menu({ id: 'bad', path: '/x', component: 'system/unknown' }),
+      menu({ id: 'odd', type: 'button', path: '/y', component: '' }),
+    ])
+    expect(result.items).toEqual([])
+    expect(result.skipped.map((s) => s.reason)).toEqual(['unmapped', 'unknown_type'])
+    warn.mockRestore()
+  })
+
+  it('children 非法时标记 malformed 并跳过', () => {
+    const malformed = menu({ id: 'm', type: 'directory', path: '/m', component: '' })
+    ;(malformed as unknown as { children: unknown }).children = null
+    const result = buildMenuNavDetailed([malformed])
+    expect(result.items).toEqual([])
+    expect(result.skipped[0]?.reason).toBe('malformed')
   })
 })

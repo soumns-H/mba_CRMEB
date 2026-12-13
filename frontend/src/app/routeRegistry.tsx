@@ -70,47 +70,88 @@ export interface NavLeaf {
 export interface NavGroup {
   id: string
   title: string
-  children: NavLeaf[]
+  children: NavNode[]
 }
 
-function resolveLeaf(node: MenuNode): NavLeaf | null {
+export type NavNode = NavLeaf | NavGroup
+
+export interface NavSkipped {
+  id: string
+  path: string
+  reason: 'unmapped' | 'unknown_type' | 'duplicate' | 'malformed'
+}
+
+export interface NavBuildResult {
+  items: NavGroup[]
+  skipped: NavSkipped[]
+}
+
+export function isNavGroup(node: NavNode): node is NavGroup {
+  return 'children' in node
+}
+
+function resolveLeaf(node: MenuNode, seen: Set<string>, skipped: NavSkipped[]): NavLeaf | null {
   const entry = findRouteByComponent(node.component)
   if (entry === null || entry.path !== node.path) {
     console.warn('[menu] unmapped menu skipped', { component: node.component, path: node.path })
+    skipped.push({ id: node.id, path: node.path, reason: 'unmapped' })
     return null
   }
+  if (seen.has(entry.path)) {
+    skipped.push({ id: node.id, path: node.path, reason: 'duplicate' })
+    return null
+  }
+  seen.add(entry.path)
   return { id: node.id, title: node.name, path: entry.path }
 }
 
-/**
- * 菜单树 → 导航分组（directory 不可点击；未知/不一致的 component 安全跳过）。
- * 空目录不渲染。
- */
-export function buildMenuNav(menus: MenuNode[]): NavGroup[] {
-  const groups: NavGroup[] = []
-
-  for (const node of menus) {
-    if (node.type === 'menu') {
-      const leaf = resolveLeaf(node)
-      if (leaf !== null) {
-        groups.push({ id: node.id, title: node.name, children: [leaf] })
-      }
-      continue
-    }
-
-    if (node.type !== 'directory') {
-      console.warn('[menu] unknown node type skipped', { type: node.type, path: node.path })
-      continue
-    }
-
-    const children = node.children
-      .map(resolveLeaf)
-      .filter((leaf): leaf is NavLeaf => leaf !== null)
-
-    if (children.length > 0) {
-      groups.push({ id: node.id, title: node.name, children })
-    }
+function resolveNode(node: MenuNode, seen: Set<string>, skipped: NavSkipped[]): NavNode | null {
+  if (node.type === 'menu') {
+    return resolveLeaf(node, seen, skipped)
+  }
+  if (node.type !== 'directory') {
+    console.warn('[menu] unknown node type skipped', { type: node.type, path: node.path })
+    skipped.push({ id: node.id, path: node.path, reason: 'unknown_type' })
+    return null
+  }
+  if (!Array.isArray(node.children)) {
+    skipped.push({ id: node.id, path: node.path, reason: 'malformed' })
+    return null
   }
 
-  return groups
+  const children = node.children
+    .map((child) => resolveNode(child, seen, skipped))
+    .filter((child): child is NavNode => child !== null)
+
+  if (children.length === 0) {
+    return null
+  }
+  return { id: node.id, title: node.name, children }
+}
+
+/** 递归解析菜单树；目录不可点击，父级无合法子节点时整棵子树不渲染。 */
+export function buildMenuNavDetailed(menus: MenuNode[]): NavBuildResult {
+  if (!Array.isArray(menus)) {
+    return { items: [], skipped: [] }
+  }
+  const seen = new Set<string>()
+  const skipped: NavSkipped[] = []
+  const items: NavGroup[] = []
+
+  for (const node of menus) {
+    const resolved = resolveNode(node, seen, skipped)
+    if (resolved === null) {
+      continue
+    }
+    // 顶层可能是单个页面（后端允许），包装为单页分组；目录直接成组
+    items.push(isNavGroup(resolved)
+      ? resolved
+      : { id: resolved.id, title: resolved.title, children: [resolved] })
+  }
+
+  return { items, skipped }
+}
+
+export function buildMenuNav(menus: MenuNode[]): NavGroup[] {
+  return buildMenuNavDetailed(menus).items
 }

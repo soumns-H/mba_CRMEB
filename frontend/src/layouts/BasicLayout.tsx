@@ -1,12 +1,32 @@
 import { Link, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '../shared/auth/authContext'
-import { buildMenuNav } from '../app/routeRegistry'
+import { buildMenuNavDetailed, isNavGroup, type NavNode } from '../app/routeRegistry'
 
-/** 基础布局：顶栏（用户/退出）+ 注册表映射后的菜单 + 主内容区。 */
+/** 基础布局：顶栏（用户/退出）+ 递归菜单 + 主内容区。 */
 export default function BasicLayout() {
   const { user, menus, logout } = useAuth()
   const navigate = useNavigate()
-  const groups = buildMenuNav(menus)
+  const nav = buildMenuNavDetailed(menus)
+  const groups = nav.items
+
+  function renderNodes(nodes: NavNode[], depth: number) {
+    return (
+      <ul className={depth > 0 ? 'app-menu-sub' : undefined}>
+        {nodes.map((node) => (
+          isNavGroup(node) ? (
+            <li className="app-menu-subgroup" key={node.id}>
+              <p className="app-menu-subtitle">{node.title}</p>
+              {renderNodes(node.children, depth + 1)}
+            </li>
+          ) : (
+            <li key={node.id}>
+              <Link to={node.path}>{node.title}</Link>
+            </li>
+          )
+        ))}
+      </ul>
+    )
+  }
 
   async function onLogout() {
     await logout()
@@ -29,19 +49,22 @@ export default function BasicLayout() {
         <aside className="app-sidebar">
           <p className="app-sidebar-title">导航</p>
           {groups.length === 0 ? (
-            <p className="app-sidebar-hint">暂无可用菜单</p>
+            <div className="app-sidebar-hint" role="status">
+              {menus.length === 0 ? (
+                <p>暂无已授权菜单，请联系管理员为账号绑定菜单</p>
+              ) : (
+                <p>菜单数据无法映射到已注册页面，请联系管理员检查菜单配置</p>
+              )}
+              {nav.skipped.length > 0 && (
+                <p className="app-sidebar-diag">已忽略 {nav.skipped.length} 个无效菜单项</p>
+              )}
+            </div>
           ) : (
-            <nav className="app-menu">
+            <nav className="app-menu" aria-label="主菜单">
               {groups.map((group) => (
                 <div className="app-menu-group" key={group.id}>
                   <p className="app-menu-title">{group.title}</p>
-                  <ul>
-                    {group.children.map((leaf) => (
-                      <li key={leaf.id}>
-                        <Link to={leaf.path}>{leaf.title}</Link>
-                      </li>
-                    ))}
-                  </ul>
+                  {renderNodes(group.children, 0)}
                 </div>
               ))}
             </nav>

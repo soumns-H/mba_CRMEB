@@ -25,6 +25,19 @@ test('超管看到完整系统菜单并可进入占位页', async ({ page }) => 
   await page.getByRole('link', { name: '角色管理' }).click()
   await expect(page).toHaveURL(/\/system\/roles$/)
   await expect(page.getByRole('heading', { name: '角色管理' })).toBeVisible()
+
+  // 刷新后菜单仍从 /auth/me 恢复
+  await page.reload()
+  await expect(page.getByRole('button', { name: '退出' })).toBeVisible()
+  for (const name of ['用户管理', '角色管理', '菜单管理', '权限清单']) {
+    await expect(page.getByRole('link', { name })).toBeVisible()
+  }
+})
+
+test('已登录但未绑定菜单时显示明确的空状态', async ({ page }) => {
+  await login(page, 'e2e_nomenu', 'E2e-Pass-2026!')
+  await expect(page.getByText('暂无已授权菜单，请联系管理员为账号绑定菜单')).toBeVisible()
+  await expect(page.getByRole('link', { name: '用户管理' })).toHaveCount(0)
 })
 
 test('受限用户菜单只显示已授权项，直接访问受限页面被拒绝', async ({ page }) => {

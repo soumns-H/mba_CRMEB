@@ -14,8 +14,8 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'ms_test') {
 }
 
 $password = 'E2e-Pass-2026!';
-$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users', 'e2e_create_only', 'e2e_reset_only', 'e2e_reset_target'];
-$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role', 'e2e_create_only_role', 'e2e_reset_only_role'];
+$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users', 'e2e_create_only', 'e2e_reset_only', 'e2e_reset_target', 'e2e_nomenu'];
+$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role', 'e2e_create_only_role', 'e2e_reset_only_role', 'e2e_nomenu_role'];
 
 function permId(PDO $pdo, string $code): int
 {
@@ -213,6 +213,14 @@ if (($argv[1] ?? '') === 'seed') {
     }
     $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute(['e2e_reset_target']);
     $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_reset_target', $hash, 'E2E 重置目标']);
+
+    // 无菜单绑定的角色/用户：前端空菜单状态
+    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute(['e2e_nomenu_role']);
+    $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_nomenu_role','e2e-nomenu',0,1)");
+    $nomenuRole = (int) $pdo->lastInsertId();
+    $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute(['e2e_nomenu']);
+    $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_nomenu', $hash, '无菜单用户']);
+    $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $nomenuRole]);
 
     echo json_encode([
         'password' => $password,
