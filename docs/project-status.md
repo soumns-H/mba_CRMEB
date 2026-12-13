@@ -75,7 +75,8 @@ npm run dev          # http://127.0.0.1:5173
 
 | 编号 | 级别 | 问题 | 位置 | 处理阶段 |
 |---|---|---|---|---|
-| P1-01 | P1 | 前端导航只解析两层，三级目录下的页面被跳过 | `routeRegistry.tsx` `buildMenuNav()` | B |
+| P0-01 | P0 | `/system` 菜单自引用形成环，`MenuResolver` 返回空树，导航不可用（本地开发库已证实） | `sys_menu` 数据 / `MenuResolver` | 1 |
+| P1-01 | P1 | 前端导航只解析两层，三级目录下的页面被跳过 | `routeRegistry.tsx` `buildMenuNav()` | 1 |
 | P1-02 | P1 | `SysMenuSeeder` 覆盖管理员调整的 `parent_id`，违反 T03 D21 | `SysMenuSeeder::ensure()` | B |
 | P1-03 | P1 | Session 空闲判断用 `>` 且每个请求 `touch()`，与 T04 的 `>=`/仅 Refresh 更新不一致 | `SessionService::validate()` | B |
 | P1-03b | P1 | 空闲/绝对超时写入 `end_reason='timeout'`，不在 T04 §3.2 九种合法值内 | `SessionService`、`RefreshService` | B（需确认映射） |
@@ -91,13 +92,13 @@ npm run dev          # http://127.0.0.1:5173
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| A | 状态同步与整改设计（本文档） | 文档已交付，待最终验收 |
-| B | 跨层与认证一致性修复（P1/P2） | 待授权 |
-| C | T06-3-FE 菜单管理（先设计评审） | 暂停 |
-| D | T06-4 审计日志前端 | 未开始 |
-| E | 管理员 Session 管理 | 未开始 |
-| F | T06 系统管理整体验收 | 未开始 |
-| G | T07 稳定性与部署交付 | 未开始 |
+| 0 | V1.0 全仓盘点与路线图（[盘点](v1.0-repository-inventory.md) / [路线图](v1.0-complete-project-roadmap.md)） | 文档已交付，待评审 |
+| A | 状态同步与整改设计（本文档） | 已关闭（`def322e`） |
+| 1 | 系统可用性恢复（导航/数据/两级→三级） | 待授权 |
+| 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 待授权 |
+| 3 | 系统管理功能补齐（菜单/审计/Session） | 未开始 |
+| 4 | 全系统集成验收 | 未开始 |
+| 5 | V1.0 稳定性与交付 | 未开始 |
 
 ## 7. 结论
 
