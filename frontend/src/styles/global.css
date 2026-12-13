@@ -375,3 +375,11 @@ code {
 .menu-table td { vertical-align: middle; }
 .tree-toggle { border: 0; background: transparent; cursor: pointer; width: 18px; padding: 0; margin-right: 2px; color: #4b5563; }
 .tree-toggle-placeholder { display: inline-block; width: 18px; }
+/* 审计日志 */
+.audit-filters { flex-wrap: wrap; align-items: flex-end; }
+.audit-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.audit-field input { min-width: 160px; }
+.table-scroll { width: 100%; overflow-x: auto; }
+.audit-table { min-width: 1280px; }
+.audit-table td, .audit-table th { white-space: nowrap; }
+.audit-table .meta-json { max-width: 360px; white-space: pre-wrap; word-break: break-word; }

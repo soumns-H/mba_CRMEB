@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { MenuNode } from '../shared/auth/authApi'
 import SystemHomePage from '../pages/system/SystemHomePage'
+import SystemAuditPage from '../pages/system/SystemAuditPage'
 import SystemMenusPage from '../pages/system/SystemMenusPage'
 import SystemPermissionsPage from '../pages/system/SystemPermissionsPage'
 import SystemRolesPage from '../pages/system/SystemRolesPage'
@@ -47,6 +48,13 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
     permission: 'sys.permission.read',
     title: '权限清单',
     element: <SystemPermissionsPage />,
+  },
+  {
+    component: 'system/audit',
+    path: '/system/audit',
+    permission: 'sys.audit.read',
+    title: '审计日志',
+    element: <SystemAuditPage />,
   },
 ]
 

@@ -24,6 +24,10 @@ return [
             'path'  => '/system/permissions',
             'label' => '权限清单',
         ],
+        'system/audit' => [
+            'path'  => '/system/audit',
+            'label' => '审计日志',
+        ],
     ],
 
     /** SysMenuSeeder 管理的基础菜单：运营界面不可硬删除，只能停用/隐藏 */
@@ -33,5 +37,6 @@ return [
         '/system/roles',
         '/system/menus',
         '/system/permissions',
+        '/system/audit',
     ],
 ];

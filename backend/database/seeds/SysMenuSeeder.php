@@ -33,12 +33,13 @@ class SysMenuSeeder extends Seeder
             ['角色管理', '/system/roles', 'system/roles', 'roles', 'sys.role.read', 2],
             ['菜单管理', '/system/menus', 'system/menus', 'menus', 'sys.menu.read', 3],
             ['权限清单', '/system/permissions', 'system/permissions', 'permissions', 'sys.permission.read', 4],
+            ['审计日志', '/system/audit', 'system/audit', 'audit', 'sys.audit.read', 5],
         ];
 
         foreach ($children as $c) {
             $this->ensure('menu', $c[0], $c[1], $c[2], $c[3], $c[4], $root, $c[5]);
         }
-        $this->messages[] = '  [menu] ensured 5 menus';
+        $this->messages[] = '  [menu] ensured 6 menus';
 
         return $this->messages;
     }

@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-13 |
-| 基线提交 | `b737429`（S3-a 之前的功能基线） |
+| 基线提交 | `6d4c182`（S3-b 之前的功能基线） |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -55,7 +55,7 @@ npm run dev          # http://127.0.0.1:5173
 | 角色管理 | 已实现/已关闭 | `pages/system/SystemRolesPage.tsx` |
 | 权限清单 | 已实现 | `pages/system/SystemPermissionsPage.tsx` |
 | 菜单管理 | 已实现（S3-a：树表、创建、编辑、启停、删除） | `pages/system/SystemMenusPage.tsx` |
-| 审计日志查询 | **未实现**（无 `audit.ts` / 页面） | — |
+| 审计日志查询 | 已实现（S3-b：只读页面、过滤、分页） | `pages/system/SystemAuditPage.tsx` |
 | Session 管理 | **未实现** | — |
 
 ## 4. 测试进度
@@ -95,11 +95,11 @@ npm run dev          # http://127.0.0.1:5173
 | 0 | V1.0 全仓盘点与路线图（[盘点](v1.0-repository-inventory.md) / [路线图](v1.0-complete-project-roadmap.md)） | 文档已交付，待评审 |
 | A | 状态同步与整改设计（本文档） | 已关闭（`def322e`） |
 | 1 | 系统可用性恢复（导航/数据/两级→三级） | 待授权 |
-| 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 待授权 |
-| 3 | 系统管理功能补齐（菜单/审计/Session） | 未开始 |
+| 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 已关闭 |
+| 3 | 系统管理功能补齐（菜单/审计/Session） | S3-a 已关闭；S3-b 实施完成待审；S3-c 未开始 |
 | 4 | 全系统集成验收 | 未开始 |
 | 5 | V1.0 稳定性与交付 | 未开始 |
 
 ## 7. 结论
 
-后端管理能力已基本闭合，前端尚缺菜单/审计/Session 三个界面；当前优先事项是修复 P1 一致性缺陷并同步文档，而不是继续扩展模块。
+后端管理能力已基本闭合，前端已补齐菜单与审计页面；当前剩余管理员 Session 列表（S3-c）与历史文档同步。

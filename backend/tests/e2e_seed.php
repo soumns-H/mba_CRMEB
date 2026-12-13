@@ -14,8 +14,8 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'ms_test') {
 }
 
 $password = 'E2e-Pass-2026!';
-$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users', 'e2e_create_only', 'e2e_reset_only', 'e2e_reset_target', 'e2e_nomenu', 'e2e_menus'];
-$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role', 'e2e_create_only_role', 'e2e_reset_only_role', 'e2e_nomenu_role', 'e2e_menus_role'];
+$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users', 'e2e_create_only', 'e2e_reset_only', 'e2e_reset_target', 'e2e_nomenu', 'e2e_menus', 'e2e_audit'];
+$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role', 'e2e_create_only_role', 'e2e_reset_only_role', 'e2e_nomenu_role', 'e2e_menus_role', 'e2e_audit_role'];
 
 function permId(PDO $pdo, string $code): int
 {
@@ -105,7 +105,7 @@ if (($argv[1] ?? '') === 'seed') {
 
     // 超管菜单节点带 permission_code，需要对应权限码才能通过菜单过滤
     $stmtPerm = $pdo->prepare('INSERT IGNORE INTO sys_role_permission (role_id,permission_id) VALUES (?,?)');
-    foreach (['sys.user.read', 'sys.role.read', 'sys.menu.read', 'sys.permission.read'] as $c) {
+    foreach (['sys.user.read', 'sys.role.read', 'sys.menu.read', 'sys.permission.read', 'sys.audit.read'] as $c) {
         $stmtPerm->execute([$superRole, permId($pdo, $c)]);
     }
 
@@ -115,10 +115,11 @@ if (($argv[1] ?? '') === 'seed') {
     $mRoles = ensureMenu($pdo, '/system/roles', '/system', '角色管理', 'system/roles', 'sys.role.read', 2);
     $mMenus = ensureMenu($pdo, '/system/menus', '/system', '菜单管理', 'system/menus', 'sys.menu.read', 3);
     $mPerms = ensureMenu($pdo, '/system/permissions', '/system', '权限清单', 'system/permissions', 'sys.permission.read', 4);
+    $mAudit = ensureMenu($pdo, '/system/audit', '/system', '审计日志', 'system/audit', 'sys.audit.read', 5);
 
     // 绑定菜单：超管全部；受限角色只绑定根 + 用户管理
     $stmt = $pdo->prepare('INSERT IGNORE INTO sys_role_menu (role_id,menu_id) VALUES (?,?)');
-    foreach ([$root, $mUsers, $mRoles, $mMenus, $mPerms] as $mid) {
+    foreach ([$root, $mUsers, $mRoles, $mMenus, $mPerms, $mAudit] as $mid) {
         $stmt->execute([$superRole, $mid]);
     }
     foreach ([$root, $mUsers] as $mid) {
@@ -232,6 +233,17 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute(['e2e_menus']);
     $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_menus', $hash, 'E2E 菜单管理员']);
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $menusRole]);
+
+    // 审计日志：只读权限 + 审计菜单（S3-b E2E）
+    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute(['e2e_audit_role']);
+    $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_audit_role','e2e-audit',0,1)");
+    $auditRole = (int) $pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$auditRole, permId($pdo, 'sys.audit.read')]);
+    $pdo->prepare('INSERT IGNORE INTO sys_role_menu (role_id,menu_id) VALUES (?,?)')->execute([$auditRole, $root]);
+    $pdo->prepare('INSERT IGNORE INTO sys_role_menu (role_id,menu_id) VALUES (?,?)')->execute([$auditRole, $mAudit]);
+    $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute(['e2e_audit']);
+    $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_audit', $hash, 'E2E 审计只读']);
+    $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $auditRole]);
 
     echo json_encode([
         'password' => $password,
