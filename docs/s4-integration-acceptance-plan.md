@@ -233,12 +233,14 @@ S4-0、S4-1a 已关闭；S4-1b 实施中；S4-1c 与阶段 5 未启动。S4-0 �
 |---|---|
 | 功能基线 | `d715e63` |
 | 实施提交 | `3af462d` |
+| 刷新结果修正 | `7a1fb18` |
 | 状态 | 实施完成，待独立复核 |
 | 后续 | S4-1c 未启动 |
 
 ### 8.1 实现
 
-- 新增 `shared/auth/refreshAfterWrite.ts`：包装现有 `useAuth().reload()`，reload 失败只告警、不反向判定写操作失败；
+- 新增 `shared/auth/refreshAfterWrite.ts`：包装现有 `useAuth().reload()`，reload 抛出异常或正常结束但返回 false 均告警并返回 false，不反向判定写操作失败；
+- `AuthContext.reload()` 改为 `Promise<boolean>`；`AuthProvider` 通过 `reloadAuthWithResult()` 在 Store.reload 完成后读取快照，只有 `authenticated` 才返回 true；未修改 authStore 内部状态机；
 - `SystemMenusPage`：创建/编辑/启停/删除成功后调用一次 `reload()`，随后刷新本页列表并展示成功；
 - `SystemRolesPage`：角色启停、权限绑定、菜单绑定成功后调用一次 `reload()`；创建角色/改名称不调用；
 - 权限/菜单绑定在 API 成功提交后、`detailSeq` 旧请求判断前执行 reload，避免详情请求序号变化跳过认证刷新；
@@ -258,7 +260,7 @@ S4-0、S4-1a 已关闭；S4-1b 实施中；S4-1c 与阶段 5 未启动。S4-0 �
 
 | 项 | 结果 |
 |---|---|
-| 前端 Vitest | **24 files / 152 tests 通过** |
+| 前端 Vitest | **25 files / 156 tests 通过**（含 reload false、reject、Store error/anonymous 快照） |
 | TypeScript / ESLint / Build | 通过；0 errors 0 warnings；✓ |
 | S4-1b Playwright | **3 / 3 通过** |
 | 后端全量 PHPUnit | **218 tests / 1038 assertions 通过** |

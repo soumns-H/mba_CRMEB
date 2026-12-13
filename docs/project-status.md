@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-13 |
-| 基线提交 | 功能 `d715e63`；S4-0 前文档 `b459c46`；S4-0 记录 `857597b`；S4-1a 实施 `fc4b265`；补充 `985bef4`、`863d2bf`；S4-1b `3af462d` |
+| 基线提交 | 功能 `d715e63`；S4-0 前文档 `b459c46`；S4-0 记录 `857597b`；S4-1a 实施 `fc4b265`；补充 `985bef4`、`863d2bf`；S4-1b `3af462d` + `7a1fb18` |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -70,9 +70,9 @@ npm run dev          # http://127.0.0.1:5173
 | S4-1a 前端 | Vitest 23 files / 150 tests；TS/Lint/Build 通过 | `985bef4`，DSH 本地执行 |
 | S4-1a Playwright | roles/users/menus **13/13 通过** | 真实后端 + `ms_test`，`985bef4` |
 | S4-1a 隔离验证 | seed 连续三次：静态角色 11、role_permission 26、role_menu 8、user_role 11 稳定，孤立关联 0；字面前缀反例保留；cleanup 两次幂等；`super_admin` 稳定 | DSH 本地执行（`863d2bf`） |
-| S4-1b 前端 | Vitest **24 files / 152 tests 通过**；TS/Lint/Build 通过 | `3af462d`，DSH 本地执行 |
-| S4-1b Playwright | 菜单重命名/启停、自身角色权限、自身角色菜单绑定 **3/3 通过** | 真实后端 + `ms_test`，`3af462d` |
-| S4-1b 后端回归 | `OK (218 tests, 1038 assertions)` | `3af462d`，DSH 本地执行 |
+| S4-1b 前端 | Vitest **25 files / 156 tests 通过**；TS/Lint/Build 通过 | `7a1fb18`，DSH 本地执行 |
+| S4-1b Playwright | 菜单重命名/启停、自身角色权限、自身角色菜单绑定 **3/3 通过** | 真实后端 + `ms_test`，`7a1fb18` |
+| S4-1b 后端回归 | `OK (218 tests, 1038 assertions)` | `7a1fb18`，DSH 本地执行 |
 | AdminSessionQueryTest | `5 tests / 39 assertions` | `d715e63`，DSH 本地执行 |
 | MenuSeederTest | `5 tests / 39 assertions` | `d715e63`（7 菜单：1 目录 + 6 页面） |
 | HTTP Session Smoke | `13/13` | `d715e63`，`tests/http_admin_session_smoke.php` |
@@ -111,9 +111,9 @@ npm run dev          # http://127.0.0.1:5173
 | 1 | 系统可用性恢复（导航/数据/两级→三级） | 已关闭 |
 | 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 已关闭 |
 | 3 | 系统管理功能补齐（菜单/审计/Session） | 已关闭（S3-a `6d4c182`；S3-b `339b7ce`；S3-c `d715e63`） |
-| 4 | 全系统集成验收 | S4-0、S4-1a 已关闭；**S4-1b 实施完成待复核**；S4-1c/S4-2–S4-5 未启动 |
+| 4 | 全系统集成验收 | S4-0、S4-1a 已关闭；**S4-1b 实施完成待复核（`7a1fb18`）**；S4-1c/S4-2–S4-5 未启动 |
 | 5 | V1.0 稳定性与交付 | 未开始 |
 
 ## 7. 结论
 
-后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 1/2/3 全部关闭。阶段 4 的 **S4-0、S4-1a 已关闭**；**S4-1b 实施完成，待复核**；S4-1c/S4-2–S4-5、阶段 5 未启动。S4-0 历史 Playwright 保持 **28 passed / 5 failed**；S4-1a 定向 13/13；S4-1b 专项 3/3。
+后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 1/2/3 全部关闭。阶段 4 的 **S4-0、S4-1a 已关闭**；**S4-1b 实施完成（含 `7a1fb18` 刷新结果修正），待复核**；S4-1c/S4-2–S4-5、阶段 5 未启动。S4-0 历史 Playwright 保持 **28 passed / 5 failed**；S4-1a 定向 13/13；S4-1b 专项 3/3。
