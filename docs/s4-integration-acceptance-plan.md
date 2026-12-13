@@ -25,7 +25,11 @@
 - `e2e_recover.php` 同样守卫 `ms_test`，只把 `auth_runtime_state` 的 `tripped_at` 回拨并调用 `auth:audit-recover`；
 - PHPUnit `BaseTestCase` 对数据库/Redis 隔离有断言；本轮后端全量通过。
 
-**已发现环境隔离风险（P2）**：测试会留下额外角色（如 `um_role_super_*`、动态 `e2e_ui_*`），并使 `super_admin.is_super` 被置 0；共享 `ms_test` 未在每轮前归一化，导致后续 Smoke/E2E 对数据历史敏感。
+**已发现环境隔离风险（P2）**：
+
+1. 测试会留下额外角色，包括 `um_role_super_*` 与动态 `e2e_ui_*`，造成共享测试库数据累积。
+2. 本轮另观察到 `super_admin.is_super=0` 状态异常，但**根因尚未确认**，暂不归因于任何具体测试或代码。
+3. 共享 `ms_test` 未在每轮测试前归一化，可能使后续 Smoke/E2E 对数据历史敏感。
 
 ## 2. 本轮实际执行结果
 
