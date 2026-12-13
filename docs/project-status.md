@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-13 |
-| 基线提交 | 功能 `d715e63`；S4-0 前文档 `b459c46`；S4-0 记录 `857597b`；S4-1a 实施 `fc4b265`；补充 `985bef4`、`863d2bf`；S4-1b 实施 `3af462d`、修复 `7a1fb18`、关闭 `e497e47`；S4-1c `4faebe2` |
+| 基线提交 | 功能 `d715e63`；S4-0 前文档 `b459c46`；S4-0 记录 `857597b`；S4-1a 实施 `fc4b265`；补充 `985bef4`、`863d2bf`；S4-1b 实施 `3af462d`、修复 `7a1fb18`、关闭 `e497e47`；S4-1c `4faebe2`、补充 `77ca604` |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -73,9 +73,10 @@ npm run dev          # http://127.0.0.1:5173
 | S4-1b 前端 | Vitest **25 files / 156 tests 通过**；TS/Lint/Build 通过 | `7a1fb18`，DSH 本地执行 |
 | S4-1b Playwright | 菜单重命名/启停、自身角色权限、自身角色菜单绑定 **3/3 通过** | 真实后端 + `ms_test`，`7a1fb18` |
 | S4-1b 后端回归 | `OK (218 tests, 1038 assertions)` | `7a1fb18`，DSH 本地执行 |
-| S4-1c Playwright | 独立 Context 多角色并集/移除/恢复 2/2；S4-1b 回归 3/3 | 真实后端 + `ms_test`，`4faebe2` |
-| S4-1c 后端回归 | `OK (218 tests, 1039 assertions)` | `4faebe2`，DSH 本地执行 |
-| S4-1c Fixture | seed/cleanup 连续幂等；S4-1c/E2E 用户角色、孤立 Session/关联 = 0；`super_admin` 3730 稳定 | DSH 本地执行 |
+| S4-1c Playwright | 独立 Context 多角色并集/移除/恢复 2/2；S4-1b 回归 3/3 | 真实后端 + `ms_test`，`77ca604` |
+| S4-1c 超管边界 | 精确移除/恢复 super_admin 的 `sys.role.bind_permission`；GET 200 / 普通 403 / 匿名与无效 Token 401；POST 非 GET 方法 404 | `77ca604`，DSH 本地执行 |
+| S4-1c 后端回归 | `OK (218 tests, 1038 assertions)` | `77ca604`，DSH 本地执行 |
+| S4-1c Fixture | seed/cleanup 连续幂等；S4-1c/E2E 用户角色、孤立 Session/关联 = 0；`super_admin` 3730 与权限关联恢复 | DSH 本地执行 |
 | AdminSessionQueryTest | `5 tests / 39 assertions` | `d715e63`，DSH 本地执行 |
 | MenuSeederTest | `5 tests / 39 assertions` | `d715e63`（7 菜单：1 目录 + 6 页面） |
 | HTTP Session Smoke | `13/13` | `d715e63`，`tests/http_admin_session_smoke.php` |
@@ -114,7 +115,7 @@ npm run dev          # http://127.0.0.1:5173
 | 1 | 系统可用性恢复（导航/数据/两级→三级） | 已关闭 |
 | 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 已关闭 |
 | 3 | 系统管理功能补齐（菜单/审计/Session） | 已关闭（S3-a `6d4c182`；S3-b `339b7ce`；S3-c `d715e63`） |
-| 4 | 全系统集成验收 | S4-0、S4-1a、**S4-1b 已关闭**；**S4-1c 实施完成待复核（`4faebe2`）**；S4-2–S4-5 未启动 |
+| 4 | 全系统集成验收 | S4-0、S4-1a、**S4-1b 已关闭**；**S4-1c 实施完成待复核（`77ca604`）**；S4-2–S4-5 未启动 |
 | 5 | V1.0 稳定性与交付 | 未开始 |
 
 ## 7. 结论

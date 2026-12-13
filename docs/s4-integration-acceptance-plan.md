@@ -278,6 +278,7 @@ S4-0、S4-1a、S4-1b 已关闭；S4-1c 实施完成待复核；S4-2–S4-5 与�
 |---|---|
 | 功能基线 | `d715e63` |
 | 实施提交 | `4faebe2` |
+| 补充提交 | `77ca604` |
 | 状态 | 实施完成，待独立复核 |
 | 后续 | S4-2 未启动 |
 
@@ -308,14 +309,18 @@ Fixtures 纳入静态用户/角色名单；seed 先按旧用户 ID/角色 ID 清
 
 ### 9.3 超管边界
 
-选择已声明权限 `GET /system/role-permission-options`（需 `sys.role.bind_permission`），规范 `super_admin` 未显式绑定该权限：
+`SysRolePermissionSeeder` 会为 `super_admin` 绑定全部 `sys.*` 权限，因此不能直接以 `sys.role.bind_permission` 的普通关联证明绕过。补充测试改为：
 
-- `e2e_super`（`is_super=1,status=1`）→ **200**，按超管规则绕过一般权限；
-- 普通目标用户 → **403**；
-- 匿名 → **401**；
-- 无效 Token → **401**。
+1. 测试脚本 `e2e_super_permission.php` 先确认规范超管对该权限的精确关联存在；
+2. 临时删除 `super_admin + sys.role.bind_permission` 这一条关联，不修改角色 id/is_super/status；
+3. 使用 `e2e_super` Token 请求 `GET /system/role-permission-options` → **200**，证明 `is_super=1` 绕过生效；
+4. 普通目标用户 → **403**；
+5. 匿名 → **401**；
+6. 无效 Token → **401**；
+7. 有效超管 Token 对仅声明 GET 的同一路径发送 POST → **404**（当前 ThinkPHP 路由实际行为，非 2xx）；
+8. 在 finally 中恢复精确关联并断言恢复成功；seed/cleanup 也兜底恢复。
 
-超管未绕过认证/路由声明；全程未修改 `super_admin` 身份。
+测试后 `super_admin` 仍为 `id=3730, is_super=1, status=1`，`sys.role.bind_permission` 关联已恢复。
 
 ### 9.4 测试结果
 
@@ -325,9 +330,10 @@ Fixtures 纳入静态用户/角色名单；seed 先按旧用户 ID/角色 ID 清
 | S4-1b 回归 | **3 / 3 通过** |
 | 前端 Vitest | **25 files / 156 tests 通过** |
 | TypeScript / ESLint / Build | 通过；0 errors 0 warnings；✓ |
-| 后端 PHPUnit | **218 tests / 1039 assertions 通过** |
+| 后端 PHPUnit | **218 tests / 1038 assertions 通过** |
 | Fixture | seed/cleanup 连续幂等；S4-1c 用户/角色、E2E 用户/角色、孤立 Session/关联均为 0 |
-| `super_admin` | id `3730`、is_super `1`、status `1` 前后不变 |
+| `super_admin` | id `3730`、is_super `1`、status `1` 前后不变；临时移除的权限关联已恢复 |
+| 角色恢复 | `restoreViaApi()` 校验登录/查询/选项/PUT 状态，并回读目标用户角色集合恰为 A+B |
 
 全量 E2E 未重跑；S4-0 历史 28/33 保留。
 
