@@ -14,8 +14,8 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'ms_test') {
 }
 
 $password = 'E2e-Pass-2026!';
-$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users', 'e2e_create_only', 'e2e_reset_only', 'e2e_reset_target', 'e2e_nomenu'];
-$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role', 'e2e_create_only_role', 'e2e_reset_only_role', 'e2e_nomenu_role'];
+$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users', 'e2e_create_only', 'e2e_reset_only', 'e2e_reset_target', 'e2e_nomenu', 'e2e_menus'];
+$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role', 'e2e_create_only_role', 'e2e_reset_only_role', 'e2e_nomenu_role', 'e2e_menus_role'];
 
 function permId(PDO $pdo, string $code): int
 {
@@ -222,6 +222,17 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_nomenu', $hash, '无菜单用户']);
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $nomenuRole]);
 
+    // 菜单管理：完整菜单权限（S3-a E2E）
+    $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute(['e2e_menus_role']);
+    $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_menus_role','e2e-menus',0,1)");
+    $menusRole = (int) $pdo->lastInsertId();
+    foreach (['sys.menu.read', 'sys.menu.create', 'sys.menu.update', 'sys.menu.delete'] as $code) {
+        $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$menusRole, permId($pdo, $code)]);
+    }
+    $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute(['e2e_menus']);
+    $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_menus', $hash, 'E2E 菜单管理员']);
+    $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $menusRole]);
+
     echo json_encode([
         'password' => $password,
         'super' => 'e2e_super',
@@ -238,6 +249,8 @@ if (($argv[1] ?? '') === 'cleanup') {
     $pdo->exec("DELETE FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username IN ({$in}))");
     $pdo->exec("DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username IN ({$in}))");
     $pdo->exec("DELETE FROM sys_user WHERE username IN ({$in})");
+    $pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE path LIKE '/e2e-%')");
+    $pdo->exec("DELETE FROM sys_menu WHERE path LIKE '/e2e-%'");
     $pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN (SELECT id FROM sys_role WHERE code IN ({$roleIn}))");
     $pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE code IN ({$roleIn}))");
     $pdo->exec("DELETE FROM sys_role WHERE code IN ({$roleIn})");

@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-13 |
-| 基线提交 | `0a6383ef1a0c730b580ed50ae54435c8b4eb84ed` |
+| 基线提交 | `b737429`（S3-a 之前的功能基线） |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -54,7 +54,7 @@ npm run dev          # http://127.0.0.1:5173
 | 用户管理 | 已实现/已关闭 | `pages/system/SystemUsersPage.tsx` |
 | 角色管理 | 已实现/已关闭 | `pages/system/SystemRolesPage.tsx` |
 | 权限清单 | 已实现 | `pages/system/SystemPermissionsPage.tsx` |
-| 菜单管理 | **占位页** | `pages/system/SystemMenusPage.tsx` |
+| 菜单管理 | 已实现（S3-a：树表、创建、编辑、启停、删除） | `pages/system/SystemMenusPage.tsx` |
 | 审计日志查询 | **未实现**（无 `audit.ts` / 页面） | — |
 | Session 管理 | **未实现** | — |
 

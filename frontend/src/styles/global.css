@@ -371,3 +371,7 @@ code {
 .detail-list { display: grid; grid-template-columns: 96px 1fr; gap: 8px 12px; margin: 0 0 18px; font-size: 14px; }
 .detail-list dt { color: #6b6b6b; }
 .detail-list dd { margin: 0; }
+/* 菜单管理：树表 */
+.menu-table td { vertical-align: middle; }
+.tree-toggle { border: 0; background: transparent; cursor: pointer; width: 18px; padding: 0; margin-right: 2px; color: #4b5563; }
+.tree-toggle-placeholder { display: inline-block; width: 18px; }
