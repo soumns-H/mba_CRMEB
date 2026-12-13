@@ -387,9 +387,21 @@ final class SeederRetryTest extends BaseTestCase
         $concurrent = new SeederProbe(function () use (&$retried): array {
             if ($retried) {
                 $roleId = (int) $this->pdo->query("SELECT id FROM sys_role WHERE code='super_admin'")->fetchColumn();
-                $this->pdo->exec("INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES ('admin','" . password_hash('Concurrent-Pass-2026!', PASSWORD_ARGON2ID) . "','admin',1,1)");
-                $uid = (int) $this->pdo->lastInsertId();
-                $this->pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([$uid, $roleId]);
+                $worker = dirname(__DIR__) . '/Support/admin_worker.php';
+                $pipes = [];
+                $proc = proc_open(
+                    [PHP_BINARY, $worker, (string) $roleId],
+                    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                    $pipes,
+                    dirname(__DIR__, 2)
+                );
+                $out = trim((string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]));
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                proc_close($proc);
+                if (!str_contains($out, 'created')) {
+                    throw new RuntimeException('并发 admin Worker 未创建成功：' . $out);
+                }
             }
             return [];
         });
