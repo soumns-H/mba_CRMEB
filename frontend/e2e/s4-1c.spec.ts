@@ -1,0 +1,195 @@
+import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
+
+const PASSWORD = 'E2e-Pass-2026!'
+const ADMIN = { username: 'e2e_users', password: PASSWORD }
+const TARGET = { username: 'e2e_s4c_target', password: PASSWORD }
+const SUPER = { username: 'e2e_super', password: PASSWORD }
+const ROLE_A = 'e2e_s4c_user_read_role'
+const ROLE_B = 'e2e_s4c_role_read_role'
+
+test.describe.configure({ timeout: 120_000 })
+
+async function login(page: Page, user: { username: string; password: string }) {
+  await page.goto('/login')
+  await page.getByLabel('用户名').fill(user.username)
+  await page.getByLabel('密码').fill(user.password)
+  await page.getByRole('button', { name: '登录' }).click()
+  await expect(page.getByRole('button', { name: '退出' })).toBeVisible()
+}
+
+async function apiLogin(request: APIRequestContext, user: { username: string; password: string }): Promise<string> {
+  const response = await request.post('/api/v1/auth/login', { data: user })
+  expect(response.status()).toBe(200)
+  const body = await response.json()
+  const token = String(body?.data?.access_token ?? '')
+  expect(token).not.toBe('')
+  return token
+}
+
+async function apiGet(request: APIRequestContext, path: string, token: string) {
+  return request.get(path, { headers: { Authorization: `Bearer ${token}` } })
+}
+
+function menuPaths(menus: Array<{ path: string; children?: unknown[] }>): string[] {
+  const paths: string[] = []
+  const walk = (nodes: Array<{ path: string; children?: unknown[] }>): void => {
+    for (const node of nodes) {
+      paths.push(node.path)
+      walk((node.children ?? []) as Array<{ path: string; children?: unknown[] }>)
+    }
+  }
+  walk(menus)
+  return paths
+}
+
+async function reloadAndReadMe(page: Page): Promise<{ permissions: string[]; menus: Array<{ path: string; children?: unknown[] }> }> {
+  const responsePromise = page.waitForResponse(
+    (response) => response.url().includes('/api/v1/auth/me') && response.request().method() === 'GET' && response.status() === 200,
+  )
+  await page.reload()
+  const response = await responsePromise
+  const body = await response.json()
+  return body.data
+}
+
+async function openRoleAssignment(page: Page) {
+  await page.goto('/system/users')
+  await page.getByPlaceholder('搜索用户名 / 昵称').fill(TARGET.username)
+  const row = page.locator('table.data-table tbody tr', { hasText: TARGET.username }).first()
+  await expect(row).toBeVisible()
+  await row.getByRole('button', { name: '分配角色' }).click()
+  await expect(page.getByRole('heading', { name: /分配角色/ })).toBeVisible()
+}
+
+/** 通过真实 e2e_users 管理页面设置目标用户角色。 */
+async function setTargetRoles(page: Page, codes: string[]) {
+  await openRoleAssignment(page)
+  for (const code of [ROLE_A, ROLE_B]) {
+    const option = page.locator('.role-option-list li', { hasText: code }).locator('input')
+    if (codes.includes(code)) {
+      await option.check()
+    } else {
+      await option.uncheck()
+    }
+  }
+  await page.getByRole('button', { name: '保存角色' }).click()
+  await expect(page.locator('.form-success')).toContainText('角色分配已保存')
+  await page.locator('.drawer').getByRole('button', { name: '取消' }).click()
+  await expect(page.locator('.drawer')).toHaveCount(0)
+}
+
+async function restoreViaApi(request: APIRequestContext): Promise<void> {
+  const token = await apiLogin(request, ADMIN)
+  const list = await apiGet(request, `/api/v1/system/users?keyword=${encodeURIComponent(TARGET.username)}`, token)
+  const listBody = await list.json()
+  const targetId = String(listBody?.data?.list?.[0]?.id ?? '')
+  if (targetId === '') {
+    return
+  }
+  const options = await apiGet(request, '/api/v1/system/user-role-options', token)
+  const optionsBody = await options.json()
+  const roleIds = (optionsBody?.data?.list ?? [])
+    .filter((item: { code?: string }) => item.code === ROLE_A || item.code === ROLE_B)
+    .map((item: { id?: string }) => String(item.id))
+  await request.put(`/api/v1/system/users/${targetId}/roles`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { role_ids: roleIds },
+  })
+}
+
+test('独立 BrowserContext：多角色并集、移除与恢复', async ({ browser, request }) => {
+  let adminContext: BrowserContext | null = null
+  let targetContext: BrowserContext | null = null
+  try {
+    adminContext = await browser.newContext()
+    targetContext = await browser.newContext()
+    const adminPage = await adminContext.newPage()
+    const targetPage = await targetContext.newPage()
+
+    await login(adminPage, ADMIN)
+    await login(targetPage, TARGET)
+
+    // 初始 A + B：/auth/me 并集、菜单无重复、页面与 API 均可访问
+    let me = await reloadAndReadMe(targetPage)
+    expect(me.permissions).toEqual(expect.arrayContaining(['sys.user.read', 'sys.role.read']))
+    const initialPaths = menuPaths(me.menus)
+    expect(initialPaths).toEqual(expect.arrayContaining(['/system', '/system/users', '/system/roles']))
+    expect(new Set(initialPaths).size).toBe(initialPaths.length)
+    await expect(targetPage.getByRole('link', { name: '用户管理', exact: true })).toBeVisible()
+    await expect(targetPage.getByRole('link', { name: '角色管理', exact: true })).toBeVisible()
+    await targetPage.goto('/system/users')
+    await expect(targetPage.getByRole('heading', { name: '用户管理' })).toBeVisible()
+    await targetPage.goto('/system/roles')
+    await expect(targetPage.getByRole('heading', { name: '角色管理' })).toBeVisible()
+
+    let targetToken = await apiLogin(request, TARGET)
+    expect((await apiGet(request, '/api/v1/system/users', targetToken)).status()).toBe(200)
+    expect((await apiGet(request, '/api/v1/system/roles', targetToken)).status()).toBe(200)
+
+    // 场景一：移除角色 B
+    await setTargetRoles(adminPage, [ROLE_A])
+    me = await reloadAndReadMe(targetPage)
+    expect(me.permissions).toContain('sys.user.read')
+    expect(me.permissions).not.toContain('sys.role.read')
+    expect(menuPaths(me.menus)).not.toContain('/system/roles')
+    await expect(targetPage.getByRole('link', { name: '用户管理', exact: true })).toBeVisible()
+    await expect(targetPage.getByRole('link', { name: '角色管理', exact: true })).toHaveCount(0)
+
+    targetToken = await apiLogin(request, TARGET)
+    expect((await apiGet(request, '/api/v1/system/users', targetToken)).status()).toBe(200)
+    expect((await apiGet(request, '/api/v1/system/roles', targetToken)).status()).toBe(403)
+    await targetPage.goto('/system/roles')
+    await expect(targetPage.getByText('sys.role.read')).toBeVisible()
+
+    // 场景二：恢复角色 B
+    await setTargetRoles(adminPage, [ROLE_A, ROLE_B])
+    me = await reloadAndReadMe(targetPage)
+    expect(me.permissions).toEqual(expect.arrayContaining(['sys.user.read', 'sys.role.read']))
+    expect(menuPaths(me.menus)).toEqual(expect.arrayContaining(['/system/users', '/system/roles']))
+    await targetPage.goto('/system/roles')
+    await expect(targetPage.getByRole('heading', { name: '角色管理' })).toBeVisible()
+    targetToken = await apiLogin(request, TARGET)
+    expect((await apiGet(request, '/api/v1/system/roles', targetToken)).status()).toBe(200)
+
+    // 场景三：移除角色 A，角色 B 保留
+    await setTargetRoles(adminPage, [ROLE_B])
+    me = await reloadAndReadMe(targetPage)
+    expect(me.permissions).toContain('sys.role.read')
+    expect(me.permissions).not.toContain('sys.user.read')
+    const finalPaths = menuPaths(me.menus)
+    expect(finalPaths).not.toContain('/system/users')
+    expect(finalPaths).toContain('/system/roles')
+    targetToken = await apiLogin(request, TARGET)
+    expect((await apiGet(request, '/api/v1/system/users', targetToken)).status()).toBe(403)
+    expect((await apiGet(request, '/api/v1/system/roles', targetToken)).status()).toBe(200)
+    await targetPage.goto('/system/users')
+    await expect(targetPage.getByText('sys.user.read')).toBeVisible()
+  } finally {
+    try {
+      await restoreViaApi(request)
+    } catch {
+      // 保留原始失败，不遮蔽
+    }
+    await targetContext?.close()
+    await adminContext?.close()
+  }
+})
+
+test('超管只绕过一般权限，不绕过认证与路由声明', async ({ request }) => {
+  // role-permission-options 需要 sys.role.bind_permission；e2e_super 的规范超管角色未显式绑定该权限
+  const superToken = await apiLogin(request, SUPER)
+  const superResponse = await apiGet(request, '/api/v1/system/role-permission-options', superToken)
+  expect(superResponse.status()).toBe(200)
+
+  const targetToken = await apiLogin(request, TARGET)
+  const normalResponse = await apiGet(request, '/api/v1/system/role-permission-options', targetToken)
+  expect(normalResponse.status()).toBe(403)
+
+  const anonymous = await request.get('/api/v1/system/role-permission-options')
+  expect(anonymous.status()).toBe(401)
+
+  const invalid = await request.get('/api/v1/system/role-permission-options', {
+    headers: { Authorization: 'Bearer invalid-token' },
+  })
+  expect(invalid.status()).toBe(401)
+})

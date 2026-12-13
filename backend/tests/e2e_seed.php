@@ -14,8 +14,8 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'ms_test') {
 }
 
 $password = 'E2e-Pass-2026!';
-$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users', 'e2e_create_only', 'e2e_reset_only', 'e2e_reset_target', 'e2e_nomenu', 'e2e_menus', 'e2e_audit', 'e2e_sessions', 'e2e_sessions_viewer', 'e2e_session_target'];
-$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role', 'e2e_create_only_role', 'e2e_reset_only_role', 'e2e_nomenu_role', 'e2e_menus_role', 'e2e_audit_role', 'e2e_sessions_role', 'e2e_sessions_viewer_role'];
+$users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users', 'e2e_create_only', 'e2e_reset_only', 'e2e_reset_target', 'e2e_nomenu', 'e2e_menus', 'e2e_audit', 'e2e_sessions', 'e2e_sessions_viewer', 'e2e_session_target', 'e2e_s4c_target'];
+$roles = ['e2e_limited_role', 'e2e_roles_role', 'e2e_roles_viewer_role', 'e2e_users_role', 'e2e_create_only_role', 'e2e_reset_only_role', 'e2e_nomenu_role', 'e2e_menus_role', 'e2e_audit_role', 'e2e_sessions_role', 'e2e_sessions_viewer_role', 'e2e_s4c_user_read_role', 'e2e_s4c_role_read_role'];
 
 function permId(PDO $pdo, string $code): int
 {
@@ -195,6 +195,19 @@ if (($argv[1] ?? '') === 'seed') {
         $stmt->execute([$limitedRole, $mid]);
     }
 
+    // S4-1c：目标用户多角色并集与角色移除闭环
+    foreach ([
+        'e2e_s4c_user_read_role' => ['sys.user.read', $mUsers],
+        'e2e_s4c_role_read_role' => ['sys.role.read', $mRoles],
+    ] as $rc => [$permCode, $menuId]) {
+        $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('{$rc}','{$rc}',0,1)");
+        $rid = (int) $pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO sys_role_permission (role_id,permission_id) VALUES (?,?)')->execute([$rid, permId($pdo, $permCode)]);
+        $pdo->prepare('INSERT IGNORE INTO sys_role_menu (role_id,menu_id) VALUES (?,?)')->execute([$rid, $root]);
+        $pdo->prepare('INSERT IGNORE INTO sys_role_menu (role_id,menu_id) VALUES (?,?)')->execute([$rid, $menuId]);
+        $s4cRoles[$rc] = $rid;
+    }
+
     // 用户
     foreach ($users as $name) {
         $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute([$name]);
@@ -212,6 +225,11 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([$ids['e2e_super'], $superRole]);
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([$ids['e2e_limited'], $limitedRole]);
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([$ids['e2e_force'], $superRole]);
+
+    $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_s4c_target', $hash, 'E2E S4C 目标']);
+    $targetId = (int) $pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([$targetId, $s4cRoles['e2e_s4c_user_read_role']]);
+    $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([$targetId, $s4cRoles['e2e_s4c_role_read_role']]);
 
     // T06-1 角色管理：普通管理员 / 只读查看者
     foreach (['e2e_roles_role' => ['sys.role.read','sys.role.create','sys.role.update','sys.role.bind_permission','sys.role.bind_menu','sys.permission.read'], 'e2e_roles_viewer_role' => ['sys.role.read']] as $rc => $codes) {
