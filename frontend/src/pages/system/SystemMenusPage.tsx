@@ -3,6 +3,8 @@ import { NormalizedError } from '../../shared/api'
 import type { MenuDetail, MenuItem, MenuOptions } from '../../shared/api/menus'
 import { menusApi } from '../../shared/api/menus'
 import Can from '../../shared/auth/Can'
+import { useAuth } from '../../shared/auth/authContext'
+import { refreshAuthAfterWrite } from '../../shared/auth/refreshAfterWrite'
 import Loading from '../../shared/ui/Loading'
 import {
   directoryOptions,
@@ -39,6 +41,7 @@ const EMPTY_FORM: MenuFormValues = {
 }
 
 export default function SystemMenusPage() {
+  const { reload } = useAuth()
   const [tree, setTree] = useState<MenuItem[]>([])
   const [options, setOptions] = useState<MenuOptions>(EMPTY_OPTIONS)
   const [loading, setLoading] = useState(true)
@@ -168,15 +171,17 @@ export default function SystemMenusPage() {
     setFormError('')
     try {
       const payload = toWritePayload(form)
+      let message = '菜单已更新'
       if (editing === null) {
         await menusApi.create(payload)
-        setNotice('菜单已创建')
+        message = '菜单已创建'
       } else {
         await menusApi.update(editing.id, payload)
-        setNotice('菜单已更新')
       }
       setDrawerOpen(false)
+      const refreshed = await refreshAuthAfterWrite(reload)
       await load()
+      setNotice(refreshed ? message : `${message}（导航刷新失败，请刷新页面）`)
     } catch (cause) {
       setFormError(messageOf(cause))
     } finally {
@@ -197,9 +202,11 @@ export default function SystemMenusPage() {
     setStatusError('')
     try {
       await menusApi.updateStatus(statusTarget.id, statusTarget.status === 1 ? 0 : 1)
-      setNotice(statusTarget.status === 1 ? '菜单已停用' : '菜单已启用')
+      const message = statusTarget.status === 1 ? '菜单已停用' : '菜单已启用'
       setStatusTarget(null)
+      const refreshed = await refreshAuthAfterWrite(reload)
       await load()
+      setNotice(refreshed ? message : `${message}（导航刷新失败，请刷新页面）`)
     } catch (cause) {
       setStatusError(messageOf(cause))
     } finally {
@@ -225,9 +232,10 @@ export default function SystemMenusPage() {
     setDeleteError('')
     try {
       await menusApi.remove(deleteTarget.id)
-      setNotice('菜单已删除')
       setDeleteTarget(null)
+      const refreshed = await refreshAuthAfterWrite(reload)
       await load()
+      setNotice(refreshed ? '菜单已删除' : '菜单已删除（导航刷新失败，请刷新页面）')
     } catch (cause) {
       setDeleteError(messageOf(cause))
     } finally {

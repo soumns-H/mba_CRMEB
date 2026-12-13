@@ -295,6 +295,10 @@ if (($argv[1] ?? '') === 'seed') {
     $pdo->prepare('DELETE FROM sys_user WHERE username=?')->execute(['e2e_menus']);
     $pdo->prepare('INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password) VALUES (?,?,?,1,0)')->execute(['e2e_menus', $hash, 'E2E 菜单管理员']);
     $pdo->prepare('INSERT INTO sys_user_role (user_id,role_id) VALUES (?,?)')->execute([(int) $pdo->lastInsertId(), $menusRole]);
+    $pdo->prepare('INSERT IGNORE INTO sys_role_menu (role_id,menu_id) VALUES (?,?)')->execute([$menusRole, $root]);
+    $pdo->prepare('INSERT IGNORE INTO sys_role_menu (role_id,menu_id) VALUES (?,?)')->execute([$menusRole, $mMenus]);
+    // 菜单即时刷新 E2E 基线：名称/状态归位
+    $pdo->exec("UPDATE sys_menu SET name='菜单管理', status=1, visible=1 WHERE path='/system/menus'");
 
     // 审计日志：只读权限 + 审计菜单（S3-b E2E）
     $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_audit_role','e2e-audit',0,1)");

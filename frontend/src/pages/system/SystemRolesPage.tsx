@@ -3,6 +3,7 @@ import { NormalizedError } from '../../shared/api'
 import type { MenuOption, PermissionItem, RoleDetail, RoleItem } from '../../shared/api/roles'
 import { rolesApi } from '../../shared/api/roles'
 import { useAuth } from '../../shared/auth/authContext'
+import { refreshAuthAfterWrite } from '../../shared/auth/refreshAfterWrite'
 import Can from '../../shared/auth/Can'
 import Loading from '../../shared/ui/Loading'
 import {
@@ -54,7 +55,7 @@ function MenuCheckList({ nodes, selected, onToggle, depth = 0 }: {
 }
 
 export default function SystemRolesPage() {
-  const { hasPermission } = useAuth()
+  const { hasPermission, reload } = useAuth()
   const [list, setList] = useState<RoleItem[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -163,8 +164,9 @@ export default function SystemRolesPage() {
     }
     try {
       await rolesApi.updateStatus(role.id, next as 0 | 1)
-      setNotice('状态已更新')
+      const refreshed = await refreshAuthAfterWrite(reload)
       await load()
+      setNotice(refreshed ? '状态已更新' : '状态已更新（认证刷新失败，请刷新页面）')
     } catch (cause) {
       setError(messageOf(cause))
     }
@@ -253,12 +255,14 @@ export default function SystemRolesPage() {
     setError('')
     try {
       const updated = await rolesApi.updatePermissions(roleId, selectedPerms)
+      // 写操作已提交：即使详情请求序号已过期，也必须刷新认证状态
+      const refreshed = await refreshAuthAfterWrite(reload)
       if (seq !== detailSeq.current) {
         return
       }
       setDetail(updated)
       setSelectedPerms(updated.permission_codes)
-      setNotice('权限绑定已保存')
+      setNotice(refreshed ? '权限绑定已保存' : '权限绑定已保存（认证刷新失败，请刷新页面）')
     } catch (cause) {
       setError(messageOf(cause))
     } finally {
@@ -276,12 +280,14 @@ export default function SystemRolesPage() {
     setError('')
     try {
       const updated = await rolesApi.updateMenus(roleId, selectedMenus)
+      // 写操作已提交：即使详情请求序号已过期，也必须刷新认证状态
+      const refreshed = await refreshAuthAfterWrite(reload)
       if (seq !== detailSeq.current) {
         return
       }
       setDetail(updated)
       setSelectedMenus(updated.menu_ids)
-      setNotice('菜单绑定已保存')
+      setNotice(refreshed ? '菜单绑定已保存' : '菜单绑定已保存（认证刷新失败，请刷新页面）')
     } catch (cause) {
       setError(messageOf(cause))
     } finally {
