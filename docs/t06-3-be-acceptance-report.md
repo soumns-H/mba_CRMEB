@@ -65,24 +65,34 @@ $this->repo->lockByIds($ids);         // 忽略返回行数
 
 ## 3. 真实并发测试证据
 
-Worker：`tests/Support/menu_hierarchy_worker.php`（独立进程 + ready/go Barrier），测试 A/B/C 使用主测试连接持锁、Worker 等待，再提交/删除，确保命中“等待后拿锁”的窗口。
+Worker：`tests/Support/menu_hierarchy_worker.php`（独立进程）。
+
+**有效屏障**：
+
+1. 测试启动 Worker 时**不创建** go 文件；
+2. Worker 先写 ready，再等待 go；
+3. 测试确认 ready 后才创建 go；
+4. 主连接持有目标行锁；测试轮询 `information_schema.processlist`，确认 Worker 的 `sys_menu ... FOR UPDATE` 语句**连续存在 ≥200ms**（说明已执行到锁定读并持续等待），才删除/提交；
+5. 轮询有 5s 超时，失败即断言失败并终止 Worker，避免挂起。
 
 | 测试 | 场景 | 结果 |
 |---|---|---|
-| A | 主连接锁 P；Worker 创建 P 的子节点并阻塞；主连接删除 P 并提交 | Worker 返回 **422**，子节点记录数 **0** |
+| A | 主连接锁 P；Worker 创建 P 子节点并在锁定读上等待；确认等待后删除 P 并提交 | Worker 返回 **422**，子节点记录数 **0** |
 | A 反向 | 先创建子节点，再删除父目录 | **409** |
-| B | 主连接锁 P；Worker 将 M 移动到 P 并阻塞；删除 P 提交 | Worker **422**，M 的 `parent_id` 保持 **0** |
+| B | 主连接锁 P；Worker 将 M 移动到 P 并在锁定读上等待；删除 P 并提交 | Worker **422**，M 的 `parent_id` 保持 **0** |
 | B 反向 | 移动成功后删除目标父目录 | **409** |
-| C | 构造 R1→R2 与 X→Y；Worker 将 X 移到 R2（新深度 4） | **422**，X 仍为根 |
-| C 补充 | 既有 10 tests 覆盖创建/移动/删除的层级与环规则 | 全部通过 |
+| C1 | 构造 R1→R2 与 X→Y；Worker 移动 X 到 R2（新深度 4） | **422**，X 仍为根 |
+| **C2（新增）** | R1→R2、X 为根无子节点；两个 Worker 经共享 go 屏障**同时**启动：A 移动 X→R2，B 在 X 下创建子目录 | 仅一方成功：<br>• 移动先成功 → X 深度 3，创建 **422**，无第四层；<br>• 创建先成功 → X 仍为根且子节点存在，移动 **422**；<br>两者均断言 X/子节点存在、最大深度 ≤3、无孤儿 |
+
+C2 连续执行 3 次均通过，且断言数分别为 7 / 8 / 7，实际覆盖到两个成功分支（移动先/创建先）。
 
 ID 边界测试：`PHP_INT_MAX+1`、20 位超大数、前导零、负数、小数、非数字、数组 → 创建与角色绑定均 **422**。
 
 ## 4. 回归结果
 
 ```
-MenuManagementTest: OK (14 tests, 55 assertions)
-后端全量:           OK (152 tests, 681 assertions)
+MenuManagementTest: OK (15 tests, 68 assertions)
+后端全量:           OK (153 tests, 694 assertions)
 HTTP Smoke:         17 通过 / 0 失败
 ```
 

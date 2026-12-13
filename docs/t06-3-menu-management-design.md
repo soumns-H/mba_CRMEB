@@ -382,3 +382,9 @@ D1–D6 全部按建议批准并实施：
 - `parent_id` / `menu_ids` 先与 `PHP_INT_MAX` 比较再转 int。
 
 测试：`tests/Support/menu_hierarchy_worker.php`；`MenuManagementTest` 新增创建 vs 删除父、移动 vs 删除目标父、移动超深、ID 边界用例。
+### 14.1 并发测试屏障强化（补充验收）
+
+- 移除 Worker 启动前预创建 go 文件的做法；改为 ready → 测试创建 go。
+- 主连接持锁后轮询 `information_schema.processlist`，确认 Worker 的 `sys_menu ... FOR UPDATE` 连续存在 ≥200ms，才释放/提交；5s 超时即失败。
+- 新增真实并发场景：两个 Worker 共享 go 屏障，同时执行「移动 X 到 R2」与「在 X 下创建子节点」；仅一方成功，最终最大深度 ≤3。
+- 连续 3 次执行覆盖到两种成功顺序（断言数 7/8/7）。

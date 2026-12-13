@@ -352,7 +352,6 @@ final class MenuManagementTest extends BaseTestCase
         $base = sys_get_temp_dir() . '/ms_hier_' . bin2hex(random_bytes(5));
         $ready = $base . '.ready';
         $go = $base . '.go';
-        touch($go);
 
         $this->pdo->beginTransaction();
         $this->pdo->prepare('SELECT id FROM sys_menu WHERE id=? FOR UPDATE')->execute([(int) $p['id']]);
@@ -362,7 +361,9 @@ final class MenuManagementTest extends BaseTestCase
             while (!is_file($ready) && microtime(true) < $deadline) {
                 usleep(10000);
             }
-            usleep(300000); // Worker 已进入等待父行锁
+            $this->assertFileExists($ready);
+            file_put_contents($go, '1');
+            $this->assertTrue($this->waitForLockWait(), 'Worker 未进入父行锁等待');
             $this->pdo->exec("DELETE FROM sys_menu WHERE id={$p['id']}");
             $this->pdo->commit();
             $result = $this->finishWorker($handle);
@@ -394,7 +395,6 @@ final class MenuManagementTest extends BaseTestCase
         $base = sys_get_temp_dir() . '/ms_hier_' . bin2hex(random_bytes(5));
         $ready = $base . '.ready';
         $go = $base . '.go';
-        touch($go);
 
         $this->pdo->beginTransaction();
         $this->pdo->prepare('SELECT id FROM sys_menu WHERE id=? FOR UPDATE')->execute([(int) $p['id']]);
@@ -404,7 +404,9 @@ final class MenuManagementTest extends BaseTestCase
             while (!is_file($ready) && microtime(true) < $deadline) {
                 usleep(10000);
             }
-            usleep(300000);
+            $this->assertFileExists($ready);
+            file_put_contents($go, '1');
+            $this->assertTrue($this->waitForLockWait(), 'Worker 未进入目标父行锁等待');
             $this->pdo->exec("DELETE FROM sys_menu WHERE id={$p['id']}");
             $this->pdo->commit();
             $result = $this->finishWorker($handle);
@@ -441,7 +443,6 @@ final class MenuManagementTest extends BaseTestCase
         $base = sys_get_temp_dir() . '/ms_hier_' . bin2hex(random_bytes(5));
         $ready = $base . '.ready';
         $go = $base . '.go';
-        touch($go);
 
         $this->pdo->beginTransaction();
         $this->pdo->prepare('SELECT id FROM sys_menu WHERE id=? FOR UPDATE')->execute([(int) $r2['id']]);
@@ -451,7 +452,9 @@ final class MenuManagementTest extends BaseTestCase
             while (!is_file($ready) && microtime(true) < $deadline) {
                 usleep(10000);
             }
-            usleep(300000);
+            $this->assertFileExists($ready);
+            file_put_contents($go, '1');
+            $this->assertTrue($this->waitForLockWait(), 'Worker 未进入目标父行锁等待');
             $this->pdo->commit();
             $result = $this->finishWorker($handle);
             $this->assertSame(422, (int) ($result['status'] ?? 0), '移动后深度超过 3 层必须拒绝');
@@ -461,6 +464,109 @@ final class MenuManagementTest extends BaseTestCase
                 $this->pdo->rollBack();
             }
             @unlink($ready);
+            @unlink($go);
+        }
+    }
+
+    /**
+     * 证明 Worker 已执行到 sys_menu 的锁定读并持续等待（主连接持锁）。
+     * 使用 processlist 观察其 SQL；同一 SQL 持续存在 >200ms 即处于锁等待。
+     */
+    private function waitForLockWait(int $timeoutMs = 5000): bool
+    {
+        $deadline = microtime(true) + $timeoutMs / 1000;
+        $seenAt = null;
+        do {
+            try {
+                $active = (int) $this->pdo->query(
+                    "SELECT COUNT(*) FROM information_schema.processlist WHERE id <> CONNECTION_ID() AND info LIKE '%sys_menu%' AND info LIKE '%FOR UPDATE%'"
+                )->fetchColumn();
+            } catch (\Throwable $e) {
+                return false;
+            }
+            if ($active > 0) {
+                $seenAt ??= microtime(true);
+                if (microtime(true) - $seenAt >= 0.2) {
+                    return true;
+                }
+            } else {
+                $seenAt = null;
+            }
+            usleep(50000);
+        } while (microtime(true) < $deadline);
+        return false;
+    }
+
+    private function maxMenuDepth(): int
+    {
+        $rows = $this->pdo->query('SELECT id,parent_id FROM sys_menu')->fetchAll(PDO::FETCH_KEY_PAIR);
+        $max = 0;
+        foreach (array_keys($rows) as $id) {
+            $depth = 0;
+            $cur = (int) $id;
+            $seen = [];
+            while ($cur !== 0 && isset($rows[$cur]) && !isset($seen[$cur])) {
+                $seen[$cur] = true;
+                $depth++;
+                $cur = (int) $rows[$cur];
+            }
+            $max = max($max, $depth);
+        }
+        return $max;
+    }
+
+    public function testConcurrentMoveVsCreateChildUnderNode(): void
+    {
+        $r1 = $this->dir('CR1', $this->prefix . '/cr1');
+        $r2 = $this->dir('CR2', $this->prefix . '/cr1/cr2', $r1['id']);
+        $x = $this->dir('CX', $this->prefix . '/cx');
+        $childPath = $this->prefix . '/cx/child';
+
+        $base = sys_get_temp_dir() . '/ms_hier_' . bin2hex(random_bytes(5));
+        $readyA = $base . '_a.ready';
+        $readyB = $base . '_b.ready';
+        $go = $base . '.go';
+
+        $move = $this->spawnHierarchyWorker($readyA, $go, 'move', [$x['id'], $r2['id']]);
+        $create = $this->spawnHierarchyWorker($readyB, $go, 'create', [$x['id'], $childPath, '子']);
+        try {
+            $deadline = microtime(true) + 5;
+            while ((!is_file($readyA) || !is_file($readyB)) && microtime(true) < $deadline) {
+                usleep(10000);
+            }
+            $this->assertFileExists($readyA);
+            $this->assertFileExists($readyB);
+            file_put_contents($go, '1');
+
+            $moveResult = $this->finishWorker($move);
+            $createResult = $this->finishWorker($create);
+
+            $parent = (int) $this->pdo->query("SELECT parent_id FROM sys_menu WHERE id={$x['id']}")->fetchColumn();
+            $childCount = (int) $this->pdo->query("SELECT COUNT(*) FROM sys_menu WHERE parent_id={$x['id']} AND path='{$childPath}'")->fetchColumn();
+            $depth = $this->maxMenuDepth();
+
+            $this->assertLessThanOrEqual(3, $depth, '并发后菜单深度不得超过 3 层');
+            if ($parent === (int) $r2['id']) {
+                $this->assertTrue((bool) ($moveResult['ok'] ?? false), '移动应先成功');
+                $this->assertSame(422, (int) ($createResult['status'] ?? 0), '移动成功后创建子节点必须 422');
+                $this->assertSame(0, $childCount, 'X 已到第三层，不得再创建第四层子节点');
+            } elseif ($parent === 0) {
+                $this->assertTrue((bool) ($createResult['ok'] ?? false), '创建应先成功');
+                $this->assertSame(1, $childCount, '创建成功后子节点必须存在');
+                $this->assertSame(422, (int) ($moveResult['status'] ?? 0), '创建成功后移动 X 必须 422');
+                $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_menu WHERE id={$x['id']}")->fetchColumn(), 'X 必须仍存在');
+            } else {
+                $this->fail('并发结果异常：X 的 parent_id=' . $parent);
+            }
+        } finally {
+            foreach ([$move, $create] as [$proc, $pipes]) {
+                if (is_resource($proc)) {
+                    @proc_terminate($proc, 9);
+                    @proc_close($proc);
+                }
+            }
+            @unlink($readyA);
+            @unlink($readyB);
             @unlink($go);
         }
     }
