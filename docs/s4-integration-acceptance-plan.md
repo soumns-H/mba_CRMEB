@@ -164,6 +164,8 @@ S4-0 基线已关闭；S4-1a 已完成并待复核；S4-1b/S4-1c 与阶段 5 未
 |---|---|
 | 功能基线 | `d715e63` |
 | 文档起点 | `92c32eb` |
+| S4-1a 实施 | `fc4b265` |
+| S4-1a 补充修正 | `985bef4` |
 | 状态 | 实施完成，待复核；S4-1b / S4-1c 未启动 |
 
 ### 7.1 根因与修复
@@ -180,6 +182,10 @@ S4-0 基线已关闭；S4-1a 已完成并待复核；S4-1b/S4-1c 与阶段 5 未
    - 新增 `cleanupDynamicFixtures()`：清理 `e2e_ui_*`、`e2e_page_*`、`e2e_super_role`、`e2e_legacy_role`、`/e2e-%` 菜单，以及 `e2e_user_*`、`e2e_edit_*`、`e2e_create_only_*` 动态用户的 Session/pending/绑定；
    - cleanup 幂等，仅处理明确测试前缀，不触碰 `super_admin`。
 5. `roles.spec.ts` 使用稳定 `e2e_ui_role` 并在详情用例前搜索定位；`menus.spec.ts` 用路径 `/system` 定位，不依赖 Seeder 菜单名称。
+6. 补充修正 `985bef4`：
+   - seed 删除静态 Fixture 用户前，先按旧用户名取旧 ID，清理旧 Session/pending 和 `sys_user_role`，再删用户；修复重建同名用户后旧 Session 成为孤儿的问题；
+   - 动态用户/角色/菜单及 `UserManagementTest` 清理全部改字面前缀 `LEFT(column, CHAR_LENGTH(prefix)) = prefix`，避免 `_` 被 LIKE 当通配符；
+   - `MenuManagementTest` 增加 `t36_actor_*` 用户/Session/pending 清理和 `/t36/`、`t36_role_*`、`t36.old_*` 断言；
 
 ### 7.2 超管状态快照
 
@@ -196,9 +202,12 @@ S4-0 基线已关闭；S4-1a 已完成并待复核；S4-1b/S4-1c 与阶段 5 未
 
 | 项 | 结果 |
 |---|---|
-| 后端全量 PHPUnit | **218 tests / 978 assertions 通过** |
+| 后端全量 PHPUnit | **218 tests / 1038 assertions 通过** |
 | UserManagementTest | 17 tests / 71 assertions 通过 |
-| 全量后残留 | `um_role_* = 0`、`tu_um_* = 0`、`super_admin id/is_super/status` 不变 |
+| MenuManagementTest | 15 tests / 70 assertions；t36 用户/菜单/角色/权限残留均为 0 |
+| seed 连续三次 | 旧 Fixture Session/pending 清 0；新 Fixture 正常；无孤立 Session |
+| 前缀反例 | `e2eXuserXkeep` 等 6 个相似名称全部保留；真实动态前缀全部清理 |
+| 全量后残留 | `um_role_* = 0`、`tu_um_* = 0`、`t36_* = 0`、`super_admin id/is_super/status` 不变 |
 | E2E cleanup 两次 | 均输出 `cleaned`；`e2e_ui_*`、动态用户、`/e2e-%` 菜单均为 0 |
 | 前端 Vitest | 23 files / 150 tests 通过 |
 | TypeScript / ESLint / Build | 通过；0 errors 0 warnings；✓ |

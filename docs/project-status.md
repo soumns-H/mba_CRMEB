@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-13 |
-| 基线提交 | 功能 `d715e63`；S4-0 前文档 `b459c46`；S4-0 记录 `857597b`；S4-1a 待提交 |
+| 基线提交 | 功能 `d715e63`；S4-0 前文档 `b459c46`；S4-0 记录 `857597b`；S4-1a 实施 `fc4b265`；补充修正 `985bef4` |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -66,10 +66,10 @@ npm run dev          # http://127.0.0.1:5173
 | S4-0 后端全量 | `OK (218 tests, 975 assertions)` | `857597b`，功能代码仍为 `d715e63`，DSH 本地重跑 |
 | S4-0 前端 | Vitest 23 files / 150 tests；TS/Lint/Build 通过 | `857597b`，功能代码仍为 `d715e63`，DSH 本地执行 |
 | S4-0 Playwright 全量 | **28 passed / 5 failed（33 项）** | `857597b`，失败为测试脚本/共享数据问题，详见 `s4-integration-acceptance-plan.md` |
-| S4-1a 后端全量 | **218 tests / 978 assertions 通过** | `92c32eb` 后测试代码修复，DSH 本地执行 |
-| S4-1a 前端 | Vitest 23 files / 150 tests；TS/Lint/Build 通过 | 测试代码修复后，DSH 本地执行 |
-| S4-1a Playwright | roles/users/menus **13/13 通过** | 真实后端 + `ms_test` |
-| S4-1a 隔离验证 | cleanup 两次幂等；`um_role_*`/动态用户/动态角色 = 0；`super_admin` id/is_super/status 稳定 | DSH 本地执行 |
+| S4-1a 后端全量 | **218 tests / 1038 assertions 通过** | `985bef4`，测试代码修复，DSH 本地执行 |
+| S4-1a 前端 | Vitest 23 files / 150 tests；TS/Lint/Build 通过 | `985bef4`，DSH 本地执行 |
+| S4-1a Playwright | roles/users/menus **13/13 通过** | 真实后端 + `ms_test`，`985bef4` |
+| S4-1a 隔离验证 | seed 连续三次；旧 Fixture Session/pending 清 0；字面前缀反例保留；cleanup 两次幂等；动态用户/角色/菜单 = 0；`super_admin` 稳定 | DSH 本地执行 |
 | AdminSessionQueryTest | `5 tests / 39 assertions` | `d715e63`，DSH 本地执行 |
 | MenuSeederTest | `5 tests / 39 assertions` | `d715e63`（7 菜单：1 目录 + 6 页面） |
 | HTTP Session Smoke | `13/13` | `d715e63`，`tests/http_admin_session_smoke.php` |
@@ -94,7 +94,7 @@ npm run dev          # http://127.0.0.1:5173
 | P2-01 | P2 | 登录成功事务异常统一映射 401，依赖/审计失败应为 503（S2-b 已修复，已关闭） | `LoginService` | 2 |
 | P2-02 | P2 | Seeder 无 D24/D26 的 1062/1213 重试协调（S2-c 已修复，已关闭） | `database/seeds/*` | 2 |
 | P2-03 | P2 | Role/Audit 数字入参未做 `PHP_INT_MAX` 边界比较（S2-d 已修复，已关闭） | `RoleService`、`AuditQueryService` | 2 |
-| P2-04 | P2 | 测试全局删除角色/权限/菜单表且不恢复，造成 `ms_test` 跨轮污染、超管基线与 E2E 假失败（S4-1a 已修复，待复核） | `tests/Integration/*`、`tests/e2e_seed.php` | 4 |
+| P2-04 | P2 | 测试全局删除角色/权限/菜单表且不恢复，造成 `ms_test` 跨轮污染、超管基线与 E2E 假失败（S4-1a `fc4b265` + `985bef4` 已修复，待复核） | `tests/Integration/*`、`tests/e2e_seed.php` | 4 |
 | — | 待决 | 生产配置、部署、备份、CI 未形成交付 | 全仓 | G |
 
 详细整改方案见 [repository-audit-remediation-plan.md](repository-audit-remediation-plan.md)。
@@ -113,4 +113,4 @@ npm run dev          # http://127.0.0.1:5173
 
 ## 7. 结论
 
-后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 1/2/3 全部关闭。阶段 4 的 **S4-0 已关闭**；**S4-1a 测试数据隔离与超管基线保护实施完成，待复核**。S4-1b/S4-1c 未启动，阶段 5 未启动。Playwright 的 S4-0 历史结果仍保留 **28 passed / 5 failed**；S4-1a 定向 roles/users/menus **13/13**。
+后端管理能力已基本闭合，前端已补齐菜单、审计与 Session 管理页面；阶段 1/2/3 全部关闭。阶段 4 的 **S4-0 已关闭**；**S4-1a 测试数据隔离与超管基线保护（`fc4b265` + 补充 `985bef4`）实施完成，待复核**。S4-1b/S4-1c 未启动，阶段 5 未启动。Playwright 的 S4-0 历史结果仍保留 **28 passed / 5 failed**；S4-1a 定向 roles/users/menus **13/13**。
