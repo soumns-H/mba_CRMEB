@@ -34,8 +34,8 @@
 ## 3. 测试结果（本机，ms_test）
 
 ```
-SeederRetryTest: OK (16 tests, 44 assertions)
-后端全量:        OK (205 tests, 868 assertions)
+SeederRetryTest: OK (19 tests, 58 assertions)
+后端全量:        OK (208 tests, 882 assertions)
 HTTP Smoke:      ALL PASS（失败 0）
 ```
 
@@ -44,10 +44,10 @@ HTTP Smoke:      ALL PASS（失败 0）
 | 测试 | 证据 |
 |---|---|
 | A 批次 1062 | Step1 写入回滚；Step2 冲突；Step3 首次未执行；第二次从 Step1 重跑；最终唯一 |
-| B 1213 | 真实 ThinkORM 双 Worker 死锁，至少一方 `seederMysqlErrorCode=1213`（协调器整批重试 1213 未单独集成） |
+| B 1213 | Runner 事务为真实死锁受害者：识别 1213 → 整批回滚 → transTimes=0/PDO 无事务 → 从第一 Seeder 重跑成功；仅 2 次尝试 |
 | C 共享额度 | 1062→1213 与 1213→1062（构造 ThinkORM 包装异常）均 2 次，无第三次 |
-| D 1205 | 构造包装异常只执行一次；真实 ThinkORM 1205 识别 |
-| E 密码竞争 | 第二次尝试前由独立 Worker 进程创建 admin+绑定；第一次候选不输出 |
+| D 1205 | 真实 ThinkORM 1205 发生在批次内：整批回滚、transTimes=0/PDO 无事务、只执行一次、异常保留 |
+| E 密码竞争 | 独立 Worker（事务内创建 admin+绑定）在第二次尝试前完成；第一次候选不输出 |
 | F 回归 | `MenuSeederTest` 5/31；全量包含其余 Seeder/RBAC 回归 |
 | G 真实错误码 | 真实 ThinkORM 1062、1205；双 Worker 真实 1213；原生异常不调用 `getData()` |
 | H 密码/输出 | env 不输出；非交互中止；随机 ≥16 位并验证哈希；输出 false/部分写入不回滚；env 提示区分 |
@@ -66,10 +66,9 @@ sys_role_menu=5 sys_user=1 sys_user_role=1 auth_runtime_state=1 admin=1
 
 ## 4. 已知未闭环
 
-1. **1213 整批重试未做协调器级真实集成**：当前验证真实 1213 识别（双 Worker）与单次重试逻辑（构造包装异常）；真实死锁下让协调器成为受害者并自动重跑第二整批的测试尚未实现。
-2. **C 的 1213 使用构造包装异常**，不是真实死锁。
-3. E 已使用独立 Worker 创建 admin，但仍由测试探针在第二次尝试第 1 步同步启动，不是与批次完全并行的真实竞争。
-4. 全量测试未重跑前端 E2E（本切片无前端变更）。
+1. **C 的 1213 使用构造包装异常**，不是真实死锁；B 的真实 1213 已覆盖协调器路径。
+2. E 的 Worker 由测试探针在第二次尝试第 1 步同步启动，不是与批次完全并行的真实竞争。
+3. 全量测试未重跑前端 E2E（本切片无前端变更）。
 
 ## 5. 边界
 

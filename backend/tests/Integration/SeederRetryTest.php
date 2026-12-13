@@ -429,6 +429,134 @@ final class SeederRetryTest extends BaseTestCase
         $this->resetAdmin();
     }
 
+    private function transactionDepth(): int
+    {
+        $conn = Db::connect();
+        $ref = new ReflectionProperty($conn, 'transTimes');
+        $ref->setAccessible(true);
+        return (int) $ref->getValue($conn);
+    }
+
+    public function testRunnerIsRealDeadlockVictimAndRetriesWholeBatch(): void
+    {
+        $this->insertPermission('dead_owner');
+        $workerIds = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $this->insertPermission('dead_worker' . $i);
+            $workerIds[] = (int) $this->pdo->query("SELECT id FROM sys_permission WHERE code='{$this->permission('dead_worker' . $i)['code']}'")->fetchColumn();
+        }
+        $owner = (int) $this->pdo->query("SELECT id FROM sys_permission WHERE code='{$this->permission('dead_owner')['code']}'")->fetchColumn();
+        $w1 = $workerIds[0];
+
+        $base = sys_get_temp_dir() . '/ms_s2c_runnerdead_' . bin2hex(random_bytes(5));
+        $ready = $base . '.ready';
+        $go = $base . '.go';
+        $worker = dirname(__DIR__) . '/Support/deadlock_runner_worker.php';
+        $attempt = 0;
+        $firstLeftover = null;
+
+        $probe = new SeederProbe(function () use (&$attempt, &$firstLeftover, $owner, $w1, $workerIds, $worker, $ready, $go): array {
+            $attempt++;
+            if ($attempt === 1) {
+                $this->insertPermission('first_attempt');
+                $pipes = [];
+                $proc = proc_open(
+                    [PHP_BINARY, $worker, $ready, $go, (string) $owner, implode(',', $workerIds)],
+                    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                    $pipes,
+                    dirname(__DIR__, 2)
+                );
+                try {
+                    $deadline = microtime(true) + 5;
+                    while (!is_file($ready) && microtime(true) < $deadline) {
+                        usleep(10000);
+                    }
+                    if (!is_file($ready)) {
+                        throw new RuntimeException('死锁 Worker 未就绪');
+                    }
+                    Db::name('sys_permission')->where('id', $owner)->lock(true)->find();
+                    file_put_contents($go, '1');
+                    usleep(150000);
+                    // Runner 持有 A；Worker 持有 B/C 并请求 A；Runner 请求 B → 死锁
+                    Db::name('sys_permission')->where('id', $w1)->lock(true)->find();
+                    throw new RuntimeException('未能让 Runner 成为死锁受害者');
+                } finally {
+                    if (is_resource($proc)) {
+                        @proc_terminate($proc, 9);
+                        @proc_close($proc);
+                    }
+                    @unlink($ready);
+                    @unlink($go);
+                }
+            }
+            $firstLeftover = b1_exists('sys_permission', ['code' => $this->permission('first_attempt')['code']]);
+            $this->insertPermission('second_attempt');
+            return ['retry-ok'];
+        });
+
+        $output = [];
+        SeederBatchRunner::runBatch([$probe], function (string $t) use (&$output): int {
+            $output[] = $t;
+            return strlen($t);
+        });
+
+        $this->assertSame(2, $attempt);
+        $this->assertFalse($firstLeftover, '第一次尝试写入必须回滚');
+        $this->assertTrue($this->exists('second_attempt'));
+        $this->assertSame(0, $this->transactionDepth(), '重试提交后 transTimes 必须为 0');
+        $this->assertFalse(Db::connect()->getPdo()->inTransaction());
+        $this->assertStringContainsString('retry-ok', implode('', $output));
+    }
+
+    public function testRunnerReal1205RollsBackAndDoesNotRetry(): void
+    {
+        $this->insertPermission('lock_real');
+        $id = (int) $this->pdo->query("SELECT id FROM sys_permission WHERE code='{$this->permission('lock_real')['code']}'")->fetchColumn();
+        $this->pdo->beginTransaction();
+        $this->pdo->prepare('SELECT id FROM sys_permission WHERE id=? FOR UPDATE')->execute([$id]);
+
+        try {
+            Db::execute('SET SESSION innodb_lock_wait_timeout=1');
+            $attempt = 0;
+            $probe = new SeederProbe(function () use (&$attempt, $id): array {
+                $attempt++;
+                $this->insertPermission('before_1205');
+                Db::name('sys_permission')->where('id', $id)->update(['name' => 'blocked']);
+                return [];
+            });
+
+            try {
+                SeederBatchRunner::runBatch([$probe], fn (string $t): int => strlen($t));
+                $this->fail('真实 1205 必须抛出');
+            } catch (Throwable $e) {
+                $this->assertSame(1205, seederMysqlErrorCode($e), '必须抛回真实 ThinkORM 1205');
+            }
+            $this->assertSame(1, $attempt, '1205 不得重试');
+            $this->assertFalse($this->exists('before_1205'), '批次前序写入必须回滚');
+            $this->assertSame(0, $this->transactionDepth());
+            $this->assertFalse(Db::connect()->getPdo()->inTransaction());
+        } finally {
+            $this->pdo->rollBack();
+            Db::execute('SET SESSION innodb_lock_wait_timeout=50');
+        }
+    }
+
+    public function testPlainOutputFailureUsesNeutralMessage(): void
+    {
+        $probe = new SeederProbe(function (): array {
+            $this->insertPermission('plain_out');
+            return ['x'];
+        });
+        try {
+            SeederBatchRunner::runBatch([$probe], fn (string $t) => false);
+            $this->fail('输出失败必须抛出');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('普通输出失败', $e->getMessage());
+            $this->assertStringNotContainsString('环境变量', $e->getMessage());
+        }
+        $this->assertTrue($this->exists('plain_out'));
+    }
+
     private function throwWrapped(int $code): void
     {
         $pdo = new PDOException('test');

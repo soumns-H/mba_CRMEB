@@ -159,7 +159,10 @@ final class SeederBatchRunner
         if ($context->passwordSource === 'random' && $context->adminCreated) {
             return '管理员已创建，但初始密码输出失败；初始密码无法再次获取，请走管理员密码重置流程。';
         }
-        return '初始化已提交，但输出失败；环境变量提供的密码请从配置来源获取。';
+        if ($context->passwordSource === 'env') {
+            return '初始化已提交，但输出失败；环境变量提供的密码请从配置来源获取。';
+        }
+        return '初始化已提交，但普通输出失败；请核对初始化状态。';
     }
 }
 
