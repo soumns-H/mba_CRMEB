@@ -76,4 +76,33 @@ final class NumericBoundaryTest extends BaseTestCase
             }
         }
     }
+
+    public function testOffsetBoundary(): void
+    {
+        $pageSize = 20;
+        $maxPage = intdiv(PHP_INT_MAX, $pageSize) + 1;
+        $this->assertTrue(IntInput::offsetFits($maxPage, $pageSize));
+        $this->assertFalse(IntInput::offsetFits($maxPage + 1, $pageSize));
+
+        $roles = app(RoleService::class);
+        $allowed = $roles->list(null, null, (string) $maxPage, (string) $pageSize);
+        $this->assertSame($maxPage, $allowed['page']);
+        try {
+            $roles->list(null, null, (string) ($maxPage + 1), (string) $pageSize);
+            $this->fail('Role 分页偏移量溢出必须 422');
+        } catch (ApiException $e) {
+            $this->assertSame(422, $e->getHttpStatus());
+        }
+
+        $audit = app(AuditQueryService::class);
+        $base = ['from' => gmdate('Y-m-d\TH:i:s\Z', time() - 3600), 'to' => gmdate('Y-m-d\TH:i:s\Z')];
+        $result = $audit->query(array_merge($base, ['page' => (string) $maxPage, 'page_size' => (string) $pageSize]), 1, 'num-offset', '127.0.0.1', 'phpunit');
+        $this->assertSame($maxPage, $result['page']);
+        try {
+            $audit->query(array_merge($base, ['page' => (string) ($maxPage + 1), 'page_size' => (string) $pageSize]), 1, 'num-offset', '127.0.0.1', 'phpunit');
+            $this->fail('Audit 分页偏移量溢出必须 422');
+        } catch (ApiException $e) {
+            $this->assertSame(422, $e->getHttpStatus());
+        }
+    }
 }

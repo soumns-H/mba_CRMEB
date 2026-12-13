@@ -30,6 +30,9 @@ final class RoleService
         if ($s > 100) {
             throw $this->invalid('page_size 不得超过 100');
         }
+        if (!IntInput::offsetFits($p, $s)) {
+            throw $this->invalid('分页偏移量超出整数范围');
+        }
         $statusValue = null;
         if ($status !== null && $status !== '') {
             if (!in_array($status, ['0', '1'], true)) {

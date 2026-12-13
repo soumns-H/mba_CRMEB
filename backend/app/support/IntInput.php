@@ -20,4 +20,13 @@ final class IntInput
         }
         return strcmp($value, $max) <= 0;
     }
+
+    /** 分页偏移量 (page-1)*pageSize 是否仍在整数范围内。 */
+    public static function offsetFits(int $page, int $pageSize): bool
+    {
+        if ($page < 1 || $pageSize < 1) {
+            return false;
+        }
+        return ($page - 1) <= intdiv(PHP_INT_MAX, $pageSize);
+    }
 }

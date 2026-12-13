@@ -107,6 +107,9 @@ final class AuditQueryService
         if ($pageSize > 100) {
             throw $this->invalid('page_size 不得超过 100');
         }
+        if (!IntInput::offsetFits($page, $pageSize)) {
+            throw $this->invalid('分页偏移量超出整数范围');
+        }
 
         return [$filters['from'], $filters['to'], $filters, $page, $pageSize];
     }
