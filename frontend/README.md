@@ -1,32 +1,75 @@
-# React + TypeScript + Vite
+# frontend · React 19 + Vite
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+通用管理系统基座 V1.0 前端（管理后台）。
 
-Currently, two official plugins are available:
+| 项 | 值 |
+|---|---|
+| 基线 | `0a6383e` |
+| 技术栈 | React 19、TypeScript、Vite 8、React Router 8、Vitest、Playwright |
+| 后端 | `http://127.0.0.1:8000` |
+| 项目状态 | [docs/project-status.md](../docs/project-status.md) |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## 1. 启动
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```powershell
+cd frontend
+npm install
+npm run dev          # http://127.0.0.1:5173
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+开发代理指向后端 8000；如后端地址不同，检查 `vite.config.ts` 的 proxy 配置。
+
+## 2. 目录
+
+```text
+src/
+├── app/                 App、路由注册、BasicLayout、RequireAuth、RequirePermission
+├── pages/               Login / ChangePassword / Home / system/*
+├── shared/api/          authorizedClient、auth、roles、users
+├── shared/auth/         tokenStore、sessionRuntime、authContext、Can
+├── shared/ui/           Loading、PlaceholderPage 等
+└── styles/              global.css
+tests/                   Vitest（API、认证、权限、表单）
+e2e/                     Playwright Chromium
+```
+
+## 3. 认证与请求
+
+- Access Token 仅保存在内存（`tokenStore`），不写 localStorage；
+- Refresh 由 HttpOnly Cookie + CSRF 双提交完成，`sessionRuntime` 负责 single-flight；
+- 401 `AUTH_TOKEN_EXPIRED` → 刷新一次并重放；刷新失败 → 清理状态并回登录；
+- 403 / 503 / 网络错误不触发登出；
+- 业务 API 统一使用 `authorizedClient`，页面按钮用 `<Can permission="...">`，后端仍做最终授权。
+
+## 4. 页面状态
+
+| 页面 | 状态 |
+|---|---|
+| 登录 / 强制改密 | 已实现 |
+| 用户管理 | 已实现（列表、新建抽屉、编辑、角色分配、重置密码、启停、详情） |
+| 角色管理 | 已实现（列表、编辑、权限/菜单绑定、状态） |
+| 权限清单 | 已实现 |
+| 菜单管理 | **占位页**，T06-3-FE 未开始 |
+| 审计日志 | **未实现** |
+| Session 管理 | **未实现** |
+
+## 5. 测试
+
+```powershell
+npm run lint
+node .\node_modules\vitest\vitest.mjs run
+npm run build
+
+# Playwright（需后端已启动、测试库已 seed）
+node .\node_modules\@playwright\test\cli.js test
+node .\node_modules\@playwright\test\cli.js test users.spec.ts
+```
+
+当前记录：Vitest 20 文件 / 115 tests；用户管理 E2E 6/6。
+
+## 6. 约定
+
+- 不引入新 UI 框架；复用现有样式与组件。
+- 不做乐观更新；成功后再刷新。
+- 前端隐藏按钮不作为授权措施。
+- 1440×900 为桌面验收基线。

@@ -4,7 +4,7 @@
 |---|---|
 | 版本 | **v1.0 · 定稿**（终审：有条件通过，F01–F08 已收口） |
 | 上一版 | v1.0-rc6（终审：有条件通过） |
-| 状态 | **设计冻结**。实施未授权：不写代码、不装依赖、不执行 DDL / Seeder |
+| 状态 | **设计冻结（内容不变）**。实施状态：认证核心、RBAC、审计已于批次 2 实施并验收，见 [batch2-final-acceptance-report.md](batch2-final-acceptance-report.md) |
 | 上游 | T02 v0.2.4、T03 v0.6（8 表 66 字段，不因 T04 改动） |
 | T04 自有新增 | `auth_audit_log`、`auth_runtime_state`、`auth_pending_op` 三张表 + `sys.audit.read` 权限码 |
 | 基线完整性 | **本文档自包含**：不依赖"同 vX"拼接；T04 全部设计在此 |

@@ -1,0 +1,104 @@
+# 通用管理系统基座 V1.0 · 项目状态
+
+> 本文件是项目进度的**唯一入口**。冻结设计文档（T02/T03/T04）只描述设计，不再代表实施状态；历史验收报告保留原始数字与结论。
+
+| 项 | 值 |
+|---|---|
+| 状态盘点日期 | 2026-12-13 |
+| 基线提交 | `0a6383ef1a0c730b580ed50ae54435c8b4eb84ed` |
+| 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
+| 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
+| 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
+| 架构 | 前后端分离、模块化单体、单组织单实例、RBAC0 |
+
+## 1. 本地启动
+
+```powershell
+cd backend
+composer install
+php think run --host 127.0.0.1 --port 8000
+
+cd frontend
+npm install
+npm run dev          # http://127.0.0.1:5173
+```
+
+环境变量复制 `backend/.example.env` 为 `.env`；测试前将 `DB_NAME` 切到 `ms_test`、`REDIS_SELECT` 切到 15，测试后恢复，禁止 `FLUSHDB`。
+
+## 2. 后端进度
+
+| 模块 | 状态 | 代码 / 接口 | 测试 / 验收 |
+|---|---|---|---|
+| T01 工程基础（响应、异常、追踪、健康检查） | 已实现/已验收 | `app/support`、`app/middleware`、`/api/ping`、`/api/health` | `t01-acceptance-closure.md` |
+| 11 张表 Migration + 7 个 Seeder | 已实现/已验收 | `database/migrations`、`database/seeds` | `batch1-acceptance-report.md`、`MenuSeederTest` |
+| 认证核心（登录/Refresh/Session/密码/审计） | 已实现/已验收 | `app/auth/Service`、`/api/v1/auth/*` | `batch2-final-acceptance-report.md` |
+| JWT / Refresh / Session / 密钥 Registry | 已实现 | `app/auth/Service` | 认证集成测试 |
+| RBAC（权限解析、并集、超管、RouteAccess） | 已实现/已验收 | `PermissionResolver`、`RouteAccess` | `RouteAccessTest` |
+| 角色管理（CRUD、权限/菜单绑定） | 已关闭 | `/api/v1/system/roles*` | `RoleManagementTest` |
+| 用户管理（CRUD、状态、角色、重置密码） | 已关闭 | `/api/v1/system/users*` | `UserManagementTest`、`http_user_smoke.php` |
+| 权限同步 / 查询 | 已实现 | `perm:sync`、`/api/v1/system/permissions` | `PermissionSyncTest` |
+| 菜单管理（7 接口、树、审计、并发保护） | 已关闭 | `/api/v1/system/menus*`、`/system/menu-options` | `MenuManagementTest`、`http_menu_smoke.php` |
+| 审计查询 API | 已实现 | `/api/v1/system/audit` | 审计集成/冒烟 |
+| 本人 Session / 管理员单 Session 撤销 | 部分实现 | `/api/v1/auth/sessions*` | 认证测试 |
+| 管理员 Session 列表查询 | **未实现** | 无 | — |
+
+后端模块边界：Controller → Service → Repository；Service 唯一开启事务；所有 API 经 `AccessGuard` + `RouteAccess`。
+
+## 3. 前端进度
+
+| 页面/能力 | 状态 | 位置 |
+|---|---|---|
+| 登录、认证状态、Refresh/CSRF、single-flight | 已实现 | `shared/auth`、`shared/api` |
+| 强制改密闭环 | 已实现 | `ChangePasswordPage` |
+| 基础布局、动态导航 | 已实现（三级导航存在缺陷，见 P1-01） | `BasicLayout`、`routeRegistry` |
+| 用户管理 | 已实现/已关闭 | `pages/system/SystemUsersPage.tsx` |
+| 角色管理 | 已实现/已关闭 | `pages/system/SystemRolesPage.tsx` |
+| 权限清单 | 已实现 | `pages/system/SystemPermissionsPage.tsx` |
+| 菜单管理 | **占位页** | `pages/system/SystemMenusPage.tsx` |
+| 审计日志查询 | **未实现**（无 `audit.ts` / 页面） | — |
+| Session 管理 | **未实现** | — |
+
+## 4. 测试进度
+
+| 测试 | 最近本地执行记录 | 说明 |
+|---|---|---|
+| 后端 PHPUnit | `OK (153 tests, 694 assertions)` | 基线 `0a6383e`，本次未重跑 |
+| 菜单 HTTP Smoke | `17/17` | `tests/http_menu_smoke.php` |
+| 用户 HTTP Smoke | `22/22` | `tests/http_user_smoke.php` |
+| 并发 Worker | 菜单层级 3 组 + 角色/菜单删除 + 超管 2 组 | `tests/Support/*_worker.php` |
+| 前端 Vitest | `20 files / 115 tests` | 基线 `0304f98` 后前端无代码变更 |
+| Playwright Chromium | 用户管理 6/6；角色等既有用例 | 未在本次盘点重跑 |
+
+未覆盖：菜单前端、审计前端、管理员 Session 列表、生产部署/CI。
+
+## 5. 已知缺陷与技术债
+
+| 编号 | 级别 | 问题 | 位置 | 处理阶段 |
+|---|---|---|---|---|
+| P1-01 | P1 | 前端导航只解析两层，三级目录下的页面被跳过 | `routeRegistry.tsx` `buildMenuNav()` | B |
+| P1-02 | P1 | `SysMenuSeeder` 覆盖管理员调整的 `parent_id`，违反 T03 D21 | `SysMenuSeeder::ensure()` | B |
+| P1-03 | P1 | Session 空闲判断用 `>` 且每个请求 `touch()`，与 T04 的 `>=`/仅 Refresh 更新不一致 | `SessionService::validate()` | B |
+| P1-03b | P1 | 空闲/绝对超时写入 `end_reason='timeout'`，不在 T04 §3.2 九种合法值内 | `SessionService`、`RefreshService` | B（需确认映射） |
+| P2-01 | P2 | 登录成功事务异常统一映射 401，依赖/审计失败应为 503 | `LoginService` catch | B |
+| P2-02 | P2 | Seeder 无 D24/D26 的 1062/1213 重试协调 | `database/seeds/*` | B |
+| P2-03 | P2 | Role/Audit 数字入参未做 `PHP_INT_MAX` 边界比较 | `RoleService`、`AuditQueryService` | B |
+| — | 待决 | 管理员 Session 列表 API 与 `sys.session.read` 路由缺失 | 后端 | E |
+| — | 待决 | 生产配置、部署、备份、CI 未形成交付 | 全仓 | G |
+
+详细整改方案见 [repository-audit-remediation-plan.md](repository-audit-remediation-plan.md)。
+
+## 6. 下一阶段
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| A | 状态同步与整改设计（本文档） | 进行中/待审 |
+| B | 跨层与认证一致性修复（P1/P2） | 待授权 |
+| C | T06-3-FE 菜单管理（先设计评审） | 暂停 |
+| D | T06-4 审计日志前端 | 未开始 |
+| E | 管理员 Session 管理 | 未开始 |
+| F | T06 系统管理整体验收 | 未开始 |
+| G | T07 稳定性与部署交付 | 未开始 |
+
+## 7. 结论
+
+后端管理能力已基本闭合，前端尚缺菜单/审计/Session 三个界面；当前优先事项是修复 P1 一致性缺陷并同步文档，而不是继续扩展模块。

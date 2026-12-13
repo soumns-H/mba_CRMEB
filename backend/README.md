@@ -1,79 +1,72 @@
-![](https://www.thinkphp.cn/uploads/images/20230630/300c856765af4d8ae758c503185f8739.png)
+# backend · ThinkPHP 8 后端
 
-ThinkPHP 8.0
-===============
+通用管理系统基座 V1.0 的后端（单应用、模块化单体、单组织单实例）。
 
-## 特性
+| 项 | 值 |
+|---|---|
+| 基线 | `0a6383e` |
+| PHP / 框架 | PHP 8.4 / ThinkPHP 8.1 |
+| 数据库 | MySQL 8（`management_system`） |
+| 缓存 | Redis（Predis） |
+| 项目状态 | [docs/project-status.md](../docs/project-status.md) |
 
-* 基于PHP`8.0+`重构
-* 升级`PSR`依赖
-* 依赖`think-orm`3.0版本
-* `6.0`/`6.1`无缝升级
+## 1. 启动
 
+```powershell
+cd backend
+composer install
+Copy-Item .example.env .env    # 修改 DB_* / REDIS_*
+php think run --host 127.0.0.1 --port 8000
+```
 
-> ThinkPHP8.0的运行环境要求PHP8.0.0+
+健康检查：`GET /api/ping`、`GET /api/health`。
 
-现在开始，你可以使用官方提供的[ThinkChat](https://chat.topthink.com/)，让你在学习ThinkPHP的旅途中享受私人AI助理服务！
+## 2. 目录
 
-![](https://www.topthink.com/uploads/assistant/20230630/4d1a3f0ad2958b49bb8189b7ef824cb0.png)
+| 目录 | 内容 |
+|---|---|
+| `app/auth` | 登录、Refresh、Session、JWT、密码、RBAC、审计、AccessGuard |
+| `app/system` | 用户、角色、菜单的 Controller / Service / Repository |
+| `app/support` | `ApiResponse`、`ApiException`、`ErrorCode` |
+| `app/middleware` | 请求追踪与访问日志 |
+| `config/permissions.php` | 权限码唯一声明源 |
+| `config/menu_components.php` | 菜单组件白名单（与前端 routeRegistry 对应） |
+| `database/` | 迁移、Seeder、只读校验（见 `database/README.md`） |
+| `route/` | `app.php`、`auth.php`、`system.php` |
+| `tests/` | PHPUnit Integration、并发 Worker、HTTP Smoke |
 
-## 文档
+## 3. 分层约定
 
-[完全开发手册](https://doc.thinkphp.cn)
+- Controller → Service → Repository；Controller 不写 SQL、不编排事务。
+- Service 是业务事务的唯一开启者；审计与业务同事务。
+- 所有受保护 API 经 `AccessGuard` + `RouteAccess` 逐条声明；菜单不参与 API 授权。
+- 统一 envelope `{code,message,data,request_id}`；业务错误码与 HTTP 状态分离。
+- 数字 ID/分页入参先做 `PHP_INT_MAX` 十进制比较再转 int。
 
-## 服务
+## 4. 主要接口
 
-ThinkPHP生态服务由[顶想云](https://www.topthink.com)（TOPThink Cloud）提供，为生态提供专业的开发者服务和价值之选。
+| 模块 | 接口 |
+|---|---|
+| 认证 | `/api/v1/auth/login|refresh|logout|me|change-password|sessions` |
+| 角色 | `/api/v1/system/roles*` |
+| 用户 | `/api/v1/system/users*`、`/system/user-role-options` |
+| 菜单 | `/api/v1/system/menus*`、`/system/menu-options` |
+| 审计 | `GET /api/v1/system/audit` |
 
-## 赞助
-全新的[赞助计划](https://www.thinkphp.cn/sponsor)可以让你通过我们的网站、手册、欢迎页及GIT仓库获得巨大曝光，同时提升企业的品牌声誉，也更好保障ThinkPHP的可持续发展。
+## 5. 测试
 
-[![](https://www.thinkphp.cn/uploads/images/20230630/48396092a0515886a3da6bd268131c8f.png)](http://github.crmeb.net/u/TPSY)
+```powershell
+# 切到 ms_test / Redis 15 后
+php vendor/bin/phpunit --no-coverage
+php tests/http_menu_smoke.php
+php tests/http_user_smoke.php
+```
 
-[![](https://www.thinkphp.cn/uploads/images/20230630/a12bd248beee0e7491dd0f79dc4dd5e9.png)](https://www.thinkphp.cn/sponsor)
+最近记录：`OK (153 tests, 694 assertions)`；菜单 Smoke 17/17；用户 Smoke 22/22。
 
-[![](https://www.thinkphp.cn/uploads/images/20230630/e7f48d909d41dd5ebaf4a5aa982d0455.png)](https://www.thinkphp.cn/sponsor)
+## 6. 文档
 
-## 安装
-
-~~~
-composer create-project topthink/think tp
-~~~
-
-启动服务
-
-~~~
-cd tp
-php think run
-~~~
-
-然后就可以在浏览器中访问
-
-~~~
-http://localhost:8000
-~~~
-
-如果需要更新框架使用
-~~~
-composer update topthink/framework
-~~~
-
-## 命名规范
-
-`ThinkPHP`遵循PSR-2命名规范和PSR-4自动加载规范。
-
-## 参与开发
-
-直接提交PR或者Issue即可
-
-## 版权信息
-
-ThinkPHP遵循Apache2开源协议发布，并提供免费使用。
-
-本项目包含的第三方源码和二进制文件之版权信息另行标注。
-
-版权所有Copyright © 2006-2023 by ThinkPHP (http://thinkphp.cn) All rights reserved。
-
-ThinkPHP® 商标和著作权所有者为上海顶想信息科技有限公司。
-
-更多细节参阅 [LICENSE.txt](LICENSE.txt)
+- [项目状态](../docs/project-status.md)
+- [整改方案](../docs/repository-audit-remediation-plan.md)
+- [数据库说明](database/README.md)
+- T02/T03/T04 冻结设计位于 `docs/`
