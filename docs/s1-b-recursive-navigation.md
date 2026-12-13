@@ -34,16 +34,37 @@
 
 ## 2. 验证
 
+### 2.0 第一阶段：开发库真实 `/auth/me` 基线（先验证，后改代码）
+
+使用临时用户（绑定 `super_admin`，验证后已删除）在真实 Chromium 中登录开发库：
+
+| 项 | 结果 |
+|---|---|
+| 环境 | 前端 5173 / 后端 8000 / `management_system` |
+| `GET /api/v1/auth/me` | **200** |
+| 用户 | 临时用户（已清理，不记录密码/Token/Cookie） |
+| 权限数量 | 19 |
+| 菜单根节点 | 1 个：`系统管理`（id=1, parent_id=0, type=directory, path=/system） |
+| 子节点 | 用户管理 / 角色管理 / 菜单管理 / 权限清单（均为 menu，parent_id=1） |
+
+脱敏证据：[docs/evidence/s1-b/auth-me.json](evidence/s1-b/auth-me.json)。
+
+结论：接口已返回完整菜单树，继续前端导航修改。
+
 ### 2.1 单元测试
 
 ```
-前端 Vitest: 20 files / 120 tests passed
+前端 Vitest: 20 files / 122 tests passed
 TypeScript:  exit 0
 Lint:        0 errors / 0 warnings
 Build:       ✓ built
 ```
 
-新增用例：三级目录递归、父目录无合法子节点隐藏、重复 path 去重、未知组件/类型诊断、children 非法诊断。
+新增用例：三级目录递归、父目录无合法子节点隐藏、重复 path 去重、未知组件/类型诊断、children 非法诊断、排序保持、空菜单 vs 数据无法映射。
+
+### 2.1.1 认证/菜单加载失败状态
+
+`authStore.reload()` 修正：只有明确 401/未认证才清 Token 并转匿名；`503`/网络/CSRF 等依赖故障保留 Token，进入 `status=error`，由 `RequireAuth` 显示错误与「重试」按钮，不再被误判为空菜单或未登录。
 
 ### 2.2 开发库真实浏览器验证
 
@@ -63,10 +84,11 @@ Build:       ✓ built
 ### 2.3 Chromium E2E（ms_test）
 
 ```
-menu-navigation.spec.ts: 3 passed
-1. 超管显示 4 个菜单，可进入用户/角色页面；刷新后仍显示
+menu-navigation.spec.ts: 4 passed
+1. 超管显示 4 个菜单，可进入四个页面；刷新后仍显示
 2. 未绑定菜单的用户显示「暂无已授权菜单」且无链接
-3. 受限用户只显示已授权菜单；直接访问受限页面被拒绝
+3. `/auth/me` 503 时显示可重试错误，不显示空菜单；重试后菜单恢复
+4. 受限用户只显示已授权菜单；直接访问受限页面被拒绝
 ```
 
 ## 3. 限制与说明

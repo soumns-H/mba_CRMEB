@@ -155,3 +155,18 @@ export function buildMenuNavDetailed(menus: MenuNode[]): NavBuildResult {
 export function buildMenuNav(menus: MenuNode[]): NavGroup[] {
   return buildMenuNavDetailed(menus).items
 }
+
+export type MenuViewState = 'ok' | 'empty' | 'unmapped'
+
+/**
+ * 导航展示状态：
+ * - ok：有可渲染菜单；
+ * - empty：接口正常返回空菜单（当前 API 无法进一步区分“无绑定/正常空”）；
+ * - unmapped：有菜单但没有任何可映射节点（组件/路径配置异常）。
+ */
+export function resolveMenuView(menus: MenuNode[], result: NavBuildResult): MenuViewState {
+  if (menus.length === 0) {
+    return 'empty'
+  }
+  return result.items.length === 0 ? 'unmapped' : 'ok'
+}

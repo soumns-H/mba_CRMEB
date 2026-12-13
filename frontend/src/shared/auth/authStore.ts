@@ -1,3 +1,4 @@
+import { NormalizedError } from '../api'
 import { onAuthFailure, onPasswordChangeRequired } from './authEvents'
 import type { AuthState } from './authContext'
 import { AuthRefreshError } from './refresh'
@@ -50,13 +51,16 @@ export const authStore = {
         error: null,
       })
     } catch (cause) {
-      // 只有明确的认证失效才清 Token；CSRF/熔断/网络故障保留状态并提示
-      if (cause instanceof AuthRefreshError && cause.kind !== 'unauthenticated') {
-        setState({ ...ANONYMOUS, status: 'error', error: cause.message })
+      // 明确的认证失效才清 Token；503/网络/CSRF 等依赖故障保留状态并显示可重试错误
+      const unauthorized = (cause instanceof AuthRefreshError && cause.kind === 'unauthenticated')
+        || (cause instanceof NormalizedError && cause.httpStatus === 401)
+      if (unauthorized) {
+        tokenStore.clear()
+        setState(ANONYMOUS)
         return
       }
-      tokenStore.clear()
-      setState(ANONYMOUS)
+      const message = cause instanceof Error && cause.message !== '' ? cause.message : '认证服务暂不可用'
+      setState({ ...ANONYMOUS, status: 'error', error: message })
     }
   },
 

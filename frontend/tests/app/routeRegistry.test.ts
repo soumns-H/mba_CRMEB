@@ -7,6 +7,7 @@ import {
   findRouteByComponent,
   findRouteByPath,
   isNavGroup,
+  resolveMenuView,
 } from '../../src/app/routeRegistry'
 
 function menu(overrides: Partial<MenuNode>): MenuNode {
@@ -179,5 +180,27 @@ describe('routeRegistry', () => {
     const result = buildMenuNavDetailed([malformed])
     expect(result.items).toEqual([])
     expect(result.skipped[0]?.reason).toBe('malformed')
+  })
+
+  it('菜单排序保持后端给定顺序', () => {
+    const nav = buildMenuNav([
+      menu({ id: 'first', name: '第一', path: '/system/users', component: 'system/users' }),
+      menu({ id: 'second', name: '第二', path: '/system/roles', component: 'system/roles' }),
+    ])
+    expect(nav.map((g) => g.title)).toEqual(['第一', '第二'])
+  })
+
+  it('区分空菜单与数据无法映射', () => {
+    const empty = buildMenuNavDetailed([])
+    expect(resolveMenuView([], empty)).toBe('empty')
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const menus = [menu({ id: 'bad', path: '/x', component: 'system/unknown' })]
+    const unmapped = buildMenuNavDetailed(menus)
+    expect(resolveMenuView(menus, unmapped)).toBe('unmapped')
+    warn.mockRestore()
+
+    const ok = buildMenuNavDetailed([menu({ component: 'system/users' })])
+    expect(resolveMenuView([menu({ component: 'system/users' })], ok)).toBe('ok')
   })
 })

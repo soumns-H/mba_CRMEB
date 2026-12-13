@@ -1,0 +1,71 @@
+{
+  "captured_at": "2026-12-13T02:34:54.248Z",
+  "commit": "fb702c7",
+  "environment": {
+    "frontend": "http://127.0.0.1:5173",
+    "backend": "http://127.0.0.1:8000",
+    "database": "management_system"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/auth/me",
+    "status": 200
+  },
+  "response": {
+    "user": {
+      "id": "4",
+      "username": "nav_base_190344",
+      "nickname": "导航基线"
+    },
+    "permission_count": 19,
+    "menu_count": 1,
+    "menus": [
+      {
+        "id": "1",
+        "parent_id": "0",
+        "type": "directory",
+        "name": "系统管理",
+        "path": "/system",
+        "component": "",
+        "children": [
+          {
+            "id": "2",
+            "parent_id": "1",
+            "type": "menu",
+            "name": "用户管理",
+            "path": "/system/users",
+            "component": "system/users",
+            "children": []
+          },
+          {
+            "id": "3",
+            "parent_id": "1",
+            "type": "menu",
+            "name": "角色管理",
+            "path": "/system/roles",
+            "component": "system/roles",
+            "children": []
+          },
+          {
+            "id": "4",
+            "parent_id": "1",
+            "type": "menu",
+            "name": "菜单管理",
+            "path": "/system/menus",
+            "component": "system/menus",
+            "children": []
+          },
+          {
+            "id": "5",
+            "parent_id": "1",
+            "type": "menu",
+            "name": "权限清单",
+            "path": "/system/permissions",
+            "component": "system/permissions",
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

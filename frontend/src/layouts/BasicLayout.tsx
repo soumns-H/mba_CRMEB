@@ -1,6 +1,6 @@
 import { Link, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '../shared/auth/authContext'
-import { buildMenuNavDetailed, isNavGroup, type NavNode } from '../app/routeRegistry'
+import { buildMenuNavDetailed, isNavGroup, resolveMenuView, type NavNode } from '../app/routeRegistry'
 
 /** 基础布局：顶栏（用户/退出）+ 递归菜单 + 主内容区。 */
 export default function BasicLayout() {
@@ -8,6 +8,7 @@ export default function BasicLayout() {
   const navigate = useNavigate()
   const nav = buildMenuNavDetailed(menus)
   const groups = nav.items
+  const view = resolveMenuView(menus, nav)
 
   function renderNodes(nodes: NavNode[], depth: number) {
     return (
@@ -50,7 +51,7 @@ export default function BasicLayout() {
           <p className="app-sidebar-title">导航</p>
           {groups.length === 0 ? (
             <div className="app-sidebar-hint" role="status">
-              {menus.length === 0 ? (
+              {view === 'empty' ? (
                 <p>暂无已授权菜单，请联系管理员为账号绑定菜单</p>
               ) : (
                 <p>菜单数据无法映射到已注册页面，请联系管理员检查菜单配置</p>
