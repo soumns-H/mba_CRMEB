@@ -7,7 +7,7 @@
 | S4-0 前文档基线 | `b459c46` |
 | S4-0 执行记录 | `857597b` |
 | S4-0 性质 | 基线核验、环境安全检查、覆盖矩阵；不修复业务代码 |
-| 状态 | S4-0、S4-1a、S4-1b 已关闭；S4-1c 未启动，等待明确授权 |
+| 状态 | S4-0、S4-1a、S4-1b 已关闭；S4-1c 实施完成待复核；S4-2–S4-5 未启动 |
 
 ## 1. 基线与环境安全
 
@@ -148,7 +148,7 @@
 |---|---|
 | S4-1a | 测试数据隔离、超管基线保护 | 已关闭（独立复核通过） |
 | S4-1b | 菜单/角色保存后 `authStore.reload()` 与即时刷新 | 已关闭（独立复核通过，`e497e47`） |
-| S4-1c | 目标用户独立 BrowserContext 权限/菜单闭环；多角色并集/移除；超管边界 | 未启动 |
+| S4-1c | 目标用户独立 BrowserContext 权限/菜单闭环；多角色并集/移除；超管边界 | 实施完成，待复核（`4faebe2`） |
 | S4-2 | 强制改密 E2E 修正为 6–12 位测试密码；改密后旧 Session、Refresh 宽限/重放、超时浏览器链路 |
 | S4-3 | 管理动作审计逐项关联；失败回滚无成功审计；meta 白名单 |
 | S4-4 | 503/网络中断/超时/恢复/重复提交；深层刷新与直接 URL 回归 |
@@ -156,7 +156,7 @@
 
 ## 6. 本轮边界
 
-S4-0、S4-1a、S4-1b 已关闭；S4-1c 与阶段 5 未启动，等待明确授权。S4-0 的历史 5 项 Playwright 失败保留，S4-1a/S4-1b 均未重跑全量 E2E。
+S4-0、S4-1a、S4-1b 已关闭；S4-1c 实施完成待复核；S4-2–S4-5 与阶段 5 未启动。S4-0 的历史 5 项 Playwright 失败保留，各专项均未重跑全量 E2E。
 
 ## 7. S4-1a 测试数据隔离与超管基线保护
 
@@ -167,7 +167,7 @@ S4-0、S4-1a、S4-1b 已关闭；S4-1c 与阶段 5 未启动，等待明确授�
 | S4-1a 实施 | `fc4b265` |
 | S4-1a 补充修正 | `985bef4`、`863d2bf`、`2e655af`、`5f80da2` |
 | 独立复核 | 2026-12-13 通过，S4-1a 已关闭 |
-| 状态 | 已关闭（独立复核通过）；S4-1b 已关闭；S4-1c 未启动 |
+| 状态 | 已关闭（独立复核通过）；S4-1b 已关闭；S4-1c 实施完成待复核 |
 
 ### 7.1 根因与修复
 
@@ -236,7 +236,7 @@ S4-0、S4-1a、S4-1b 已关闭；S4-1c 与阶段 5 未启动，等待明确授�
 | 刷新结果修正 | `7a1fb18` |
 | 最终关闭基线 | `e497e47` |
 | 状态 | 已关闭（独立复核通过） |
-| 后续 | S4-1c 未启动，等待明确授权 |
+| 后续 | S4-1c 已实施，待独立复核；S4-2 未启动 |
 
 ### 8.1 实现
 
@@ -269,6 +269,69 @@ S4-0、S4-1a、S4-1b 已关闭；S4-1c 与阶段 5 未启动，等待明确授�
 
 ### 8.4 未完成
 
-- S4-1c 目标用户独立 BrowserContext、多角色并集、角色移除、超管边界未启动；
 - S4-2 强制改密、旧 Session、Refresh 宽限/重放浏览器闭环未启动；
 - S4-3/S4-4/S4-5 未启动。
+
+## 9. S4-1c 目标用户独立 BrowserContext 权限与菜单闭环
+
+| 项 | 值 |
+|---|---|
+| 功能基线 | `d715e63` |
+| 实施提交 | `4faebe2` |
+| 状态 | 实施完成，待独立复核 |
+| 后续 | S4-2 未启动 |
+
+### 9.1 Fixture
+
+| 对象 | 配置 |
+|---|---|
+| `e2e_s4c_target` | 静态目标用户，初始绑定角色 A+B |
+| `e2e_s4c_user_read_role` | `sys.user.read`；菜单 `/system`、`/system/users` |
+| `e2e_s4c_role_read_role` | `sys.role.read`；菜单 `/system`、`/system/roles` |
+
+Fixtures 纳入静态用户/角色名单；seed 先按旧用户 ID/角色 ID 清理 Session、pending、`sys_user_role`、`sys_role_permission`、`sys_role_menu`，再重建；cleanup 连续幂等。S4-1b 的 `e2e_roles`/`e2e_menus`、`e2e_users` 未受影响。
+
+### 9.2 独立 BrowserContext 验收
+
+`s4-1c.spec.ts` 使用两个真实独立 `browser.newContext()`：
+
+- Context A：`e2e_users`，通过用户管理页面修改目标用户角色；
+- Context B：`e2e_s4c_target`，独立登录、读取 `/auth/me`、侧栏和页面/API。
+
+验证过程：
+
+1. 初始 A+B：`/auth/me` 权限含 `sys.user.read`+`sys.role.read`；菜单含 `/system/users`+`/system/roles` 且无重复；两个页面可达；两个受保护 API 200。
+2. 移除 B：`sys.role.read`、`/system/roles` 菜单消失；`sys.user.read` 和用户管理保留；角色 API 403、用户 API 200；直接访问角色页面被拒。
+3. 恢复 B：权限、菜单、页面与 API 恢复。
+4. 移除 A：`sys.user.read`、`/system/users` 消失；角色权限保留；用户 API 403、角色 API 200；直接访问用户页面被拒。
+5. 测试 `finally` 通过现有 API 恢复 A+B 并关闭两个 Context。
+
+### 9.3 超管边界
+
+选择已声明权限 `GET /system/role-permission-options`（需 `sys.role.bind_permission`），规范 `super_admin` 未显式绑定该权限：
+
+- `e2e_super`（`is_super=1,status=1`）→ **200**，按超管规则绕过一般权限；
+- 普通目标用户 → **403**；
+- 匿名 → **401**；
+- 无效 Token → **401**。
+
+超管未绕过认证/路由声明；全程未修改 `super_admin` 身份。
+
+### 9.4 测试结果
+
+| 项 | 结果 |
+|---|---|
+| S4-1c Playwright | **2 / 2 通过** |
+| S4-1b 回归 | **3 / 3 通过** |
+| 前端 Vitest | **25 files / 156 tests 通过** |
+| TypeScript / ESLint / Build | 通过；0 errors 0 warnings；✓ |
+| 后端 PHPUnit | **218 tests / 1039 assertions 通过** |
+| Fixture | seed/cleanup 连续幂等；S4-1c 用户/角色、E2E 用户/角色、孤立 Session/关联均为 0 |
+| `super_admin` | id `3730`、is_super `1`、status `1` 前后不变 |
+
+全量 E2E 未重跑；S4-0 历史 28/33 保留。
+
+### 9.5 未完成
+
+- S4-2 强制改密/旧 Session/Refresh 宽限与重放/超时浏览器闭环未启动；
+- S4-3/S4-4/S4-5、阶段 5 未启动。
