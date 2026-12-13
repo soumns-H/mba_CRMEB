@@ -159,7 +159,7 @@ export default function SystemMenusPage() {
   }
 
   async function submit() {
-    const validation = validateMenuForm(form, options)
+    const validation = validateMenuForm(form, options, tree, editing?.id)
     if (validation !== null) {
       setFormError(validation)
       return

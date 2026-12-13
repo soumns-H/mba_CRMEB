@@ -95,6 +95,33 @@ describe('menu tree utils', () => {
     expect(filterMenuTree([root], { keyword: '', type: '', status: 0 })).toEqual([])
   })
 
+  it('目录筛选不显示菜单节点，状态筛选不显示相反状态', () => {
+    const dirs = filterMenuTree([root], { keyword: '', type: 'directory', status: '' })
+    const rows = flattenVisible(dirs, new Set(['r', 'sub']), true)
+    expect(rows.every((row) => row.menu.type === 'directory')).toBe(true)
+    expect(rows.map((row) => row.menu.id)).toEqual(['r', 'sub'])
+
+    const disabled = node({
+      id: 'off', name: '停用菜单', status: 0, parent_id: 'r', path: '/system/off', component: 'system/users',
+    })
+    const withOff = { ...root, children: [root.children[0], disabled] }
+    const enabled = filterMenuTree([withOff], { keyword: '', type: '', status: 1 })
+    expect(enabled[0]?.children.map((c) => c.id)).toEqual(['u'])
+  })
+
+  it('关键词命中父节点保留完整子树', () => {
+    const result = filterMenuTree([root], { keyword: '系统管理', type: '', status: '' })
+    const rows = flattenVisible(result, new Set(), true)
+    expect(rows.map((row) => row.menu.id)).toEqual(['r', 'u', 'sub', 'p'])
+  })
+
+  it('多条件组合：关键词父命中 + 类型筛选仍逐节点约束', () => {
+    const result = filterMenuTree([root], { keyword: '系统管理', type: 'menu', status: '' })
+    const rows = flattenVisible(result, new Set(), true)
+    expect(rows.filter((row) => row.menu.type === 'menu').map((row) => row.menu.id)).toEqual(['u', 'p'])
+    expect(rows.every((row) => row.menu.type === 'menu' || row.menu.id === 'r' || row.menu.id === 'sub')).toBe(true)
+  })
+
   it('父节点候选排除自身与后代，深度不超过三层', () => {
     const ids = subtreeIds(root)
     expect(ids.has('r')).toBe(true)
@@ -121,5 +148,24 @@ describe('menu form validation', () => {
     expect(validateMenuForm(form({ path: '/Bad' }), options)).toContain('路径')
     expect(validateMenuForm(form({ sort: 'x' }), options)).toContain('排序')
     expect(validateMenuForm(form({ permissionCode: 'bad.code' }), options)).toContain('权限码')
+  })
+
+  it('父目录有效性、自身与后代排除', () => {
+    expect(validateMenuForm(form({ parentId: '' }), options, [root])).toContain('请选择上级目录')
+    expect(validateMenuForm(form({ parentId: '999' }), options, [root])).toContain('上级目录无效')
+    expect(validateMenuForm(form({ parentId: 'u' }), options, [root])).toContain('上级目录无效')
+    expect(validateMenuForm(form({ type: 'directory', parentId: '0', path: '/new', component: '' }), options, [root])).toBeNull()
+    expect(validateMenuForm(form({ parentId: 'sub' }), options, [root], 'r')).toContain('上级目录无效')
+    const deep = node({
+      id: 'd1', type: 'directory', path: '/d1', component: '',
+      children: [node({
+        id: 'd2', type: 'directory', path: '/d1/d2', component: '',
+        children: [node({
+          id: 'd3', type: 'directory', path: '/d1/d2/d3', component: '',
+          children: [node({ id: 'd4', type: 'directory', path: '/d1/d2/d3/d4', component: '' })],
+        })],
+      })],
+    })
+    expect(validateMenuForm(form({ parentId: 'd4', path: '/x', permissionCode: '' }), options, [deep])).toContain('上级目录无效')
   })
 })

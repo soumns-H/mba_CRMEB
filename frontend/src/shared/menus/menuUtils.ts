@@ -30,13 +30,7 @@ export interface MenuFormValues {
   status: number
 }
 
-function matches(menu: MenuItem, filters: MenuFilters): boolean {
-  const keyword = filters.keyword.trim().toLowerCase()
-  if (keyword !== ''
-    && !menu.name.toLowerCase().includes(keyword)
-    && !menu.path.toLowerCase().includes(keyword)) {
-    return false
-  }
+function passesTypeStatus(menu: MenuItem, filters: MenuFilters): boolean {
   if (filters.type !== '' && menu.type !== filters.type) {
     return false
   }
@@ -46,16 +40,35 @@ function matches(menu: MenuItem, filters: MenuFilters): boolean {
   return true
 }
 
-/** 过滤树：自身命中保留整棵子树；仅子节点命中时保留父链。 */
+function matchesKeyword(menu: MenuItem, keyword: string): boolean {
+  const value = keyword.trim().toLowerCase()
+  return value === ''
+    || menu.name.toLowerCase().includes(value)
+    || menu.path.toLowerCase().includes(value)
+}
+
+/**
+ * 过滤树：
+ * - 类型/状态对每个节点独立生效；
+ * - 关键词命中父节点时，保留其完整子树（子树仍受类型/状态约束）；
+ * - 子节点命中时保留父链作为上下文；
+ * - 父链不作为筛选命中，不继承关键词匹配。
+ */
 export function filterMenuTree(nodes: MenuItem[], filters: MenuFilters): MenuItem[] {
+  return filterNodes(nodes, filters, false)
+}
+
+function filterNodes(nodes: MenuItem[], filters: MenuFilters, keywordInherited: boolean): MenuItem[] {
+  const keyword = filters.keyword.trim().toLowerCase()
   const result: MenuItem[] = []
   for (const node of nodes) {
-    if (matches(node, filters)) {
-      result.push(node)
-      continue
-    }
-    const children = filterMenuTree(node.children, filters)
-    if (children.length > 0) {
+    const keywordOk = keywordInherited || keyword === '' || matchesKeyword(node, keyword)
+    const typeStatusOk = passesTypeStatus(node, filters)
+    const children = filterNodes(node.children, filters, keywordOk)
+    if (keywordOk && typeStatusOk) {
+      result.push({ ...node, children })
+    } else if (children.length > 0) {
+      // 仅作为子节点命中的父链上下文
       result.push({ ...node, children })
     }
   }
@@ -146,6 +159,8 @@ const PATH_PATTERN = /^\/[a-z0-9_-]+(\/[a-z0-9_-]+)*$/
 export function validateMenuForm(
   values: MenuFormValues,
   options: MenuOptions,
+  tree: MenuItem[] = [],
+  editingId?: string,
 ): string | null {
   if (values.name.trim() === '') {
     return '请输入菜单名称'
@@ -153,8 +168,23 @@ export function validateMenuForm(
   if (values.name.trim().length > 64) {
     return '名称不得超过 64 字符'
   }
+  if (values.parentId === '') {
+    return '请选择上级目录'
+  }
   if (values.type === 'menu' && values.parentId === '0') {
     return '菜单必须挂在目录下'
+  }
+  if (tree.length > 0) {
+    if (values.parentId === '0') {
+      if (values.type !== 'directory') {
+        return '根节点只允许目录'
+      }
+    } else {
+      const candidates = parentCandidates(tree, editingId)
+      if (!candidates.some((option) => option.id === values.parentId)) {
+        return '上级目录无效或层级超过三层'
+      }
+    }
   }
   if (values.type === 'menu' && values.component === '') {
     return '请选择组件'
