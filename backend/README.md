@@ -41,7 +41,9 @@ php think run --host 127.0.0.1 --port 8000
 - Service 是业务事务的唯一开启者；审计与业务同事务。
 - 所有受保护 API 经 `AccessGuard` + `RouteAccess` 逐条声明；菜单不参与 API 授权。
 - 统一 envelope `{code,message,data,request_id}`；业务错误码与 HTTP 状态分离。
-- 数字 ID/分页入参先做 `PHP_INT_MAX` 十进制比较再转 int。
+- 数字 ID 与分页参数**应统一**进行 `PHP_INT_MAX` 十进制比较后再转 int。
+  - 已实现：`UserService`、`MenuService` 的相关 ID/分页校验。
+  - 尚未完成：`RoleService::roleId()` / `positiveInt()`、`AuditQueryService::positiveInt()` / `actor_user_id`（见 P2-03）。
 
 ## 4. 主要接口
 

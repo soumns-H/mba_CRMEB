@@ -90,7 +90,7 @@ cd backend
 php vendor/bin/phpunit --no-coverage
 
 # 前端
-cd frontend
+cd ..\frontend
 npm run lint
 node .\node_modules\vitest\vitest.mjs run
 npm run build
