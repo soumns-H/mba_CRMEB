@@ -12,6 +12,51 @@ require $root . '/vendor/autoload.php';
 $app = new think\App($root);
 $app->initialize();
 
+/** 需要“空认证表”的测试：快照并在 tearDown 精确恢复，禁止污染共享 ms_test。 */
+trait AuthTableSnapshot
+{
+    /** @var string[] 子表在前，恢复时反向 */
+    private array $authSnapshotTables = [
+        'sys_role_permission',
+        'sys_role_menu',
+        'sys_user_role',
+        'sys_role',
+        'sys_permission',
+        'sys_menu',
+    ];
+
+    protected function snapshotAuthTables(): void
+    {
+        foreach ($this->authSnapshotTables as $table) {
+            $this->pdo->exec("DROP TEMPORARY TABLE IF EXISTS tstsnap_{$table}");
+            $this->pdo->exec("CREATE TEMPORARY TABLE tstsnap_{$table} AS SELECT * FROM {$table}");
+        }
+    }
+
+    protected function clearAuthTables(): void
+    {
+        foreach (['sys_role_permission', 'sys_role_menu', 'sys_user_role', 'sys_role', 'sys_permission', 'sys_menu'] as $table) {
+            $this->pdo->exec('DELETE FROM ' . $table);
+        }
+    }
+
+    protected function restoreAuthTables(): void
+    {
+        $this->clearAuthTables();
+        foreach (['sys_permission', 'sys_role', 'sys_menu', 'sys_user_role', 'sys_role_menu', 'sys_role_permission'] as $table) {
+            if ($table === 'sys_role') {
+                $columns = 'id,code,name,is_super,status,sort,remark,created_at,updated_at';
+                $this->pdo->exec("INSERT INTO {$table} ({$columns}) SELECT {$columns} FROM tstsnap_{$table}");
+            } else {
+                $this->pdo->exec("INSERT INTO {$table} SELECT * FROM tstsnap_{$table}");
+            }
+        }
+        foreach ($this->authSnapshotTables as $table) {
+            $this->pdo->exec("DROP TEMPORARY TABLE IF EXISTS tstsnap_{$table}");
+        }
+    }
+}
+
 abstract class BaseTestCase extends PHPUnit\Framework\TestCase
 {
     protected const TEST_DB = 'ms_test';

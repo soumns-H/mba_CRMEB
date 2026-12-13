@@ -17,7 +17,10 @@ final class MenuManagementTest extends BaseTestCase
         $this->prefix = '/t36/' . bin2hex(random_bytes(3));
         $this->pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE path LIKE '/t36/%')");
         $this->pdo->exec("DELETE FROM sys_menu WHERE path LIKE '/t36/%'");
+        $this->pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN (SELECT id FROM sys_role WHERE code LIKE 't36_role_%')");
+        $this->pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE code LIKE 't36_role_%')");
         $this->pdo->exec("DELETE FROM sys_role WHERE code LIKE 't36_role_%'");
+        $this->pdo->exec("DELETE FROM sys_permission WHERE code LIKE 't36.old_%'");
     }
 
     private function svc(): MenuService

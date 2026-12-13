@@ -8,12 +8,19 @@ use app\auth\Support\PermissionCatalog;
 #[CoversNothing]
 final class PermissionSyncTest extends BaseTestCase
 {
+    use AuthTableSnapshot;
+
     protected function setUp(): void
     {
         parent::setUp();
-        $this->pdo->exec('DELETE FROM sys_role_permission');
-        $this->pdo->exec('DELETE FROM sys_role');
-        $this->pdo->exec('DELETE FROM sys_permission');
+        $this->snapshotAuthTables();
+        $this->clearAuthTables();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->restoreAuthTables();
+        parent::tearDown();
     }
 
     private function codes(): array

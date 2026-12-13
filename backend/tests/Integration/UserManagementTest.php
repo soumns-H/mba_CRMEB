@@ -11,13 +11,27 @@ final class UserManagementTest extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->pdo->exec("DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'tu_um_%')");
+        $this->cleanupTestData();
+        $this->superRoleId();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->cleanupTestData();
+        parent::tearDown();
+    }
+
+    /** 只清理本测试类明确前缀的数据，不触碰规范超管角色。 */
+    private function cleanupTestData(): void
+    {
+        $this->pdo->exec("DELETE FROM auth_pending_op WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'tu_um_%') OR session_id IN (SELECT id FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'tu_um_%'))");
         $this->pdo->exec("DELETE FROM auth_session WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'tu_um_%')");
+        $this->pdo->exec("DELETE FROM sys_user_role WHERE user_id IN (SELECT id FROM sys_user WHERE username LIKE 'tu_um_%')");
         $this->pdo->exec("DELETE FROM sys_user WHERE username LIKE 'tu_um_%'");
         $this->pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN (SELECT id FROM sys_role WHERE code LIKE 'um_role_%')");
+        $this->pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN (SELECT id FROM sys_role WHERE code LIKE 'um_role_%')");
         $this->pdo->exec("DELETE FROM sys_user_role WHERE role_id IN (SELECT id FROM sys_role WHERE code LIKE 'um_role_%')");
         $this->pdo->exec("DELETE FROM sys_role WHERE code LIKE 'um_role_%'");
-        $this->superRoleId();
     }
 
     private function svc(): UserService
@@ -32,13 +46,36 @@ final class UserManagementTest extends BaseTestCase
 
     private function superRoleId(): int
     {
-        $id = (int) $this->pdo->query('SELECT id FROM sys_role WHERE is_super=1 LIMIT 1')->fetchColumn();
-        if ($id === 0) {
-            $code = 'um_role_super_' . bin2hex(random_bytes(4));
-            $this->pdo->prepare('INSERT INTO sys_role (code,name,is_super,status) VALUES (?,?,1,1)')->execute([$code, $code]);
-            $id = (int) $this->pdo->lastInsertId();
+        $row = $this->pdo->query("SELECT id,is_super,status FROM sys_role WHERE code='super_admin'")->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            throw new RuntimeException('super_admin 基线缺失，停止涉及超管的测试');
         }
-        return $id;
+        if ((int) $row['is_super'] !== 1 || (int) $row['status'] !== 1) {
+            throw new RuntimeException('super_admin 基线异常（is_super/status），停止涉及超管的测试');
+        }
+        return (int) $row['id'];
+    }
+
+    /** @return array<int,int> user_id => status */
+    private function snapshotSuperUserStatuses(int $roleId): array
+    {
+        $rows = $this->pdo->query(
+            "SELECT u.id,u.status FROM sys_user u JOIN sys_user_role ur ON ur.user_id=u.id WHERE ur.role_id={$roleId}"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row['id']] = (int) $row['status'];
+        }
+        return $map;
+    }
+
+    /** @param array<int,int> $statuses */
+    private function restoreUserStatuses(array $statuses): void
+    {
+        $stmt = $this->pdo->prepare('UPDATE sys_user SET status=? WHERE id=?');
+        foreach ($statuses as $id => $status) {
+            $stmt->execute([$status, $id]);
+        }
     }
 
     private function superActor(): int
@@ -163,13 +200,15 @@ final class UserManagementTest extends BaseTestCase
     {
         $superRole = $this->superRoleId();
         $superActor = $this->superActor();
-        $this->pdo->exec("UPDATE sys_user SET status=0 WHERE id IN (SELECT user_id FROM sys_user_role WHERE role_id={$superRole} AND user_id <> {$superActor})");
-
+        $statuses = $this->snapshotSuperUserStatuses($superRole);
         try {
+            $this->pdo->exec("UPDATE sys_user SET status=0 WHERE id IN (SELECT user_id FROM sys_user_role WHERE role_id={$superRole} AND user_id <> {$superActor})");
             $this->svc()->changeStatus($superActor, 'um-last-1', '127.0.0.1', 'phpunit', (string) $superActor, 0);
             $this->fail('最后一个超管不可禁用');
         } catch (ApiException $e) {
             $this->assertSame(409, $e->getHttpStatus());
+        } finally {
+            $this->restoreUserStatuses($statuses);
         }
     }
 
@@ -287,14 +326,17 @@ final class UserManagementTest extends BaseTestCase
 
     public function testRemoveLastSuperRoleIsRejected(): void
     {
+        $superRole = $this->superRoleId();
         $superActor = $this->superActor();
-        $this->pdo->exec("UPDATE sys_user SET status=0 WHERE id IN (SELECT user_id FROM sys_user_role WHERE role_id={$this->superRoleId()} AND user_id <> {$superActor})");
-
+        $statuses = $this->snapshotSuperUserStatuses($superRole);
         try {
+            $this->pdo->exec("UPDATE sys_user SET status=0 WHERE id IN (SELECT user_id FROM sys_user_role WHERE role_id={$superRole} AND user_id <> {$superActor})");
             $this->svc()->updateRoles($superActor, 'um-last-role', '127.0.0.1', 'phpunit', (string) $superActor, []);
             $this->fail('不能移除最后一个有效超管的超管角色');
         } catch (ApiException $e) {
             $this->assertSame(409, $e->getHttpStatus());
+        } finally {
+            $this->restoreUserStatuses($statuses);
         }
     }
 
@@ -352,6 +394,7 @@ final class UserManagementTest extends BaseTestCase
         $this->pdo->prepare('INSERT INTO sys_user_role (user_id, role_id) VALUES (?,?)')->execute([$a, $superRole]);
         $this->pdo->prepare('INSERT INTO sys_user_role (user_id, role_id) VALUES (?,?)')->execute([$b, $superRole]);
         // 只保留 A、B 两个有效超管，确保并发移除的是“最后两名”
+        $initialStatuses = $this->snapshotSuperUserStatuses($superRole);
         $this->pdo->exec("UPDATE sys_user SET status=0 WHERE id IN (SELECT user_id FROM sys_user_role WHERE role_id={$superRole} AND user_id NOT IN ({$a},{$b}))");
 
         $base = sys_get_temp_dir() . '/ms_um_conc_' . bin2hex(random_bytes(6));
@@ -411,6 +454,7 @@ final class UserManagementTest extends BaseTestCase
             @unlink($readyA);
             @unlink($readyB);
             @unlink($go);
+            $this->restoreUserStatuses($initialStatuses);
         }
     }
 
@@ -522,6 +566,7 @@ final class UserManagementTest extends BaseTestCase
         $user = $this->createUserVia('tu_um_' . bin2hex(random_bytes(4)), $actor);
 
         $superRoleId = $this->superRoleId();
+        $original = $this->pdo->query('SELECT id,is_super FROM sys_role WHERE is_super=1')->fetchAll(PDO::FETCH_ASSOC);
         $this->pdo->exec('UPDATE sys_role SET is_super=0 WHERE is_super=1');
         try {
             $this->svc()->changeStatus($actor, 'um-fail-closed', '127.0.0.1', 'phpunit', $user['id'], 0);
@@ -529,7 +574,11 @@ final class UserManagementTest extends BaseTestCase
         } catch (ApiException $e) {
             $this->assertSame(503, $e->getHttpStatus());
         } finally {
-            $this->pdo->exec("UPDATE sys_role SET is_super=1 WHERE id={$superRoleId}");
+            $stmt = $this->pdo->prepare('UPDATE sys_role SET is_super=? WHERE id=?');
+            foreach ($original as $row) {
+                $stmt->execute([(int) $row['is_super'], (int) $row['id']]);
+            }
+            $this->assertSame(1, (int) $this->pdo->query("SELECT is_super FROM sys_role WHERE id={$superRoleId}")->fetchColumn());
         }
     }
 }

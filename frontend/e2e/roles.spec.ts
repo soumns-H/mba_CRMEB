@@ -21,7 +21,7 @@ test('角色列表、新建与重复 code 409', async ({ page }) => {
   await openRoles(page)
   await expect(page.locator('table.data-table tbody tr').first()).toBeVisible()
 
-  const code = `e2e_ui_${Date.now()}`
+  const code = 'e2e_ui_role'
   await page.getByRole('button', { name: '新建角色' }).click()
   await page.getByLabel('code').fill(code)
   await page.getByLabel('名称').fill('E2E 新建角色')
@@ -41,8 +41,9 @@ test('角色列表、新建与重复 code 409', async ({ page }) => {
 test('角色详情、权限绑定与菜单绑定', async ({ page }) => {
   await login(page, MANAGER.username, MANAGER.password)
   await openRoles(page)
+  await page.getByPlaceholder('搜索 code / 名称').fill('e2e_ui_role')
 
-  const row = page.locator('table.data-table tbody tr', { hasText: 'e2e_ui_' })
+  const row = page.locator('table.data-table tbody tr', { hasText: 'e2e_ui_role' })
   await row.first().getByRole('button', { name: '详情' }).click()
   await expect(page.getByRole('heading', { name: /角色详情/ })).toBeVisible()
 

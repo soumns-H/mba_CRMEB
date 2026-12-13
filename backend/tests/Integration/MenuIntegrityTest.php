@@ -8,14 +8,17 @@ use app\system\Service\MenuIntegrityService;
 #[CoversNothing]
 final class MenuIntegrityTest extends BaseTestCase
 {
+    use AuthTableSnapshot;
+
     private string $prefix;
     private ?array $rootBackup = null;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->snapshotAuthTables();
+        $this->clearAuthTables();
         $this->prefix = '/intg/' . bin2hex(random_bytes(3));
-        $this->pdo->exec("DELETE FROM sys_menu WHERE path LIKE '/intg/%'");
         $this->rootBackup = null;
     }
 
@@ -24,6 +27,7 @@ final class MenuIntegrityTest extends BaseTestCase
         $this->pdo->exec('DROP TRIGGER IF EXISTS trg_intg_block');
         $this->restoreSystemRoot();
         $this->pdo->exec("DELETE FROM sys_menu WHERE path LIKE '/intg/%'");
+        $this->restoreAuthTables();
         parent::tearDown();
     }
 

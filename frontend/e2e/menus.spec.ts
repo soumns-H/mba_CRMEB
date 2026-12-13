@@ -25,7 +25,7 @@ test('菜单树展示、创建目录/子目录、编辑、启停与删除保护'
   await login(page)
   await page.goto('/system/menus')
   await expect(page.getByRole('heading', { name: '菜单管理' })).toBeVisible()
-  await expect(page.locator('table.data-table tbody')).toContainText('系统管理')
+  await expect(page.locator('table.data-table tbody')).toContainText('/system')
 
   const tag = Date.now()
   const rootName = `E2E目录${tag}`
@@ -75,7 +75,9 @@ test('菜单树展示、创建目录/子目录、编辑、启停与删除保护'
 test('受保护系统菜单删除返回 409 且不误报成功', async ({ page }) => {
   await login(page)
   await page.goto('/system/menus')
-  const row = page.locator('table.data-table tbody tr', { hasText: '系统管理' }).first()
+  const row = page.locator('table.data-table tbody tr', {
+    has: page.locator('code', { hasText: /^\/system$/ }),
+  }).first()
   await row.getByRole('button', { name: '删除' }).click()
   await page.getByRole('button', { name: '确认删除' }).click()
   await expect(page.locator('.dialog .form-error')).toContainText('基础菜单')

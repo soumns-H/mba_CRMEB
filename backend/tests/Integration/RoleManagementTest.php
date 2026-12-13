@@ -8,12 +8,20 @@ use app\support\ApiException;
 #[CoversNothing]
 final class RoleManagementTest extends BaseTestCase
 {
+    use AuthTableSnapshot;
+
     protected function setUp(): void
     {
         parent::setUp();
-        foreach (['sys_role_permission', 'sys_role_menu', 'sys_user_role', 'sys_role', 'sys_permission', 'sys_menu'] as $t) {
-            $this->pdo->exec('DELETE FROM ' . $t);
-        }
+        $this->snapshotAuthTables();
+        $this->clearAuthTables();
+        $this->pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('super_admin','超级管理员',1,1)");
+    }
+
+    protected function tearDown(): void
+    {
+        $this->restoreAuthTables();
+        parent::tearDown();
     }
 
     private function svc(): RoleService
@@ -97,8 +105,8 @@ final class RoleManagementTest extends BaseTestCase
         $this->svc()->changeStatus($this->actor(), 'role-st-2', '127.0.0.1', 'phpunit', $role['id'], '0');
         $this->assertSame($before, $this->auditTotal('role_status_changed'), '重复状态不得写审计');
 
-        $this->pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('super_admin','超管',1,1)");
-        $superId = (string) $this->pdo->lastInsertId();
+        $superId = (string) $this->pdo->query("SELECT id FROM sys_role WHERE code='super_admin' AND is_super=1 AND status=1")->fetchColumn();
+        $this->assertNotSame('', $superId, '规范超管角色必须存在');
         try {
             $this->svc()->changeStatus($this->actor(), 'role-st-3', '127.0.0.1', 'phpunit', $superId, '0');
             $this->fail('超管不可禁用');
@@ -163,7 +171,7 @@ final class RoleManagementTest extends BaseTestCase
             $this->pdo->exec('DROP TRIGGER IF EXISTS trg_role_audit');
         }
 
-        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM sys_role')->fetchColumn(), '业务必须回滚');
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_role WHERE code='fail_role'")->fetchColumn(), '业务必须回滚');
         $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM auth_pending_op')->fetchColumn(), '不得建立 pending');
         $this->assertNotSame('tripped', (string) $this->pdo->query('SELECT state FROM auth_runtime_state WHERE id=1')->fetchColumn());
     }

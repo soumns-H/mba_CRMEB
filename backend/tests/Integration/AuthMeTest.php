@@ -9,12 +9,19 @@ use app\auth\Service\PermissionResolver;
 #[CoversNothing]
 final class AuthMeTest extends BaseTestCase
 {
+    use AuthTableSnapshot;
+
     protected function setUp(): void
     {
         parent::setUp();
-        foreach (['sys_role_permission', 'sys_role_menu', 'sys_user_role', 'sys_role', 'sys_permission', 'sys_menu'] as $t) {
-            $this->pdo->exec('DELETE FROM ' . $t);
-        }
+        $this->snapshotAuthTables();
+        $this->clearAuthTables();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->restoreAuthTables();
+        parent::tearDown();
     }
 
     private function user(string $name): int

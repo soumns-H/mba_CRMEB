@@ -50,6 +50,33 @@ function ensureMenu(PDO $pdo, string $path, ?string $parentPath, string $name, s
     return $id;
 }
 
+/** 只清理明确由 E2E 动态创建的用户/角色/菜单，幂等。 */
+function cleanupDynamicFixtures(PDO $pdo): void
+{
+    $userIds = array_map('intval', $pdo->query("SELECT id FROM sys_user WHERE username LIKE 'e2e_user_%' OR username LIKE 'e2e_edit_%' OR username LIKE 'e2e_create_only_%'")->fetchAll(PDO::FETCH_COLUMN));
+    $roleIds = array_map('intval', $pdo->query("SELECT id FROM sys_role WHERE code LIKE 'e2e_ui_%' OR code LIKE 'e2e_page_%' OR code IN ('e2e_super_role','e2e_legacy_role')")->fetchAll(PDO::FETCH_COLUMN));
+    $userIn = $userIds === [] ? 'NULL' : implode(',', $userIds);
+    $roleIn = $roleIds === [] ? 'NULL' : implode(',', $roleIds);
+
+    if ($userIds !== []) {
+        $pdo->exec("DELETE FROM auth_pending_op WHERE user_id IN ({$userIn}) OR session_id IN (SELECT id FROM auth_session WHERE user_id IN ({$userIn}))");
+        $pdo->exec("DELETE FROM auth_session WHERE user_id IN ({$userIn})");
+    }
+    if ($userIds !== [] || $roleIds !== []) {
+        $pdo->exec("DELETE FROM sys_user_role WHERE user_id IN ({$userIn}) OR role_id IN ({$roleIn})");
+    }
+    if ($userIds !== []) {
+        $pdo->exec("DELETE FROM sys_user WHERE id IN ({$userIn})");
+    }
+    if ($roleIds !== []) {
+        $pdo->exec("DELETE FROM sys_role_permission WHERE role_id IN ({$roleIn})");
+        $pdo->exec("DELETE FROM sys_role_menu WHERE role_id IN ({$roleIn})");
+        $pdo->exec("DELETE FROM sys_role WHERE id IN ({$roleIn})");
+    }
+    $pdo->exec("DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE path LIKE '/e2e-%')");
+    $pdo->exec("DELETE FROM sys_menu WHERE path LIKE '/e2e-%'");
+}
+
 if (($argv[1] ?? '') === 'promote') {
     // 恢复角色管理员的 sys.role.create 绑定（测试收尾）
     $stmt = $pdo->prepare("SELECT id FROM sys_role WHERE code='e2e_roles_role'");
@@ -84,13 +111,15 @@ if (($argv[1] ?? '') === 'demote') {
 
 if (($argv[1] ?? '') === 'seed') {
     $hash = password_hash($password, PASSWORD_ARGON2ID);
+    cleanupDynamicFixtures($pdo);
 
-    // 角色：复用全局超管角色（uk_super 唯一），普通角色独立
-    $superRole = (int) $pdo->query('SELECT id FROM sys_role WHERE is_super=1 LIMIT 1')->fetchColumn();
-    if ($superRole === 0) {
-        $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_super_role','e2e',1,1)");
-        $superRole = (int) $pdo->lastInsertId();
+    // 超管只允许使用规范 super_admin；基线异常时失败，不得创建替代超管
+    $super = $pdo->query("SELECT id,is_super,status FROM sys_role WHERE code='super_admin'")->fetch(PDO::FETCH_ASSOC);
+    if ($super === false || (int) $super['is_super'] !== 1 || (int) $super['status'] !== 1) {
+        fwrite(STDERR, "ABORT: super_admin 基线异常（code/is_super/status），请先修复测试库\n");
+        exit(2);
     }
+    $superRole = (int) $super['id'];
 
     $pdo->prepare('DELETE FROM sys_role WHERE code=?')->execute(['e2e_limited_role']);
     $pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('e2e_limited_role','e2e-limited',0,1)");
@@ -283,6 +312,7 @@ if (($argv[1] ?? '') === 'seed') {
 }
 
 if (($argv[1] ?? '') === 'cleanup') {
+    cleanupDynamicFixtures($pdo);
     $in = implode(',', array_map([$pdo, 'quote'], $users));
     $roleIn = implode(',', array_map([$pdo, 'quote'], $roles));
     $pdo->exec("DELETE FROM auth_pending_op WHERE user_id IN (SELECT id FROM sys_user WHERE username IN ({$in}))");

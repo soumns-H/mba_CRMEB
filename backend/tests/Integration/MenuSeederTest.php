@@ -7,12 +7,20 @@ use app\auth\Service\MenuResolver;
 #[CoversNothing]
 final class MenuSeederTest extends BaseTestCase
 {
+    use AuthTableSnapshot;
+
     protected function setUp(): void
     {
         parent::setUp();
-        $this->pdo->exec('DELETE FROM sys_role_menu');
-        $this->pdo->exec('DELETE FROM sys_menu');
+        $this->snapshotAuthTables();
+        $this->clearAuthTables();
         require_once dirname(__DIR__, 2) . '/database/seeds/SysMenuSeeder.php';
+    }
+
+    protected function tearDown(): void
+    {
+        $this->restoreAuthTables();
+        parent::tearDown();
     }
 
     private function seed(): void

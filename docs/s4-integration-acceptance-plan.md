@@ -7,7 +7,7 @@
 | S4-0 前文档基线 | `b459c46` |
 | S4-0 执行记录 | `857597b` |
 | S4-0 性质 | 基线核验、环境安全检查、覆盖矩阵；不修复业务代码 |
-| 状态 | 独立复核通过，S4-0 已关闭 |
+| 状态 | 独立复核通过，S4-0 已关闭；S4-1a 实施完成待复核 |
 
 ## 1. 基线与环境安全
 
@@ -146,7 +146,9 @@
 
 | 切片 | 优先处理 |
 |---|---|
-| S4-1 | 菜单/角色保存后 `authStore.reload()`；目标用户独立 BrowserContext 权限/菜单闭环；多角色并集/移除；超管边界 |
+| S4-1a | 测试数据隔离、超管基线保护 | 已完成（见第 7 节），待复核 |
+| S4-1b | 菜单/角色保存后 `authStore.reload()` 与即时刷新 | 未启动 |
+| S4-1c | 目标用户独立 BrowserContext 权限/菜单闭环；多角色并集/移除；超管边界 | 未启动 |
 | S4-2 | 强制改密 E2E 修正为 6–12 位测试密码；改密后旧 Session、Refresh 宽限/重放、超时浏览器链路 |
 | S4-3 | 管理动作审计逐项关联；失败回滚无成功审计；meta 白名单 |
 | S4-4 | 503/网络中断/超时/恢复/重复提交；深层刷新与直接 URL 回归 |
@@ -154,4 +156,58 @@
 
 ## 6. 本轮边界
 
-未修改任何业务代码、测试代码、配置、Seeder、Migration；未修复上述缺口；S4-1 未启动，阶段 5 未启动。测试数据仅做环境切换与一次针对 `um_role_super_*` 的测试角色清理以复跑审计 Smoke。
+S4-0 基线已关闭；S4-1a 已完成并待复核；S4-1b/S4-1c 与阶段 5 未启动。S4-0 的历史 5 项 Playwright 失败保留，S4-1a 未重跑全量 E2E。
+
+## 7. S4-1a 测试数据隔离与超管基线保护
+
+| 项 | 值 |
+|---|---|
+| 功能基线 | `d715e63` |
+| 文档起点 | `92c32eb` |
+| 状态 | 实施完成，待复核；S4-1b / S4-1c 未启动 |
+
+### 7.1 根因与修复
+
+1. 多个测试类在 `setUp` 全局删除 `sys_role` / `sys_permission` / `sys_menu` / 关联表，结束后未恢复，导致共享 `ms_test` 被逐轮清空或污染：`AuthMeTest`、`RbacCoreTest`、`RoleManagementTest`、`PermissionSyncTest`、`MenuSeederTest`、`MenuIntegrityTest`。
+   - 新增测试支持 trait `AuthTableSnapshot`：快照六张表到临时表，测试清空，`tearDown` 精确恢复；`sys_role` 恢复时排除生成列 `super_uniq`。
+2. `UserManagementTest::superRoleId()` 在无超管时随机创建 `um_role_super_*`；`testMissingSuperRoleFailsClosed()` 全局把 `is_super=0` 后只恢复单个角色。
+   - 改为只接受规范 `super_admin`，异常即失败；不再创建临时超管。
+   - 三处超管用户状态修改改为精确快照/恢复原状态；`is_super` 全局变更恢复全部原值。
+   - `setUp` / `tearDown` 清理仅限 `tu_um_*`、`um_role_*` 及其 Session/pending/关联。
+3. `RoleManagementTest` 改为复用规范超管；审计回滚断言只检查 `fail_role`，不再假设全表为空；新增 `t36.old_*` 权限清理。
+4. `e2e_seed.php`：
+   - 超管固定使用规范 `super_admin`；不存在/停用/`is_super` 错误时失败退出，不再创建 `e2e_super_role`；
+   - 新增 `cleanupDynamicFixtures()`：清理 `e2e_ui_*`、`e2e_page_*`、`e2e_super_role`、`e2e_legacy_role`、`/e2e-%` 菜单，以及 `e2e_user_*`、`e2e_edit_*`、`e2e_create_only_*` 动态用户的 Session/pending/绑定；
+   - cleanup 幂等，仅处理明确测试前缀，不触碰 `super_admin`。
+5. `roles.spec.ts` 使用稳定 `e2e_ui_role` 并在详情用例前搜索定位；`menus.spec.ts` 用路径 `/system` 定位，不依赖 Seeder 菜单名称。
+
+### 7.2 超管状态快照
+
+| 时点 | id | code | is_super | status |
+|---|---|---|---|---|
+| S4-1a 开始时（污染） | `3433` | `super_admin` | `0` | `1` |
+| 根因修复并恢复后 | `3730` | `super_admin` | `1` | `1` |
+| 全量 PHPUnit 后 | `3730` | `super_admin` | `1` | `1` |
+| E2E cleanup 两次后 | `3730` | `super_admin` | `1` | `1` |
+
+说明：污染期间原 `super_admin` 行曾被测试全局删除；修复测试隔离后由官方 `SysRoleSeeder` 在无冲突超管时重建，ID 由 3433 变为 3730。重建后所有测试与 E2E cleanup 均保持同一 ID/身份。
+
+### 7.3 本轮实际测试
+
+| 项 | 结果 |
+|---|---|
+| 后端全量 PHPUnit | **218 tests / 978 assertions 通过** |
+| UserManagementTest | 17 tests / 71 assertions 通过 |
+| 全量后残留 | `um_role_* = 0`、`tu_um_* = 0`、`super_admin id/is_super/status` 不变 |
+| E2E cleanup 两次 | 均输出 `cleaned`；`e2e_ui_*`、动态用户、`/e2e-%` 菜单均为 0 |
+| 前端 Vitest | 23 files / 150 tests 通过 |
+| TypeScript / ESLint / Build | 通过；0 errors 0 warnings；✓ |
+| Playwright roles/users/menus | **13 / 13 通过** |
+| 全量 E2E | 本轮未重跑；S4-0 历史结果仍为 28/33 |
+
+### 7.4 未完成
+
+- S4-1b：菜单/角色保存后的 `authStore.reload()` 与即时刷新；
+- S4-1c：目标用户真实浏览器、多角色并集、超管边界；
+- 强制改密 16 位测试密码属于 S4-2，未处理；
+- 全量 E2E 未重跑，S4-0 的 5 项失败保持历史记录。
