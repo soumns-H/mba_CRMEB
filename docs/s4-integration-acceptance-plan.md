@@ -165,7 +165,7 @@ S4-0 基线已关闭；S4-1a 已完成并待复核；S4-1b/S4-1c 与阶段 5 未
 | 功能基线 | `d715e63` |
 | 文档起点 | `92c32eb` |
 | S4-1a 实施 | `fc4b265` |
-| S4-1a 补充修正 | `985bef4` |
+| S4-1a 补充修正 | `985bef4`、`863d2bf` |
 | 状态 | 实施完成，待复核；S4-1b / S4-1c 未启动 |
 
 ### 7.1 根因与修复
@@ -186,6 +186,10 @@ S4-0 基线已关闭；S4-1a 已完成并待复核；S4-1b/S4-1c 与阶段 5 未
    - seed 删除静态 Fixture 用户前，先按旧用户名取旧 ID，清理旧 Session/pending 和 `sys_user_role`，再删用户；修复重建同名用户后旧 Session 成为孤儿的问题；
    - 动态用户/角色/菜单及 `UserManagementTest` 清理全部改字面前缀 `LEFT(column, CHAR_LENGTH(prefix)) = prefix`，避免 `_` 被 LIKE 当通配符；
    - `MenuManagementTest` 增加 `t36_actor_*` 用户/Session/pending 清理和 `/t36/`、`t36_role_*`、`t36.old_*` 断言；
+7. 补充修正 `863d2bf`：
+   - seed 删除静态 Fixture 角色前，先按 `$roles` 精确代码取旧 ID，清理 `sys_user_role`、`sys_role_permission`、`sys_role_menu`，再删角色；
+   - seed/cleanup 共用 `cleanupStaticFixtureRoles()`，移除各角色单独直接删除父记录的绕过路径；
+   - 清理历史遗留孤立关联一次，之后连续 seed 不再产生；
 
 ### 7.2 超管状态快照
 
@@ -206,6 +210,8 @@ S4-0 基线已关闭；S4-1a 已完成并待复核；S4-1b/S4-1c 与阶段 5 未
 | UserManagementTest | 17 tests / 71 assertions 通过 |
 | MenuManagementTest | 15 tests / 70 assertions；t36 用户/菜单/角色/权限残留均为 0 |
 | seed 连续三次 | 旧 Fixture Session/pending 清 0；新 Fixture 正常；无孤立 Session |
+| 三次 seed 角色关联 | 静态角色 11、`role_permission=26`、`role_menu=8`、`user_role=11` 稳定；孤立关联 = 0 |
+| 反例 `e2eXlimitedXrole` | cleanup 两次后角色及其权限/菜单关联仍存在；验证后已删除 |
 | 前缀反例 | `e2eXuserXkeep` 等 6 个相似名称全部保留；真实动态前缀全部清理 |
 | 全量后残留 | `um_role_* = 0`、`tu_um_* = 0`、`t36_* = 0`、`super_admin id/is_super/status` 不变 |
 | E2E cleanup 两次 | 均输出 `cleaned`；`e2e_ui_*`、动态用户、`/e2e-%` 菜单均为 0 |
