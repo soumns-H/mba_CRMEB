@@ -223,6 +223,10 @@ final class RoleService
                 continue;
             }
             if (is_string($value) && preg_match('/^[1-9][0-9]*$/', $value) === 1) {
+                $max = (string) PHP_INT_MAX;
+                if (strlen($value) > strlen($max) || (strlen($value) === strlen($max) && strcmp($value, $max) > 0)) {
+                    throw $this->invalid('menu_ids 超出整数范围');
+                }
                 $normalizedMap[(int) $value] = (string) (int) $value;
                 continue;
             }

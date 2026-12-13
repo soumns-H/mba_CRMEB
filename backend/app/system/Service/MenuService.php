@@ -113,16 +113,14 @@ final class MenuService
 
         Db::startTrans();
         try {
+            // 锁定并重新读取最新父链（全部为锁定读，不依赖事务快照）
+            $chain = $parentId !== 0 ? $this->lockChain($parentId) : [];
             if ($parentId !== 0) {
-                $this->lockChain($parentId);
-            }
-            $byId = $this->loadById();
-            if ($parentId !== 0) {
-                $parent = $byId[$parentId] ?? null;
+                $parent = $chain[$parentId] ?? null;
                 if ($parent === null || (string) $parent['type'] !== 'directory') {
                     throw $this->invalid('父节点必须是已存在的目录');
                 }
-                if ($this->depth($byId, $parentId) + 1 > self::MAX_DEPTH) {
+                if (count($chain) + 1 > self::MAX_DEPTH) {
                     throw $this->invalid('菜单深度不得超过 3 层');
                 }
             }
@@ -190,20 +188,18 @@ final class MenuService
                 throw $this->invalid('根节点只允许目录');
             }
 
-            $byId = $this->loadById();
-            if ($parentId !== (int) $row['parent_id']) {
-                $this->lockChain($parentId);
-                $byId = $this->loadById();
-            }
+            // 锁定并重新读取最新父链；锁持有到提交
+            $chain = $parentId !== 0 ? $this->lockChain($parentId) : [];
             if ($parentId !== 0) {
-                $parent = $byId[$parentId] ?? null;
+                $parent = $chain[$parentId] ?? null;
                 if ($parent === null || (string) $parent['type'] !== 'directory') {
                     throw $this->invalid('父节点必须是已存在的目录');
                 }
-                if (str_contains($this->ancestorChain($byId, $parentId), '|' . $menuId . '|')) {
+                if (isset($chain[$menuId])) {
                     throw $this->invalid('父节点不能是自身或后代');
                 }
-                if ($this->depth($byId, $parentId) + $this->subtreeHeight($byId, $menuId) > self::MAX_DEPTH) {
+                $height = $this->lockSubtreeHeight($menuId);
+                if (count($chain) + $height > self::MAX_DEPTH) {
                     throw $this->invalid('移动后菜单深度不得超过 3 层');
                 }
             }
@@ -291,10 +287,10 @@ final class MenuService
             if (in_array((string) $row['path'], (array) config('menu_components.protected_paths'), true)) {
                 throw new ApiException(ErrorCode::COMMON_CONFLICT, '系统基础菜单不可删除，只能停用或隐藏', 409);
             }
-            if ($this->repo->childrenCount($menuId) > 0) {
+            if ($this->repo->lockChildren($menuId) !== []) {
                 throw new ApiException(ErrorCode::COMMON_CONFLICT, '存在子菜单，无法删除', 409);
             }
-            if ($this->repo->roleBindingCount($menuId) > 0) {
+            if ($this->repo->lockRoleBindings($menuId) !== []) {
                 throw new ApiException(ErrorCode::COMMON_CONFLICT, '菜单已被角色绑定，无法删除', 409);
             }
 
@@ -346,79 +342,41 @@ final class MenuService
         ];
     }
 
-    private function loadById(): array
+    /**
+     * 锁定并重新读取父链（全部为锁定读，绕过 RR 快照）。
+     * 返回 id => 行（最新已提交数据）；缺失/环/过深直接拒绝。
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    private function lockChain(int $id): array
     {
-        $rows = $this->repo->all();
-        $byId = [];
-        foreach ($rows as $row) {
-            $byId[(int) $row['id']] = $row;
-        }
-        return $byId;
-    }
-
-    private function lockChain(int $id): void
-    {
-        $ids = [];
-        $seen = [];
-        $cur = $id;
-        while ($cur !== 0 && !isset($seen[$cur])) {
-            $seen[$cur] = true;
-            $ids[] = $cur;
-            $row = $this->repo->findById($cur);
-            if ($row === null) {
-                break;
-            }
-            $cur = (int) $row['parent_id'];
-        }
-        $this->repo->lockByIds($ids);
-    }
-
-    private function depth(array $byId, int $id): int
-    {
-        $d = 0;
+        $map = [];
         $seen = [];
         $cur = $id;
         while ($cur !== 0) {
-            if (!isset($byId[$cur]) || isset($seen[$cur])) {
-                return PHP_INT_MAX;
+            if (isset($seen[$cur]) || count($map) > 50) {
+                throw $this->invalid('菜单父子关系存在循环');
             }
             $seen[$cur] = true;
-            $d++;
-            $cur = (int) $byId[$cur]['parent_id'];
-            if ($d > 50) {
-                return PHP_INT_MAX;
+            $row = $this->repo->lockById($cur);
+            if ($row === null) {
+                throw $this->invalid('父节点不存在');
             }
+            $map[$cur] = $row;
+            $cur = (int) $row['parent_id'];
         }
-        return $d;
+        return $map;
     }
 
-    private function subtreeHeight(array $byId, int $id): int
+    /** 锁定子树并返回高度（1=叶子）；子节点行锁防止并发插入/移动。 */
+    private function lockSubtreeHeight(int $id): int
     {
-        $children = [];
-        foreach ($byId as $row) {
-            $children[(int) $row['parent_id']][] = (int) $row['id'];
+        $children = $this->repo->lockChildren($id);
+        $height = 1;
+        foreach ($children as $child) {
+            $height = max($height, 1 + $this->lockSubtreeHeight($child));
         }
-        $walk = function (int $node) use (&$walk, $children): int {
-            $max = 1;
-            foreach ($children[$node] ?? [] as $child) {
-                $max = max($max, 1 + $walk($child));
-            }
-            return $max;
-        };
-        return $walk($id);
-    }
-
-    private function ancestorChain(array $byId, int $parentId): string
-    {
-        $chain = '|';
-        $cur = $parentId;
-        $seen = [];
-        while ($cur !== 0 && !isset($seen[$cur]) && isset($byId[$cur])) {
-            $seen[$cur] = true;
-            $chain .= $cur . '|';
-            $cur = (int) $byId[$cur]['parent_id'];
-        }
-        return $chain;
+        return $height;
     }
 
     private function assertPermissionExists(?string $code): void
@@ -463,10 +421,17 @@ final class MenuService
     private function parentId(mixed $value): int
     {
         if (is_int($value)) {
-            return $value >= 0 ? $value : throw $this->invalid('parent_id 非法');
+            if ($value < 0) {
+                throw $this->invalid('parent_id 非法');
+            }
+            return $value;
         }
         if (!is_string($value) || preg_match('/^(0|[1-9][0-9]{0,19})$/', $value) !== 1) {
             throw $this->invalid('parent_id 非法');
+        }
+        $max = (string) PHP_INT_MAX;
+        if (strlen($value) > strlen($max) || (strlen($value) === strlen($max) && strcmp($value, $max) > 0)) {
+            throw $this->invalid('parent_id 超出范围');
         }
         return (int) $value;
     }

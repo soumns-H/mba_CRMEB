@@ -325,6 +325,172 @@ final class MenuManagementTest extends BaseTestCase
         }
     }
 
+    private function spawnHierarchyWorker(string $ready, string $go, string $action, array $args): array
+    {
+        $worker = dirname(__DIR__) . '/Support/menu_hierarchy_worker.php';
+        $cmd = array_merge([PHP_BINARY, $worker, $ready, $go, $action], array_map('strval', $args));
+        $pipes = [];
+        $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 2));
+        return [$proc, $pipes];
+    }
+
+    private function finishWorker(array $handle): array
+    {
+        [$proc, $pipes] = $handle;
+        $out = trim((string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]));
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($proc);
+        $decoded = json_decode($out, true);
+        return is_array($decoded) ? $decoded : ['ok' => false, 'status' => 'invalid', 'raw' => $out];
+    }
+
+    public function testConcurrentCreateChildVsDeleteParent(): void
+    {
+        $p = $this->dir('父目录', $this->prefix . '/racep');
+        $childPath = $this->prefix . '/racep/child';
+        $base = sys_get_temp_dir() . '/ms_hier_' . bin2hex(random_bytes(5));
+        $ready = $base . '.ready';
+        $go = $base . '.go';
+        touch($go);
+
+        $this->pdo->beginTransaction();
+        $this->pdo->prepare('SELECT id FROM sys_menu WHERE id=? FOR UPDATE')->execute([(int) $p['id']]);
+        $handle = $this->spawnHierarchyWorker($ready, $go, 'create', [$p['id'], $childPath, '子']);
+        try {
+            $deadline = microtime(true) + 5;
+            while (!is_file($ready) && microtime(true) < $deadline) {
+                usleep(10000);
+            }
+            usleep(300000); // Worker 已进入等待父行锁
+            $this->pdo->exec("DELETE FROM sys_menu WHERE id={$p['id']}");
+            $this->pdo->commit();
+            $result = $this->finishWorker($handle);
+            $this->assertSame(422, (int) ($result['status'] ?? 0), '父目录删除后创建必须拒绝');
+            $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_menu WHERE path='{$childPath}'")->fetchColumn());
+        } finally {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            @unlink($ready);
+            @unlink($go);
+        }
+
+        // 反向：先建子菜单，再删父目录 → 409
+        $p2 = $this->dir('父目录2', $this->prefix . '/racep2');
+        $this->dir('子目录', $this->prefix . '/racep2/child', $p2['id']);
+        try {
+            $this->svc()->delete($this->actor(), 't36-d', '127.0.0.1', 'phpunit', $p2['id']);
+            $this->fail('已有子菜单删除父目录必须 409');
+        } catch (ApiException $e) {
+            $this->assertSame(409, $e->getHttpStatus());
+        }
+    }
+
+    public function testConcurrentMoveIntoDeletedParent(): void
+    {
+        $m = $this->dir('待移动', $this->prefix . '/movable');
+        $p = $this->dir('目标父', $this->prefix . '/targetp');
+        $base = sys_get_temp_dir() . '/ms_hier_' . bin2hex(random_bytes(5));
+        $ready = $base . '.ready';
+        $go = $base . '.go';
+        touch($go);
+
+        $this->pdo->beginTransaction();
+        $this->pdo->prepare('SELECT id FROM sys_menu WHERE id=? FOR UPDATE')->execute([(int) $p['id']]);
+        $handle = $this->spawnHierarchyWorker($ready, $go, 'move', [$m['id'], $p['id']]);
+        try {
+            $deadline = microtime(true) + 5;
+            while (!is_file($ready) && microtime(true) < $deadline) {
+                usleep(10000);
+            }
+            usleep(300000);
+            $this->pdo->exec("DELETE FROM sys_menu WHERE id={$p['id']}");
+            $this->pdo->commit();
+            $result = $this->finishWorker($handle);
+            $this->assertSame(422, (int) ($result['status'] ?? 0), '目标父目录删除后移动必须拒绝');
+            $parent = (string) $this->pdo->query("SELECT parent_id FROM sys_menu WHERE id={$m['id']}")->fetchColumn();
+            $this->assertSame('0', $parent);
+        } finally {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            @unlink($ready);
+            @unlink($go);
+        }
+
+        // 反向：移动成功后再删目标父 → 409
+        $m2 = $this->dir('待移动2', $this->prefix . '/movable2');
+        $p2 = $this->dir('目标父2', $this->prefix . '/targetp2');
+        $this->svc()->update($this->actor(), 't36-u', '127.0.0.1', 'phpunit', $m2['id'], ['parent_id' => $p2['id']]);
+        try {
+            $this->svc()->delete($this->actor(), 't36-d', '127.0.0.1', 'phpunit', $p2['id']);
+            $this->fail('移动后的父目录删除必须 409');
+        } catch (ApiException $e) {
+            $this->assertSame(409, $e->getHttpStatus());
+        }
+    }
+
+    public function testConcurrentMoveNearDepthLimit(): void
+    {
+        $r1 = $this->dir('R1', $this->prefix . '/r1');
+        $r2 = $this->dir('R2', $this->prefix . '/r1/r2', $r1['id']);
+        $x = $this->dir('X', $this->prefix . '/x');
+        $this->dir('Y', $this->prefix . '/x/y', $x['id']);
+
+        $base = sys_get_temp_dir() . '/ms_hier_' . bin2hex(random_bytes(5));
+        $ready = $base . '.ready';
+        $go = $base . '.go';
+        touch($go);
+
+        $this->pdo->beginTransaction();
+        $this->pdo->prepare('SELECT id FROM sys_menu WHERE id=? FOR UPDATE')->execute([(int) $r2['id']]);
+        $handle = $this->spawnHierarchyWorker($ready, $go, 'move', [$x['id'], $r2['id']]);
+        try {
+            $deadline = microtime(true) + 5;
+            while (!is_file($ready) && microtime(true) < $deadline) {
+                usleep(10000);
+            }
+            usleep(300000);
+            $this->pdo->commit();
+            $result = $this->finishWorker($handle);
+            $this->assertSame(422, (int) ($result['status'] ?? 0), '移动后深度超过 3 层必须拒绝');
+            $this->assertSame('0', (string) $this->pdo->query("SELECT parent_id FROM sys_menu WHERE id={$x['id']}")->fetchColumn());
+        } finally {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            @unlink($ready);
+            @unlink($go);
+        }
+    }
+
+    public function testIdBoundsAndFormats(): void
+    {
+        $bad = ['9223372036854775808', '18446744073709551615', '01', '-1', '1.5', [], 'abc', '0.0'];
+        foreach ($bad as $value) {
+            try {
+                $this->svc()->create($this->actor(), 't36-c', '127.0.0.1', 'phpunit', [
+                    'type' => 'directory', 'name' => 'X', 'path' => $this->prefix . '/bad', 'parent_id' => $value,
+                ]);
+                $this->fail('非法 parent_id 必须 422：' . json_encode($value));
+            } catch (ApiException $e) {
+                $this->assertSame(422, $e->getHttpStatus());
+            }
+        }
+
+        $this->pdo->exec("INSERT INTO sys_role (code,name,is_super,status) VALUES ('t36_role_bounds','RB',0,1)");
+        $rid = (int) $this->pdo->lastInsertId();
+        foreach ($bad as $value) {
+            try {
+                app(RoleService::class)->updateMenus($this->actor(), 't36-rb', '127.0.0.1', 'phpunit', (string) $rid, [$value]);
+                $this->fail('非法 menu_id 必须 422：' . json_encode($value));
+            } catch (ApiException $e) {
+                $this->assertSame(422, $e->getHttpStatus());
+            }
+        }
+    }
+
     public function testAuditFailureRollsBackCreate(): void
     {
         $this->pdo->exec("CREATE TRIGGER trg_t36_audit BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'");

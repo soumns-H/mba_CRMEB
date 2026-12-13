@@ -46,6 +46,18 @@ final class MenuRepository
         return (int) Db::name('sys_menu')->where('parent_id', $id)->count();
     }
 
+    /** @return int[] 锁定直接子节点行（最新已提交数据） */
+    public function lockChildren(int $id): array
+    {
+        return array_map('intval', Db::name('sys_menu')->where('parent_id', $id)->order('id', 'asc')->lock(true)->column('id'));
+    }
+
+    /** @return int[] 锁定角色绑定行，防止删除与绑定并发 */
+    public function lockRoleBindings(int $menuId): array
+    {
+        return array_map('intval', Db::name('sys_role_menu')->where('menu_id', $menuId)->lock(true)->column('role_id'));
+    }
+
     public function roleBindingCount(int $id): int
     {
         return (int) Db::name('sys_role_menu')->where('menu_id', $id)->count();

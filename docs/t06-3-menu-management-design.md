@@ -366,3 +366,19 @@ D1–D6 全部按建议批准并实施：
 - 双 Worker 测试验证删除与绑定竞争后不会出现孤儿绑定。
 
 实现文件：`MenuRepository`、`MenuService`、`MenuController`、`route/system.php`、`RouteAccess`、`AuditEventValidator`、`config/menu_components.php`；测试 `MenuManagementTest`、`http_menu_smoke.php`、`menu_role_worker.php`。
+---
+
+## 14. 父子层级并发修复（T06-3-BE-FIX）
+
+根因：原 `lockChain()` 用普通 `findById()` 读取祖先，随后 `lockByIds()` 忽略缺行，`loadById()` 仍为普通快照读；父目录被并发删除后可能继续插入子节点形成孤儿。
+
+修复：
+
+- `lockChain()` 改为逐级 `SELECT ... FOR UPDATE`，返回最新行映射；缺行/环立即 422。
+- 创建：父链锁定后按 `count(chain)+1` 判深度。
+- 更新：锁节点 → 锁新父链 → 递归锁定子树（`parent_id` 行锁）→ 深度/环校验。
+- 删除：锁节点 → 锁定子节点行 → 锁定角色绑定行，再判断 409。
+- 全部校验数据来自锁定读，锁持有到提交；不关闭事务、不降低隔离级别。
+- `parent_id` / `menu_ids` 先与 `PHP_INT_MAX` 比较再转 int。
+
+测试：`tests/Support/menu_hierarchy_worker.php`；`MenuManagementTest` 新增创建 vs 删除父、移动 vs 删除目标父、移动超深、ID 边界用例。
