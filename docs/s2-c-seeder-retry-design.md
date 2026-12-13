@@ -106,26 +106,39 @@ SeederBatchRunner（唯一事务所有者）
 
 ## 4. 重试与事务状态
 
-### 4.1 流程
+### 4.1 流程：事务阶段与输出阶段分离
 
 ```text
+【阶段 1：数据库事务（唯一被 catch 覆盖的范围）】
 attempt = 1
-startTrans
-  for each seeder in fixed order: messages[] = seeder.execute()
-commit
-  → flush messages
-  → success
-catch Throwable e:
-  safeRollbackAndNormalize()
-  code = mysqlErrorCode(e)
-  if code in (1062,1213) && attempt == 1:
-      attempt = 2
-      discard messages, candidate secrets
-      restart from first seeder
-  else:
-      throw e
+committed = false
+try {
+    startTrans
+    for each seeder in fixed order: messages[] = seeder.execute()
+    commit
+    committed = true
+} catch Throwable e {
+    safeRollbackAndNormalize()
+    code = mysqlErrorCode(e)
+    if code in (1062,1213) && attempt == 1:
+        attempt = 2
+        discard messages / candidate secrets
+        restart from first seeder（再次进入本阶段）
+    else:
+        throw e
+}
+
+【阶段 2：提交成功后的输出（不在事务异常处理内）】
+if committed:
+    flush messages / 候选密码提示
+    若 flush 或 stdout 写入失败：
+        仅报告“初始化已提交，但输出失败；请走密码重置流程”
+        禁止回滚、禁止重跑 Seeder
 ```
 
+- `flush` 不属于上面的 `try/catch`，因此不会被 1062/1213 分类逻辑捕获；
+- `committed` 只在 `Db::commit()` 成功后置真；
+- 提交阶段抛出的异常仍进入事务异常处理；提交完成后的输出异常不进入；
 - 1062/1213 共享唯一一次额度；
 - 第二次任何错误都不再重试；
 - 1205 与其他错误不重试；
@@ -165,6 +178,7 @@ catch:
 
 ## 5. 输出与密码
 
+- **输出阶段完全位于事务 try/catch 之外**；stdout/flush 失败不触发回滚、不重试；
 - 每次完整批次尝试维护独立 `messages[]`；失败尝试整体丢弃；
 - 只有最终 commit 成功才 flush；
 - 提交成功后 stdout 写入失败：**不得回滚、不得重跑**；提示“管理员已创建，初始密码无法再次获取，请走密码重置流程”；
@@ -179,7 +193,11 @@ catch:
 - 测试批次：Step1 写入唯一权限；Step2 冲突；Step3 标记；
 - 双 Worker + Barrier，在 Step2 同时插入同一 code；
 - 一方成功 → 另一方 1062；
-- 断言：Step1/Step3 均回滚；重试从 Step1 开始；最终唯一；输出只含最终成功尝试。
+- 断言：
+  - 失败方 **Step1 已写入的数据随整批回滚**；
+  - Step2 失败后 **Step3 不会执行**（不能断言“Step3 被回滚”）；
+  - 第二次从 Step1 重新执行，Step1 幂等、Step2 通过、Step3 最终写入；
+  - 最终数据唯一；输出只含最终成功尝试的信息。
 
 ### B. 完整批次 1213
 
@@ -201,8 +219,9 @@ catch:
 
 - 测试专用 Seeder（tests/Support，不允许放入 database/seeds）首次尝试注册候选密码后触发 1062；
 - 回滚作废候选；
-- 第二次发现 admin 已存在，不再创建；
-- 断言输出/日志/异常链均不含该密码或哈希；最终输出与实际创建结果严格对应。
+- **在两次尝试之间由另一个并发 Worker 成功创建并提交 `admin`**（模拟真实竞争，而不是假设回滚后记录仍存在）；
+- 第二次完整批次发现 `admin` 已存在，不再创建；
+- 断言第一次候选密码作废、不复用；输出/日志/异常链均不含该密码或哈希；最终输出与实际提交创建结果严格对应。
 
 ### F. 正常回归
 
@@ -236,4 +255,4 @@ catch:
 
 ## 9. 文档行数说明
 
-上一版交付报告写 128 行，Git 实际约 180 行；本修订版以实际提交行数为准，不再使用人工估算。
+文档实际行数以文件总行为准：上一版为 **239 行**（GitHub 显示 240 行含末尾换行），交付报告中的 `175` 是 commit 的增行统计，不是文件行数。本修订版实际 **258 行**；后续报告统一使用文件总行数，不再混用增删统计。
