@@ -37,7 +37,7 @@ php think menu:integrity --fix
 ## 3. 修复安全
 
 - 默认只读，`--fix` 才写；
-- 只处理预览中 `fixable=yes` 的根节点自引用，命令固定目标 `id=1`；
+- 只处理预览中 `fixable=yes` 的根节点自引用，命令固定目标 `id=1` 且事务内复核 `path=/system`；
 - 事务 + `SELECT ... FOR UPDATE`；
 - `UPDATE ... WHERE id=? AND parent_id=?` 原值条件，并发变化则影响行数 0 并回滚；
 - 只改 `sys_menu.parent_id`，不删记录、不重建表、不动角色绑定、不调用 Seeder；
@@ -82,19 +82,25 @@ MenuResolver: 根节点 系统管理，子节点 用户管理/角色管理/菜�
 
 ## 5. 测试
 
-`backend/tests/Integration/MenuIntegrityTest.php`（13 tests / 23 assertions）：
+`backend/tests/Integration/MenuIntegrityTest.php`（17 tests / 32 assertions）：
 
 - 自引用、孤儿、二节点循环、多节点循环、超三层检测；
 - 正常树不误报；
 - 预览不写库；
-- 自引用修复；
+- 系统根自引用受控修复；
 - 已修复不重复；
 - 并发变化拒绝；
 - 触发器注入失败回滚；
 - 其他菜单 parent_id 与角色绑定不变；
 - 修复后 Resolver 可执行。
 
-全量：`OK (166 tests, 717 assertions)`（ms_test，本地执行）。
+全量：`OK (170 tests, 726 assertions)`（ms_test，本地执行）。
+
+## 5.1 边界加固（S1-a-FIX）
+
+- **根节点缺失**：`root_missing` 计入 `abnormal`（异常问题数），并新增 `abnormal_records`（异常菜单记录数）；根缺失时 `abnormal>0`，`php think menu:integrity` 与 `--fix` 无修复项时均非零退出。测试删除 `/system` 后断言检查异常，并通过子进程验证命令退出码非零。
+- **修复目标严格限定**：`repairSelfReference()` 事务内锁定后必须同时满足 `id=1`、`path=/system`、`type=directory`、`parent_id=1`；非 1 号或 path 不符的自引用目录只报告、不自动修复。
+- **统计区分**：`valid` 按无异常菜单记录计；`abnormal` 为异常问题数（含 root_missing）；`abnormal_records` 为异常菜单记录数。
 
 ## 6. 未做
 

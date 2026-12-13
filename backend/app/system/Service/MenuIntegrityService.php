@@ -69,7 +69,7 @@ final class MenuIntegrityService
                 $add('invalid_type', $id, $row, 'type 必须为 directory 或 menu');
             }
             if ($parentId === $id) {
-                $fixable = $type === 'directory';
+                $fixable = $id === 1 && (string) $row['path'] === self::ROOT_PATH && $type === 'directory';
                 $add('self_reference', $id, $row, '节点引用自身作为父级', $fixable, $fixable ? 0 : null);
                 continue;
             }
@@ -118,7 +118,8 @@ final class MenuIntegrityService
             'checked_at' => gmdate('c'),
             'total' => count($rows),
             'valid' => count($rows) - count($abnormalIds),
-            'abnormal' => count($abnormalIds),
+            'abnormal' => count($list),
+            'abnormal_records' => count($abnormalIds),
             'anomaly_count' => count($list),
             'root_id' => $root === null ? null : (string) $root['id'],
             'anomalies' => $list,
@@ -160,11 +161,18 @@ final class MenuIntegrityService
      */
     public function repairSelfReference(int $id, int $expectedParentId): array
     {
+        if ($id !== 1) {
+            throw new \RuntimeException('仅允许修复系统根节点 id=1');
+        }
+
         Db::startTrans();
         try {
             $row = $this->repo->lockById($id);
             if ($row === null) {
                 throw new \RuntimeException('目标菜单不存在，已停止修复');
+            }
+            if ((string) $row['path'] !== self::ROOT_PATH) {
+                throw new \RuntimeException('目标节点不是 /system，已停止修复');
             }
             if ((int) $row['parent_id'] !== $expectedParentId || (int) $row['parent_id'] !== $id) {
                 throw new \RuntimeException(
