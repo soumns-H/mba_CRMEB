@@ -318,8 +318,8 @@ final class SessionTimeoutTest extends BaseTestCase
             app(LoginService::class)->login($username, $password, '127.0.0.1', 'phpunit', 'req-login-audit');
             $this->fail('登录审计失败必须抛出异常并回滚');
         } catch (ApiException $e) {
-            // S2-b 之前通用映射仍为 401；本切片只验证事务回滚
-            $this->assertContains($e->getHttpStatus(), [401, 503]);
+            // S2-b：登录成功事务依赖失败统一 503
+            $this->assertSame(503, $e->getHttpStatus());
         } finally {
             $this->pdo->exec('DROP TRIGGER IF EXISTS trg_s2a_loginaudit');
         }

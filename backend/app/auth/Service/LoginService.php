@@ -13,6 +13,7 @@ use app\auth\Support\Random;
 use app\auth\Support\RateLimiter;
 use app\auth\Support\RefreshToken;
 use app\support\ApiException;
+use app\support\ErrorCode;
 use think\facade\Db;
 
 /** 登录：限流 → 验密 → 锁内复核 → 会话上限 → 建会话 → 签发 → 审计。 */
@@ -56,12 +57,11 @@ final class LoginService
             throw new ApiException(Errors::INVALID_CREDENTIALS, '用户名或密码错误', 401);
         }
 
-        Db::startTrans();
         try {
+            Db::startTrans();
             $locked = $this->users->lockById((int) $user['id']);
             if ($locked === null || (int) $locked['status'] !== 1
                 || !password_verify($password, (string) $locked['password_hash'])) {
-                Db::rollback();
                 throw new ApiException(Errors::INVALID_CREDENTIALS, '用户名或密码错误', 401);
             }
 
@@ -134,11 +134,12 @@ final class LoginService
 
             Db::commit();
         } catch (ApiException $e) {
-            Db::rollback();
+            $this->safeRollback();
             throw $e;
         } catch (\Throwable $e) {
-            Db::rollback();
-            throw new ApiException(Errors::INVALID_CREDENTIALS, '登录失败', 401, null, $e);
+            // 凭据已验证通过，后续依赖/审计/提交失败属于服务不可用，不得伪装成 401
+            $this->safeRollback();
+            throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '登录服务暂时不可用', 503, null, $e);
         }
 
         $this->limiter->clear($username . '|' . $ip);
@@ -154,6 +155,14 @@ final class LoginService
                 'must_change_password' => (int) $user['must_change_password'] === 1,
             ],
         ];
+    }
+
+    private function safeRollback(): void
+    {
+        try {
+            Db::rollback();
+        } catch (\Throwable $ignored) {
+        }
     }
 
     private static function dummyHash(): string
