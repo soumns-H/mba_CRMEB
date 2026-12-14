@@ -148,12 +148,6 @@ export default function BasicLayout() {
           >
             {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
           </button>
-          <Link to="/" className="app-brand-block" aria-label="返回工作台">
-            <span className="app-logo" aria-hidden="true">
-              <LayoutDashboard size={19} />
-            </span>
-            <span className="app-brand">管理系统基座</span>
-          </Link>
         </div>
 
         <div className="app-breadcrumb" aria-label="面包屑">
@@ -182,6 +176,15 @@ export default function BasicLayout() {
       <div className="app-body">
         {mobileOpen && <button className="app-sidebar-scrim" type="button" aria-label="关闭导航" onClick={() => setMobileOpen(false)} />}
         <aside className="app-sidebar">
+          <Link to="/" className="app-sidebar-brand" aria-label="返回工作台">
+            <span className="app-logo" aria-hidden="true">
+              <LayoutDashboard size={19} />
+            </span>
+            <span className="app-brand-copy">
+              <span className="app-brand">管理系统基座</span>
+              <small>通用管理控制台</small>
+            </span>
+          </Link>
           <div className="app-sidebar-head">
             <span className="app-sidebar-title">工作导航</span>
             <button
