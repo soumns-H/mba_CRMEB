@@ -19,7 +19,7 @@ async function openRoles(page: Page) {
 test('角色列表、新建与重复 code 409', async ({ page }) => {
   await login(page, MANAGER.username, MANAGER.password)
   await openRoles(page)
-  await expect(page.locator('table.data-table tbody tr').first()).toBeVisible()
+  await expect(page.locator('.role-list-item').first()).toBeVisible()
 
   const code = 'e2e_ui_role'
   await page.getByRole('button', { name: '新建角色' }).click()
@@ -43,8 +43,8 @@ test('角色详情、权限绑定与菜单绑定', async ({ page }) => {
   await openRoles(page)
   await page.getByPlaceholder('搜索 code / 名称').fill('e2e_ui_role')
 
-  const row = page.locator('table.data-table tbody tr', { hasText: 'e2e_ui_role' })
-  await row.first().getByRole('button', { name: '详情' }).click()
+  const row = page.locator('.role-list-item', { hasText: 'e2e_ui_role' })
+  await row.first().click()
   await expect(page.getByRole('heading', { name: /角色详情/ })).toBeVisible()
 
   // 权限绑定：勾选一个权限并保存
@@ -64,7 +64,7 @@ test('只读角色：详情可看，绑定不可操作', async ({ page }) => {
   await login(page, VIEWER.username, VIEWER.password)
   await openRoles(page)
 
-  await page.locator('table.data-table tbody tr').first().getByRole('button', { name: '详情' }).click()
+  await page.locator('.role-list-item').first().click()
   await expect(page.getByRole('heading', { name: /角色详情/ })).toBeVisible()
   await expect(page.getByText('无权限修改权限绑定')).toBeVisible()
   await expect(page.getByText('无权限修改菜单绑定')).toBeVisible()
@@ -75,14 +75,15 @@ test('超管角色启停入口禁用', async ({ page }) => {
   await login(page, MANAGER.username, MANAGER.password)
   await openRoles(page)
 
-  const superRow = page.locator('table.data-table tbody tr', { hasText: '超级管理员' }).first()
-  await expect(superRow.getByRole('button', { name: /禁用|启用/ })).toBeDisabled()
+  await page.locator('.role-list-item', { hasText: '超级管理员' }).first().click()
+  await expect(page.getByRole('heading', { name: /角色详情/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /禁用|启用/ })).toBeDisabled()
 })
 
 test('权限与角色：权限目录搜索与废弃筛选', async ({ page }) => {
   await login(page, MANAGER.username, MANAGER.password)
   await openRoles(page)
-  await page.locator('table.data-table tbody tr').first().getByRole('button', { name: '详情' }).click()
+  await page.locator('.role-list-item').first().click()
   await expect(page.getByRole('heading', { name: /角色详情/ })).toBeVisible()
 
   await page.getByPlaceholder('搜索权限 code / 名称').fill('sys.role.read')

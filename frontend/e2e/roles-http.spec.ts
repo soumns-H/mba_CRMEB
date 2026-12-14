@@ -19,9 +19,9 @@ async function openRoles(page: Page) {
 
 async function openDetail(page: Page, code: string) {
   await page.getByPlaceholder('搜索 code / 名称').fill(code)
-  const row = page.locator('table.data-table tbody tr', { hasText: code }).first()
+  const row = page.locator('.role-list-item', { hasText: code }).first()
   await expect(row).toBeVisible()
-  await row.getByRole('button', { name: '详情' }).click()
+  await row.click()
   await expect(page.getByRole('heading', { name: /角色详情/ })).toBeVisible()
 }
 
@@ -30,7 +30,7 @@ test('列表搜索与分页', async ({ page }) => {
   await openRoles(page)
 
   await page.getByPlaceholder('搜索 code / 名称').fill('e2e_page_01')
-  await expect(page.locator('table.data-table tbody tr')).toHaveCount(1)
+  await expect(page.locator('.role-list-item')).toHaveCount(1)
   await expect(page.getByText('e2e_page_01')).toBeVisible()
 
   await page.getByPlaceholder('搜索 code / 名称').fill('')
@@ -125,8 +125,7 @@ test('保存绑定期间切换详情：旧响应不覆盖当前角色', async ({
   const saving = page.getByRole('button', { name: '保存权限绑定' }).click()
   await page.getByRole('button', { name: '关闭' }).click()
   await page.getByPlaceholder('搜索 code / 名称').fill('e2e_page_04')
-  await page.locator('table.data-table tbody tr', { hasText: 'e2e_page_04' }).first()
-    .getByRole('button', { name: '详情' }).click()
+  await page.locator('.role-list-item', { hasText: 'e2e_page_04' }).first().click()
 
   await expect(page.getByRole('heading', { name: /e2e_page_04/ })).toBeVisible()
   await saving

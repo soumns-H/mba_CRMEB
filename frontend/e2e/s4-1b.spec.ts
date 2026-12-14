@@ -20,8 +20,8 @@ function menuRow(page: Page, path: string) {
 async function openRoleDetail(page: Page, code: string) {
   await page.goto('/system/roles')
   await page.getByPlaceholder('搜索 code / 名称').fill(code)
-  const row = page.locator('table.data-table tbody tr', { hasText: code }).first()
-  await row.getByRole('button', { name: '详情' }).click()
+  const row = page.locator('.role-list-item', { hasText: code }).first()
+  await row.click()
   await expect(page.getByRole('heading', { name: /角色详情/ })).toBeVisible()
 }
 

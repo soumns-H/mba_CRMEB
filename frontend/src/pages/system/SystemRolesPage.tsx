@@ -7,7 +7,6 @@ import { refreshAuthAfterWrite } from '../../shared/auth/refreshAfterWrite'
 import Can from '../../shared/auth/Can'
 import Loading from '../../shared/ui/Loading'
 import PageHeader from '../../shared/ui/PageHeader'
-import StatusBadge from '../../shared/ui/StatusBadge'
 import EmptyState from '../../shared/ui/EmptyState'
 import {
   buildMenuTree,
@@ -28,6 +27,64 @@ const EMPTY_FORM: FormState = { code: '', name: '', remark: '' }
 
 function messageOf(cause: unknown): string {
   return cause instanceof NormalizedError ? `${cause.message}${cause.code ? `（${cause.code}）` : ''}` : '操作失败，请稍后重试'
+}
+
+const RESOURCE_LABELS: Record<string, string> = {
+  'auth.session': '我的会话',
+  'sys.user': '用户管理',
+  'sys.role': '权限与角色',
+  'sys.menu': '菜单管理',
+  'sys.permission': '权限目录',
+  'sys.audit': '审计日志',
+  'sys.session': '会话管理',
+  'sys.legacy': '历史权限',
+}
+
+const MODULE_LABELS: Record<string, string> = {
+  auth: '认证',
+  sys: '系统',
+}
+
+function permissionAction(code: string): 'read' | 'create' | 'update' | 'delete' | 'other' {
+  const suffix = code.split('.').pop() ?? ''
+  if (suffix === 'read') return 'read'
+  if (suffix === 'create') return 'create'
+  if (suffix === 'update') return 'update'
+  if (suffix === 'delete') return 'delete'
+  return 'other'
+}
+
+interface MatrixResource {
+  key: string
+  label: string
+  cells: Record<string, PermissionItem[]>
+}
+
+interface MatrixModule {
+  key: string
+  label: string
+  resources: MatrixResource[]
+}
+
+function buildPermissionMatrix(groups: Array<{ module: string; items: PermissionItem[] }>): MatrixModule[] {
+  return groups.map((group) => {
+    const resources = new Map<string, MatrixResource>()
+    for (const item of group.items) {
+      const key = item.code.split('.').slice(0, -1).join('.')
+      let resource = resources.get(key)
+      if (resource === undefined) {
+        resource = { key, label: RESOURCE_LABELS[key] ?? key, cells: {} }
+        resources.set(key, resource)
+      }
+      const action = permissionAction(item.code)
+      resource.cells[action] = [...(resource.cells[action] ?? []), item]
+    }
+    return {
+      key: group.module,
+      label: MODULE_LABELS[group.module] ?? group.module,
+      resources: [...resources.values()],
+    }
+  })
 }
 
 function MenuCheckList({ nodes, selected, onToggle, depth = 0 }: {
@@ -54,6 +111,76 @@ function MenuCheckList({ nodes, selected, onToggle, depth = 0 }: {
         </li>
       ))}
     </ul>
+  )
+}
+
+const MATRIX_ACTIONS = [
+  { key: 'read', label: '查看' },
+  { key: 'create', label: '新建' },
+  { key: 'update', label: '编辑' },
+  { key: 'delete', label: '删除' },
+  { key: 'other', label: '其他' },
+] as const
+
+function PermissionMatrix({
+  modules,
+  selected,
+  readOnly,
+  onToggle,
+}: {
+  modules: MatrixModule[]
+  selected: string[]
+  readOnly: boolean
+  onToggle: (code: string) => void
+}) {
+  return (
+    <div className="perm-matrix-wrap">
+      <table className="perm-matrix">
+        <thead>
+          <tr>
+            <th>模块</th>
+            {MATRIX_ACTIONS.map((action) => <th key={action.key}>{action.label}</th>)}
+          </tr>
+        </thead>
+        {modules.map((module) => (
+          <tbody className="perm-group" key={module.key}>
+            <tr className="perm-matrix-group"><td colSpan={6}>{module.label}</td></tr>
+            {module.resources.map((resource) => (
+              <tr key={resource.key}>
+                <td>{resource.label}</td>
+                {MATRIX_ACTIONS.map((action) => {
+                  const items = resource.cells[action.key] ?? []
+                  return (
+                    <td key={action.key}>
+                      {items.length === 0 ? <span className="matrix-none">—</span> : items.map((item) => (
+                        <label
+                          key={item.code}
+                          className={item.is_deprecated ? 'matrix-check deprecated' : 'matrix-check'}
+                          title={`${item.name} ${item.code}`}
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={readOnly || !canTogglePermission(item, selected)}
+                            checked={selected.includes(item.code)}
+                            onChange={() => onToggle(item.code)}
+                          />
+                          <span
+                            className="sr-only"
+                            style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}
+                          >
+                            {item.code} {item.name}
+                          </span>
+                        </label>
+                      ))}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
   )
 }
 
@@ -323,6 +450,8 @@ export default function SystemRolesPage() {
     return q === '' || item.code.toLowerCase().includes(q) || item.name.toLowerCase().includes(q)
   })
   const permissionGroups = groupPermissions(filteredPermissionItems)
+  const permissionMatrix = buildPermissionMatrix(permissionGroups)
+  const allPermissionCodes = permissionItems.map((item) => item.code)
 
   return (
     <section className="page">
@@ -382,41 +511,18 @@ export default function SystemRolesPage() {
             />
           ) : (
             <div className="role-list-scroll">
-              <table className="data-table role-list-table">
-                <thead>
-                  <tr><th>角色</th><th>操作</th></tr>
-                </thead>
-                <tbody>
-                  {list.map((role) => (
-                    <tr key={role.id} className={detail?.id === role.id ? 'is-selected' : undefined}>
-                      <td>
-                        <div className="role-list-name">
-                          <strong>{role.name}</strong>
-                          {role.is_super ? <StatusBadge tone="info">超级管理员</StatusBadge> : null}
-                          <StatusBadge tone={role.status === 1 ? 'success' : 'danger'}>
-                            {role.status === 1 ? '启用' : '禁用'}
-                          </StatusBadge>
-                        </div>
-                        <code>{role.code}</code>
-                      </td>
-                      <td className="row-actions">
-                        <button type="button" onClick={() => void openDetail(role.id)}>详情</button>
-                        <Can permission="sys.role.update">
-                          <button type="button" onClick={() => openEdit(role)}>编辑</button>
-                          <button
-                            type="button"
-                            disabled={role.is_super}
-                            title={role.is_super ? '超级管理员角色不可禁用' : undefined}
-                            onClick={() => void toggleStatus(role)}
-                          >
-                            {role.status === 1 ? '禁用' : '启用'}
-                          </button>
-                        </Can>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {list.map((role) => (
+                <button
+                  type="button"
+                  key={role.id}
+                  className={detail?.id === role.id ? 'role-list-item active' : 'role-list-item'}
+                  aria-label={`角色 ${role.code}`}
+                  onClick={() => void openDetail(role.id)}
+                >
+                  <strong>{role.name}</strong>
+                  <span>{role.is_super ? '全部权限' : role.status === 1 ? '启用' : '禁用'} · {role.code}</span>
+                </button>
+              ))}
             </div>
           )}
 
@@ -428,7 +534,7 @@ export default function SystemRolesPage() {
         </aside>
 
         <section className="role-workspace-card surface">
-          {detailLoading ? <Loading text="正在加载角色详情…" /> : null}
+          {detailLoading && detail === null ? <Loading text="正在加载角色详情…" /> : null}
           {!detailLoading && detail === null && detailError === '' ? (
             <div className="empty-panel role-workspace-empty">
               <p>选择一个角色查看权限</p>
@@ -439,20 +545,47 @@ export default function SystemRolesPage() {
             <div className="role-workspace">
               <div className="role-workspace-head">
                 <div>
-                  <h2>角色详情：{detail.name}（{detail.code}）</h2>
-                  <p>{detail.remark || '暂无角色说明'}</p>
+                  <h2 aria-label={`角色详情：${detail.name}（${detail.code}）`}>{detail.name}</h2>
+                  <p>
+                    {detail.code} · {detail.remark || '暂无角色说明'} · {detail.status === 1 ? '启用' : '禁用'}
+                  </p>
+                  <div className="role-workspace-meta-actions">
+                    <Can permission="sys.role.update">
+                      <button type="button" onClick={() => openEdit(detail)}>编辑</button>
+                      <button
+                        type="button"
+                        disabled={detail.is_super}
+                        title={detail.is_super ? '超级管理员角色不可禁用' : undefined}
+                        onClick={() => void toggleStatus(detail)}
+                      >
+                        {detail.status === 1 ? '禁用' : '启用'}
+                      </button>
+                    </Can>
+                    <button
+                      type="button"
+                      onClick={() => { detailSeq.current += 1; setDetail(null); setDetailError('') }}
+                    >
+                      关闭
+                    </button>
+                  </div>
                 </div>
                 <div className="role-workspace-actions">
-                  <StatusBadge tone={detail.status === 1 ? 'success' : 'danger'}>
-                    {detail.status === 1 ? '启用' : '禁用'}
-                  </StatusBadge>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => { detailSeq.current += 1; setDetail(null); setDetailError('') }}
-                  >
-                    关闭
-                  </button>
+                  {hasPermission('sys.role.bind_permission') && !detail.is_super ? (
+                    <>
+                      <button type="button" className="btn btn-secondary" onClick={() => setSelectedPerms(allPermissionCodes)}>全选</button>
+                      <button type="button" className="btn btn-secondary" onClick={() => setSelectedPerms([])}>清空</button>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        aria-label="保存权限绑定"
+                        disabled={!canSavePerms}
+                        title={permOptionsError !== '' ? '选项加载失败，禁止提交' : undefined}
+                        onClick={() => void savePermissions()}
+                      >
+                        {savingBind ? '保存中…' : '保存权限'}
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               </div>
               {detailError !== '' && <p className="form-error" role="alert">{detailError}</p>}
@@ -463,24 +596,24 @@ export default function SystemRolesPage() {
                   <h3>权限绑定</h3>
                   <p>按模块查看和配置该角色可使用的权限。</p>
                 </div>
-                {permissionItems.length > 0 ? (
-                  <div className="perm-tools">
-                    <input
-                      placeholder="搜索权限 code / 名称"
-                      value={permKeyword}
-                      onChange={(e) => setPermKeyword(e.target.value)}
-                    />
-                    <label className="inline-check">
-                      <input
-                        type="checkbox"
-                        checked={showDeprecated}
-                        onChange={(e) => setShowDeprecated(e.target.checked)}
-                      />
-                      显示已废弃
-                    </label>
-                  </div>
-                ) : null}
               </div>
+              {permissionItems.length > 0 ? (
+                <div className="perm-tools perm-tools--below">
+                  <input
+                    placeholder="搜索权限 code / 名称"
+                    value={permKeyword}
+                    onChange={(e) => setPermKeyword(e.target.value)}
+                  />
+                  <label className="inline-check">
+                    <input
+                      type="checkbox"
+                      checked={showDeprecated}
+                      onChange={(e) => setShowDeprecated(e.target.checked)}
+                    />
+                    显示已废弃
+                  </label>
+                </div>
+              ) : null}
 
               {hasPermission('sys.role.bind_permission') && !detail.is_super ? (
                 <>
@@ -489,53 +622,24 @@ export default function SystemRolesPage() {
                   )}
                   {permissionGroups.length === 0 && permOptionsError === '' && !detailLoading ? (
                     <p className="empty-state">暂无权限选项</p>
-                  ) : null}
-                  <div className="role-permission-groups">
-                    {permissionGroups.map((group) => (
-                      <fieldset key={group.module} className="perm-group">
-                        <legend>{group.module}</legend>
-                        {group.items.map((item) => (
-                          <label key={item.code} className={item.is_deprecated ? 'deprecated' : undefined}>
-                            <input
-                              type="checkbox"
-                              disabled={!canTogglePermission(item, selectedPerms)}
-                              checked={selectedPerms.includes(item.code)}
-                              onChange={() => setSelectedPerms(toggleSelection(selectedPerms, item.code))}
-                            />
-                            <code>{item.code}</code> {item.name}
-                            {item.is_deprecated && <em>已废弃</em>}
-                          </label>
-                        ))}
-                      </fieldset>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-primary role-save-button"
-                    disabled={!canSavePerms}
-                    title={permOptionsError !== '' ? '选项加载失败，禁止提交' : undefined}
-                    onClick={() => void savePermissions()}
-                  >
-                    {savingBind ? '保存中…' : '保存权限绑定'}
-                  </button>
+                  ) : (
+                    <PermissionMatrix
+                      modules={permissionMatrix}
+                      selected={selectedPerms}
+                      readOnly={false}
+                      onToggle={(code) => setSelectedPerms(toggleSelection(selectedPerms, code))}
+                    />
+                  )}
                 </>
               ) : (
                 <div className="role-readonly-permissions">
                   <p>{detail.is_super ? '超管角色不通过绑定获得权限。' : '无权限修改权限绑定，仅查看权限目录。'}</p>
-                  {permissionGroups.map((group) => (
-                    <fieldset key={group.module} className="perm-group">
-                      <legend>{group.module}</legend>
-                      <ul className="perm-list">
-                        {group.items.map((item) => (
-                          <li key={item.code} className={item.is_deprecated ? 'deprecated' : undefined}>
-                            <code>{item.code}</code>
-                            <span>{item.name}</span>
-                            {item.is_deprecated && <em>已废弃</em>}
-                          </li>
-                        ))}
-                      </ul>
-                    </fieldset>
-                  ))}
+                  <PermissionMatrix
+                    modules={permissionMatrix}
+                    selected={selectedPerms}
+                    readOnly
+                    onToggle={() => undefined}
+                  />
                 </div>
               )}
 

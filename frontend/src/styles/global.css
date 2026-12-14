@@ -872,7 +872,12 @@ details summary { color: var(--primary); cursor: pointer; font-size: 11px; }
 .role-list-toolbar input { flex: 1; }
 .role-list-toolbar select { width: 100px; flex: 0 0 100px; }
 .role-list-toolbar input:focus, .role-list-toolbar select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.1); background: #fff; }
-.role-list-scroll { max-height: 500px; overflow-y: auto; border-top: 1px solid var(--border); }
+.role-list-scroll { max-height: 500px; overflow-y: auto; border-top: 0; padding-top: 2px; }
+.role-list-item { display: flex; flex-direction: column; gap: 3px; width: 100%; margin-bottom: 3px; padding: 10px 11px; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 9px; cursor: pointer; }
+.role-list-item:hover { background: #f7f9fd; }
+.role-list-item.active { background: var(--primary-soft); border-color: #d4e2ff; box-shadow: 0 1px 2px rgba(47, 107, 255, 0.06); }
+.role-list-item strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.role-list-item span { color: var(--text-muted); font-size: 11px; }
 .role-list-table { min-width: 0; }
 .role-list-table th { padding: 9px 8px; }
 .role-list-table td { padding: 9px 8px; }
@@ -891,6 +896,10 @@ details summary { color: var(--primary); cursor: pointer; font-size: 11px; }
 .role-workspace-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
 .role-workspace-head h2 { margin: 0; font-size: 17px; font-weight: 650; }
 .role-workspace-head p { margin: 4px 0 0; color: var(--text-muted); font-size: 12px; }
+.role-workspace-meta-actions { display: flex; align-items: center; gap: 10px; margin-top: 7px; }
+.role-workspace-meta-actions button { padding: 0; color: var(--primary); background: none; border: 0; font-size: 11.5px; cursor: pointer; }
+.role-workspace-meta-actions button:hover:not(:disabled) { color: var(--primary-hover); text-decoration: underline; }
+.role-workspace-meta-actions button:disabled { color: var(--text-muted); cursor: not-allowed; }
 .role-workspace-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .role-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 18px 0 10px; }
 .role-section-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
@@ -909,6 +918,26 @@ details summary { color: var(--primary); cursor: pointer; font-size: 11px; }
 .role-save-button { margin-top: 14px; }
 .role-workspace .role-menu-tree { max-height: 260px; }
 .role-readonly-permissions .perm-group { padding: 12px 14px; }
+.role-permission-actions { display: flex; align-items: center; gap: 8px; }
+.role-permission-actions .btn-primary { height: 34px; }
+.role-permission-actions .btn { height: 34px; }
+.perm-tools--below { margin-bottom: 10px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.perm-matrix-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.perm-matrix { width: 100%; min-width: 720px; table-layout: fixed; border-collapse: collapse; background: #fff; }
+.perm-matrix th { padding: 10px 14px; color: var(--text-muted); background: #fafbfe; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 500; text-align: left; }
+.perm-matrix th:first-child { width: 170px; }
+.perm-matrix td:first-child { white-space: nowrap; }
+.perm-matrix td { padding: 10px 14px; border-bottom: 1px solid #f3f6fb; color: var(--text-secondary); font-size: 12.5px; }
+.perm-matrix tr:last-child td { border-bottom: 0; }
+.perm-matrix-group td { background: #fafbfe; color: var(--text); font-weight: 600; font-size: 12px; }
+.perm-matrix .perm-group { display: table-row-group; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.perm-matrix .perm-group label { display: inline-flex; align-items: center; gap: 4px; min-height: 0; margin: 0 12px 0 0; }
+.perm-matrix .perm-group input[type='checkbox'] { width: 17px; height: 17px; accent-color: var(--primary); cursor: pointer; }
+.perm-matrix .perm-group input[type='checkbox']:disabled { cursor: not-allowed; opacity: 0.45; }
+.matrix-none { color: #c2ccda; }
+.role-readonly-permissions .perm-matrix-wrap { margin-top: 4px; }
+.dialog--detail .perm-matrix .perm-group { display: table-row-group; }
 
 /* —— 响应式 —— */
 @media (max-width: 1280px) {
