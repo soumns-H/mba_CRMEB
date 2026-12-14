@@ -4,7 +4,7 @@
 
 | 项 | 值 |
 |---|---|
-| 基线 | `c5161b2`（V1.0.0 UI/UX 改版） |
+| 基线 | `ff17ead`（V1.0.0 UI/UX 改版） |
 | 技术栈 | React 19.3、TypeScript 5.9、Vite 8.4、React Router 8、lucide-react、Vitest、Playwright |
 | 后端 | `http://127.0.0.1:8000` |
 | 项目状态 | [docs/project-status.md](../docs/project-status.md) |
@@ -67,7 +67,7 @@ node .\node_modules\@playwright\test\cli.js test
 node .\node_modules\@playwright\test\cli.js test users.spec.ts
 ```
 
-当前记录（`c5161b2`）：Vitest **25 文件 / 156 tests**；完整 Playwright **38/38**；TypeScript / ESLint / Build 通过。历史 S4-0 全量 Playwright 为 **28/33**，已完成本轮完整重跑。
+当前记录（`ff17ead`）：Vitest **25 文件 / 156 tests**；完整 Playwright **38/38**；TypeScript / ESLint / Build 通过。历史 S4-0 全量 Playwright 为 **28/33**，已完成本轮完整重跑。
 
 ## 6. 约定
 
