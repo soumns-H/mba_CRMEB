@@ -117,13 +117,13 @@ test('当前账号角色菜单绑定后侧栏即时刷新', async ({ page }) => 
     await setMenuChecked(page, '/system/roles', true)
     await page.getByRole('button', { name: '保存菜单绑定' }).click()
     await expect(page.locator('.form-success')).toContainText('菜单绑定已保存')
-    await expect(page.getByRole('link', { name: '角色管理', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: '权限与角色', exact: true })).toBeVisible()
 
     await setMenuChecked(page, '/system', false)
     await setMenuChecked(page, '/system/roles', false)
     await page.getByRole('button', { name: '保存菜单绑定' }).click()
     await expect(page.locator('.form-success')).toContainText('菜单绑定已保存')
-    await expect(page.getByRole('link', { name: '角色管理', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '权限与角色', exact: true })).toHaveCount(0)
   } finally {
     if (await page.getByRole('button', { name: '保存菜单绑定' }).count() > 0) {
       await setMenuChecked(page, '/system', false)

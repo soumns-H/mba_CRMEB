@@ -14,7 +14,7 @@ async function login(page: Page, username: string, password: string) {
 
 async function openRoles(page: Page) {
   await page.goto('/system/roles')
-  await expect(page.getByRole('heading', { name: '角色管理' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '权限与角色' })).toBeVisible()
 }
 
 async function openDetail(page: Page, code: string) {

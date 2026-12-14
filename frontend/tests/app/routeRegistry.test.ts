@@ -27,12 +27,11 @@ function menu(overrides: Partial<MenuNode>): MenuNode {
 }
 
 describe('routeRegistry', () => {
-  it('六个合法 component 映射到固定 path / 页面权限', () => {
+  it('五个合法 component 映射到固定 path / 页面权限', () => {
     const expected = [
       ['system/users', '/system/users', 'sys.user.read'],
       ['system/roles', '/system/roles', 'sys.role.read'],
       ['system/menus', '/system/menus', 'sys.menu.read'],
-      ['system/permissions', '/system/permissions', 'sys.permission.read'],
       ['system/audit', '/system/audit', 'sys.audit.read'],
       ['system/sessions', '/system/sessions', 'sys.session.read'],
     ]
@@ -43,7 +42,14 @@ describe('routeRegistry', () => {
       expect(entry?.permission).toBe(permission)
       expect(findRouteByPath(path)?.component).toBe(component)
     }
-    expect(ROUTE_REGISTRY).toHaveLength(6)
+    expect(ROUTE_REGISTRY).toHaveLength(5)
+  })
+
+  it('旧的权限清单菜单入口合并后不再生成导航', () => {
+    const nav = buildMenuNav([
+      menu({ id: 'p', path: '/system/permissions', component: 'system/permissions', name: '权限清单' }),
+    ])
+    expect(nav).toEqual([])
   })
 
   it('未知 component 不映射', () => {
@@ -68,7 +74,7 @@ describe('routeRegistry', () => {
     ])
 
     expect(nav).toHaveLength(1)
-    expect(nav[0]?.children[0]).toMatchObject({ path: '/system/roles', title: '角色管理' })
+    expect(nav[0]?.children[0]).toMatchObject({ path: '/system/roles', title: '权限与角色' })
     warn.mockRestore()
   })
 
@@ -90,7 +96,7 @@ describe('routeRegistry', () => {
     expect(nav).toHaveLength(1)
     expect(nav[0]).toMatchObject({ title: '系统管理' })
     expect('path' in (nav[0] as object)).toBe(false)
-    expect(nav[0]?.children.map((c) => c.title)).toEqual(['用户管理', '角色管理'])
+    expect(nav[0]?.children.map((c) => c.title)).toEqual(['用户管理', '权限与角色'])
   })
 
   it('目录下没有合法子菜单时不渲染空分组', () => {
@@ -189,7 +195,7 @@ describe('routeRegistry', () => {
       menu({ id: 'first', name: '第一', path: '/system/users', component: 'system/users' }),
       menu({ id: 'second', name: '第二', path: '/system/roles', component: 'system/roles' }),
     ])
-    expect(nav.map((g) => g.title)).toEqual(['第一', '第二'])
+    expect(nav.map((g) => g.title)).toEqual(['第一', '权限与角色'])
   })
 
   it('区分空菜单与数据无法映射', () => {

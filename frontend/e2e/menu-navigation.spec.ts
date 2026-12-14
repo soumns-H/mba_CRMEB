@@ -14,7 +14,7 @@ async function login(page: Page, username: string, password: string) {
 test('超管看到完整系统菜单并可进入占位页', async ({ page }) => {
   await login(page, SUPER.username, SUPER.password)
 
-  for (const name of ['用户管理', '角色管理', '菜单管理', '权限清单']) {
+  for (const name of ['用户管理', '权限与角色', '菜单管理']) {
     await expect(page.getByRole('link', { name })).toBeVisible()
   }
 
@@ -22,22 +22,23 @@ test('超管看到完整系统菜单并可进入占位页', async ({ page }) => 
   await expect(page).toHaveURL(/\/system\/users$/)
   await expect(page.getByRole('heading', { name: '用户管理' })).toBeVisible()
 
-  await page.getByRole('link', { name: '角色管理' }).click()
+  await page.getByRole('link', { name: '权限与角色' }).click()
   await expect(page).toHaveURL(/\/system\/roles$/)
-  await expect(page.getByRole('heading', { name: '角色管理' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '权限与角色' })).toBeVisible()
 
   await page.getByRole('link', { name: '菜单管理' }).click()
   await expect(page).toHaveURL(/\/system\/menus$/)
   await expect(page.getByRole('heading', { name: '菜单管理' })).toBeVisible()
 
-  await page.getByRole('link', { name: '权限清单' }).click()
-  await expect(page).toHaveURL(/\/system\/permissions$/)
-  await expect(page.getByRole('heading', { name: '权限清单' })).toBeVisible()
+  // 旧的权限清单地址合并到权限与角色页面
+  await page.goto('/system/permissions')
+  await expect(page).toHaveURL(/\/system\/roles$/)
+  await expect(page.getByRole('heading', { name: '权限与角色' })).toBeVisible()
 
   // 刷新后菜单仍从 /auth/me 恢复（完整套件下 Refresh 可能排队，放宽等待）
   await page.reload()
   await expect(page.getByRole('button', { name: '退出' })).toBeVisible({ timeout: 15_000 })
-  for (const name of ['用户管理', '角色管理', '菜单管理', '权限清单']) {
+  for (const name of ['用户管理', '权限与角色', '菜单管理']) {
     await expect(page.getByRole('link', { name })).toBeVisible()
   }
 })
@@ -73,7 +74,7 @@ test('受限用户菜单只显示已授权项，直接访问受限页面被拒�
   await login(page, LIMITED.username, LIMITED.password)
 
   await expect(page.getByRole('link', { name: '用户管理' })).toBeVisible()
-  await expect(page.getByRole('link', { name: '角色管理' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '权限与角色' })).toHaveCount(0)
 
   await page.goto('/system/roles')
   await expect(page.getByRole('heading', { name: '无访问权限' })).toBeVisible()

@@ -4,7 +4,6 @@ import SystemHomePage from '../pages/system/SystemHomePage'
 import SystemAuditPage from '../pages/system/SystemAuditPage'
 import SystemMenusPage from '../pages/system/SystemMenusPage'
 import SystemSessionsPage from '../pages/system/SystemSessionsPage'
-import SystemPermissionsPage from '../pages/system/SystemPermissionsPage'
 import SystemRolesPage from '../pages/system/SystemRolesPage'
 import SystemUsersPage from '../pages/system/SystemUsersPage'
 
@@ -33,7 +32,7 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
     component: 'system/roles',
     path: '/system/roles',
     permission: 'sys.role.read',
-    title: '角色管理',
+    title: '权限与角色',
     element: <SystemRolesPage />,
   },
   {
@@ -42,13 +41,6 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
     permission: 'sys.menu.read',
     title: '菜单管理',
     element: <SystemMenusPage />,
-  },
-  {
-    component: 'system/permissions',
-    path: '/system/permissions',
-    permission: 'sys.permission.read',
-    title: '权限清单',
-    element: <SystemPermissionsPage />,
   },
   {
     component: 'system/audit',
@@ -107,6 +99,10 @@ export function isNavGroup(node: NavNode): node is NavGroup {
 }
 
 function resolveLeaf(node: MenuNode, seen: Set<string>, skipped: NavSkipped[]): NavLeaf | null {
+  // 权限清单已合并到“权限与角色”，不再作为独立导航入口
+  if (node.path === '/system/permissions') {
+    return null
+  }
   const entry = findRouteByComponent(node.component)
   if (entry === null || entry.path !== node.path) {
     console.warn('[menu] unmapped menu skipped', { component: node.component, path: node.path })
@@ -118,7 +114,7 @@ function resolveLeaf(node: MenuNode, seen: Set<string>, skipped: NavSkipped[]): 
     return null
   }
   seen.add(entry.path)
-  return { id: node.id, title: node.name, path: entry.path }
+  return { id: node.id, title: node.path === '/system/roles' ? '权限与角色' : node.name, path: entry.path }
 }
 
 function resolveNode(node: MenuNode, seen: Set<string>, skipped: NavSkipped[]): NavNode | null {

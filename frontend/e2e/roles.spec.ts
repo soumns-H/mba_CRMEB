@@ -13,7 +13,7 @@ async function login(page: Page, username: string, password: string) {
 
 async function openRoles(page: Page) {
   await page.goto('/system/roles')
-  await expect(page.getByRole('heading', { name: '角色管理' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '权限与角色' })).toBeVisible()
 }
 
 test('角色列表、新建与重复 code 409', async ({ page }) => {
@@ -79,15 +79,17 @@ test('超管角色启停入口禁用', async ({ page }) => {
   await expect(superRow.getByRole('button', { name: /禁用|启用/ })).toBeDisabled()
 })
 
-test('权限清单：只读、搜索与废弃筛选', async ({ page }) => {
+test('权限与角色：权限目录搜索与废弃筛选', async ({ page }) => {
   await login(page, MANAGER.username, MANAGER.password)
-  await page.goto('/system/permissions')
-  await expect(page.getByRole('heading', { name: '权限清单' })).toBeVisible()
-  await expect(page.getByText('本页只读')).toBeVisible()
+  await openRoles(page)
+  await page.locator('table.data-table tbody tr').first().getByRole('button', { name: '详情' }).click()
+  await expect(page.getByRole('heading', { name: /角色详情/ })).toBeVisible()
 
-  await page.getByPlaceholder('搜索 code / 名称').fill('sys.role.read')
-  await expect(page.locator('.perm-list code', { hasText: 'sys.role.read' }).first()).toBeVisible()
+  await page.getByPlaceholder('搜索权限 code / 名称').fill('sys.role.read')
+  await expect(page.locator('.perm-group label', { hasText: 'sys.role.read' }).first()).toBeVisible()
 
+  await page.getByPlaceholder('搜索权限 code / 名称').fill('sys.legacy.read')
+  await expect(page.locator('.perm-group label', { hasText: 'sys.legacy.read' }).first()).toBeVisible()
   await page.getByLabel('显示已废弃').uncheck()
-  await expect(page.locator('.perm-list em')).toHaveCount(0)
+  await expect(page.locator('.perm-group label', { hasText: 'sys.legacy.read' })).toHaveCount(0)
 })

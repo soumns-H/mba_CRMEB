@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Navigate } from 'react-router'
 import BasicLayout from '../layouts/BasicLayout'
 import ChangePasswordPage from '../pages/ChangePasswordPage'
 import HomePage from '../pages/HomePage'
@@ -36,6 +36,7 @@ export const router = createBrowserRouter([
         path: SYSTEM_HOME_PATH.replace(/^\//, ''),
         element: SYSTEM_HOME_ELEMENT,
       },
+      { path: 'system/permissions', element: <Navigate to="/system/roles" replace /> },
       ...ROUTE_REGISTRY.map((entry) => ({
         path: entry.path.replace(/^\//, ''),
         element: <RequirePermission permission={entry.permission}>{entry.element}</RequirePermission>,

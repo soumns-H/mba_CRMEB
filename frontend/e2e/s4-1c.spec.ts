@@ -143,11 +143,11 @@ test('独立 BrowserContext：多角色并集、移除与恢复', async ({ brows
     expect(initialPaths).toEqual(expect.arrayContaining(['/system', '/system/users', '/system/roles']))
     expect(new Set(initialPaths).size).toBe(initialPaths.length)
     await expect(targetPage.getByRole('link', { name: '用户管理', exact: true })).toBeVisible()
-    await expect(targetPage.getByRole('link', { name: '角色管理', exact: true })).toBeVisible()
+    await expect(targetPage.getByRole('link', { name: '权限与角色', exact: true })).toBeVisible()
     await targetPage.goto('/system/users')
     await expect(targetPage.getByRole('heading', { name: '用户管理' })).toBeVisible()
     await targetPage.goto('/system/roles')
-    await expect(targetPage.getByRole('heading', { name: '角色管理' })).toBeVisible()
+    await expect(targetPage.getByRole('heading', { name: '权限与角色' })).toBeVisible()
 
     let targetToken = await apiLogin(request, TARGET)
     expect((await apiGet(request, '/api/v1/system/users', targetToken)).status()).toBe(200)
@@ -160,7 +160,7 @@ test('独立 BrowserContext：多角色并集、移除与恢复', async ({ brows
     expect(me.permissions).not.toContain('sys.role.read')
     expect(menuPaths(me.menus)).not.toContain('/system/roles')
     await expect(targetPage.getByRole('link', { name: '用户管理', exact: true })).toBeVisible()
-    await expect(targetPage.getByRole('link', { name: '角色管理', exact: true })).toHaveCount(0)
+    await expect(targetPage.getByRole('link', { name: '权限与角色', exact: true })).toHaveCount(0)
 
     targetToken = await apiLogin(request, TARGET)
     expect((await apiGet(request, '/api/v1/system/users', targetToken)).status()).toBe(200)
@@ -174,7 +174,7 @@ test('独立 BrowserContext：多角色并集、移除与恢复', async ({ brows
     expect(me.permissions).toEqual(expect.arrayContaining(['sys.user.read', 'sys.role.read']))
     expect(menuPaths(me.menus)).toEqual(expect.arrayContaining(['/system/users', '/system/roles']))
     await targetPage.goto('/system/roles')
-    await expect(targetPage.getByRole('heading', { name: '角色管理' })).toBeVisible()
+    await expect(targetPage.getByRole('heading', { name: '权限与角色' })).toBeVisible()
     targetToken = await apiLogin(request, TARGET)
     expect((await apiGet(request, '/api/v1/system/roles', targetToken)).status()).toBe(200)
 
