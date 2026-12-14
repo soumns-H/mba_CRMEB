@@ -207,7 +207,7 @@ export default function SystemSessionsPage() {
 
       {revokeTarget !== null && (
         <div className="dialog-mask">
-          <div className="dialog">
+          <div className="dialog dialog--sm">
             <h2>强制下线</h2>
             <p>确认强制下线以下 Session？</p>
             <dl className="detail-list">
@@ -227,8 +227,8 @@ export default function SystemSessionsPage() {
         </div>
       )}
       {detailTarget !== null && (
-        <div className="drawer-mask" onClick={() => setDetailTarget(null)}>
-          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-mask" onClick={() => setDetailTarget(null)}>
+          <div className="dialog dialog--wide" onClick={(e) => e.stopPropagation()}>
             <h2>Session 详情</h2>
             <dl className="detail-list">
               <dt>用户</dt><dd>{sessionUserLabel(detailTarget)}</dd>
@@ -243,7 +243,7 @@ export default function SystemSessionsPage() {
               <dt>User-Agent</dt><dd><pre className="meta-json">{detailTarget.user_agent}</pre></dd>
             </dl>
             <button type="button" className="btn" onClick={() => setDetailTarget(null)}>关闭</button>
-          </aside>
+          </div>
         </div>
       )}
     </section>

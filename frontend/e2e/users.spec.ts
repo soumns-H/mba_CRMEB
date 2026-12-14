@@ -153,7 +153,7 @@ test('reset-only 权限组合：仅可重置他人密码，不能重置自己', 
   await expect(page.locator('.form-success')).toContainText('密码已重置')
 })
 
-test('只读详情抽屉展示用户信息', async ({ page }) => {
+test('只读详情对话框展示用户信息', async ({ page }) => {
   await login(page, MANAGER.username, MANAGER.password)
   await openUsers(page)
 

@@ -446,8 +446,8 @@ export default function SystemUsersPage() {
       </div>
 
       {(detailLoading || detailUser !== null || detailError !== '') && (
-        <div className="drawer-mask" onClick={() => { if (!detailLoading) { setDetailUser(null); setDetailError('') } }}>
-          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-mask" onClick={() => { if (!detailLoading) { setDetailUser(null); setDetailError('') } }}>
+          <div className="dialog dialog--wide" onClick={(e) => e.stopPropagation()}>
             <h2>用户详情</h2>
             {detailLoading && <Loading text="正在加载详情…" />}
             {detailError !== '' && <p className="form-error" role="alert">{detailError}</p>}
@@ -462,7 +462,7 @@ export default function SystemUsersPage() {
               </dl>
             )}
             <button type="button" disabled={detailLoading} onClick={() => setDetailUser(null)}>关闭</button>
-          </aside>
+          </div>
         </div>
       )}
 
@@ -581,7 +581,7 @@ export default function SystemUsersPage() {
 
       {confirmUser !== null && (
         <div className="dialog-mask">
-          <div className="dialog">
+          <div className="dialog dialog--sm">
             <h2>{confirmUser.status === 1 ? '禁用用户' : '启用用户'}</h2>
             <p>确认{confirmUser.status === 1 ? '禁用' : '启用'}「{confirmUser.nickname || confirmUser.username}（{confirmUser.username}）」？</p>
             {confirmUser.status === 1 && <p className="hint">禁用后其全部会话立即失效，历史会话不会恢复。</p>}

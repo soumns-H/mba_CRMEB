@@ -123,6 +123,7 @@ test('保存绑定期间切换详情：旧响应不覆盖当前角色', async ({
   await first.check()
 
   const saving = page.getByRole('button', { name: '保存权限绑定' }).click()
+  await page.getByRole('button', { name: '关闭' }).click()
   await page.getByPlaceholder('搜索 code / 名称').fill('e2e_page_04')
   await page.locator('table.data-table tbody tr', { hasText: 'e2e_page_04' }).first()
     .getByRole('button', { name: '详情' }).click()

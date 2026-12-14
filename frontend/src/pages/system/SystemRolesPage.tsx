@@ -428,8 +428,9 @@ export default function SystemRolesPage() {
       )}
 
       {detail !== null && (
-        <div className="panel">
-          <h2>角色详情：{detail.name}（{detail.code}）</h2>
+        <div className="dialog-mask" onClick={() => { detailSeq.current += 1; setDetail(null) }}>
+          <div className="dialog dialog--wide dialog--detail" onClick={(e) => e.stopPropagation()}>
+            <h2>角色详情：{detail.name}（{detail.code}）</h2>
           {detailLoading && <Loading text="正在加载绑定…" />}
           {detail.is_super && <p className="hint">超级管理员角色的状态与绑定不可修改。</p>}
 
@@ -502,7 +503,8 @@ export default function SystemRolesPage() {
             <p>{detail.is_super ? '超管角色不依赖菜单绑定。' : '无权限修改菜单绑定。'}</p>
           )}
 
-          <button type="button" disabled={savingBind} onClick={() => { detailSeq.current += 1; setDetail(null) }}>关闭</button>
+            <button type="button" onClick={() => { detailSeq.current += 1; setDetail(null) }}>关闭</button>
+          </div>
         </div>
       )}
     </section>

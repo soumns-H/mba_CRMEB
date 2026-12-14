@@ -448,7 +448,7 @@ export default function SystemMenusPage() {
 
       {statusTarget !== null && (
         <div className="dialog-mask">
-          <div className="dialog">
+          <div className="dialog dialog--sm">
             <h2>{statusTarget.status === 1 ? '停用菜单' : '启用菜单'}</h2>
             <p>确认{statusTarget.status === 1 ? '停用' : '启用'}「{statusTarget.name}」？</p>
             {statusTarget.status === 1 && <p className="hint">停用后该菜单不再参与导航下发。</p>}
@@ -465,7 +465,7 @@ export default function SystemMenusPage() {
 
       {deleteTarget !== null && (
         <div className="dialog-mask">
-          <div className="dialog">
+          <div className="dialog dialog--sm">
             <h2>删除菜单</h2>
             <p>确认删除「{deleteTarget.name}」？此操作不可恢复。</p>
             <p className="hint">子菜单：{deleteTarget.children_count}；角色绑定：{deleteTarget.role_count}</p>
