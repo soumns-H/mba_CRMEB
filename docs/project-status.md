@@ -5,8 +5,8 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-14 |
-| 当前基线 | **`14f2cbf`**（V1.0.0 UI/UX 改版） |
-| 基线历史 | UI 改版 `14f2cbf`；V1.0 功能基线 `07d9a59`；S4-1c 关闭 `32aca63`；S4-1b `e497e47`；S4-1a `5f80da2` |
+| 当前基线 | **`5944f6b`**（V1.0.0 UI/UX 改版） |
+| 基线历史 | 紧凑页头 `5944f6b`；UI 改版 `14f2cbf`；V1.0 功能基线 `07d9a59`；S4-1c 关闭 `32aca63`；S4-1b `e497e47`；S4-1a `5f80da2` |
 | 当前状态 | **V1.0.0 验收通过；企业后台 UI/UX 改版完成** |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
@@ -136,6 +136,7 @@ npm run dev          # http://127.0.0.1:5173
 | 项 | 值 |
 |---|---|
 | 实施提交 | `14f2cbf` |
+| 紧凑页头 | `5944f6b`（全系统页头 64–76px、标题 20px、描述同行） |
 | 范围 | 设计变量、全局布局、工作台、登录/改密、全部管理页面、共享组件与响应式 |
 | 说明 | [frontend-ui-design.md](frontend-ui-design.md) |
 | 截图 | `docs/evidence/ui/before/`、`docs/evidence/ui/after/` |
