@@ -4,6 +4,8 @@ import type { AdminSessionItem, AdminSessionListResult } from '../../shared/api/
 import { sessionsApi } from '../../shared/api/sessions'
 import Can from '../../shared/auth/Can'
 import Loading from '../../shared/ui/Loading'
+import PageHeader from '../../shared/ui/PageHeader'
+import StatusBadge from '../../shared/ui/StatusBadge'
 import {
   buildAdminSessionQuery,
   canRevokeSession,
@@ -32,6 +34,7 @@ export default function SystemSessionsPage() {
   const [notice, setNotice] = useState('')
   const seq = useRef(0)
   const [revokeTarget, setRevokeTarget] = useState<AdminSessionItem | null>(null)
+  const [detailTarget, setDetailTarget] = useState<AdminSessionItem | null>(null)
   const [revokeError, setRevokeError] = useState('')
   const [revoking, setRevoking] = useState(false)
 
@@ -105,25 +108,33 @@ export default function SystemSessionsPage() {
 
   return (
     <section className="page">
-      <div className="page-head">
-        <h1 className="page-title">Session 管理</h1>
-      </div>
+      <PageHeader
+        eyebrow="系统管理"
+        title="Session 管理"
+        description="查看账号登录会话、设备信息与安全状态。"
+      />
 
       <div className="toolbar">
-        <input
-          placeholder="用户名 / 昵称 / Session ID"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-        />
-        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
-          <option value="active">有效</option>
-          <option value="revoked">已撤销</option>
-          <option value="expired">已过期</option>
-          <option value="all">全部</option>
-        </select>
+        <div className="filter-field filter-field--grow">
+          <span>关键词</span>
+          <input
+            placeholder="用户名 / 昵称 / Session ID"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+        </div>
+        <label className="filter-field">
+          <span>会话状态</span>
+          <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+            <option value="active">有效</option>
+            <option value="revoked">已撤销</option>
+            <option value="expired">已过期</option>
+            <option value="all">全部</option>
+          </select>
+        </label>
         <button type="button" className="btn-primary" disabled={loading} onClick={query}>查询</button>
-        <button type="button" disabled={loading} onClick={reset}>重置</button>
-        <button type="button" disabled={loading} onClick={() => void execute(keyword, status, result.page, result.page_size)}>刷新</button>
+        <button type="button" className="btn btn-secondary" disabled={loading} onClick={reset}>重置</button>
+        <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void execute(keyword, status, result.page, result.page_size)}>刷新</button>
       </div>
 
       {error !== '' && <p className="form-error" role="alert">{error}</p>}
@@ -131,47 +142,46 @@ export default function SystemSessionsPage() {
       {loading ? <Loading text="正在加载 Session…" /> : null}
 
       {!loading && error === '' && result.list.length === 0 ? (
-        <p className="empty-state">没有符合条件的 Session</p>
+        <div className="surface empty-panel"><p>没有符合条件的 Session</p><span>调整关键词或状态后重试。</span></div>
       ) : !loading && error === '' && result.list.length > 0 ? (
-        <div className="table-scroll">
-          <table className="data-table session-table">
-            <thead>
-              <tr>
-                <th>用户</th><th>Session ID</th><th>设备</th><th>登录 IP</th><th>User-Agent</th>
-                <th>创建时间</th><th>最近刷新</th><th>绝对过期</th><th>状态</th><th>终止原因</th><th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.list.map((item) => (
-                <tr key={item.id}>
-                  <td>{sessionUserLabel(item)}</td>
-                  <td><code>{item.id}</code></td>
-                  <td>{item.device_label || '—'}</td>
-                  <td>{item.login_ip}</td>
-                  <td>
-                    <details>
-                      <summary>查看</summary>
-                      <pre className="meta-json">{item.user_agent}</pre>
-                    </details>
-                  </td>
-                  <td>{formatSessionTime(item.created_at)}</td>
-                  <td>{formatSessionTime(item.last_seen_at)}</td>
-                  <td>{formatSessionTime(item.absolute_expires_at)}</td>
-                  <td>{statusLabel(item.status)}</td>
-                  <td>{endReasonLabel(item.end_reason)}</td>
-                  <td>
-                    {canRevokeSession(item) ? (
-                      <Can permission="sys.session.revoke">
-                        <button type="button" className="btn-danger" onClick={() => { setRevokeError(''); setRevokeTarget(item) }}>
-                          强制下线
-                        </button>
-                      </Can>
-                    ) : '—'}
-                  </td>
+        <div className="table-card">
+          <div className="table-scroll">
+            <table className="data-table session-table">
+              <thead>
+                <tr>
+                  <th>用户</th><th>Session ID</th><th>设备</th><th>登录 IP</th>
+                  <th>最近刷新</th><th>状态</th><th>终止原因</th><th>操作</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {result.list.map((item) => (
+                  <tr key={item.id}>
+                    <td>{sessionUserLabel(item)}</td>
+                    <td><code className="session-id" title={item.id}>{item.id}</code></td>
+                    <td>{item.device_label || '—'}</td>
+                    <td>{item.login_ip}</td>
+                    <td>{formatSessionTime(item.last_seen_at)}</td>
+                    <td>
+                      <StatusBadge tone={item.status === 'active' ? 'success' : item.status === 'revoked' ? 'danger' : 'neutral'}>
+                        {statusLabel(item.status)}
+                      </StatusBadge>
+                    </td>
+                    <td>{endReasonLabel(item.end_reason)}</td>
+                    <td className="row-actions">
+                      <button type="button" onClick={() => setDetailTarget(item)}>详情</button>
+                      {canRevokeSession(item) ? (
+                        <Can permission="sys.session.revoke">
+                          <button type="button" onClick={() => { setRevokeError(''); setRevokeTarget(item) }}>
+                            强制下线
+                          </button>
+                        </Can>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
 
@@ -214,6 +224,26 @@ export default function SystemSessionsPage() {
               <button type="button" disabled={revoking} onClick={() => setRevokeTarget(null)}>取消</button>
             </div>
           </div>
+        </div>
+      )}
+      {detailTarget !== null && (
+        <div className="drawer-mask" onClick={() => setDetailTarget(null)}>
+          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+            <h2>Session 详情</h2>
+            <dl className="detail-list">
+              <dt>用户</dt><dd>{sessionUserLabel(detailTarget)}</dd>
+              <dt>状态</dt><dd><StatusBadge tone={detailTarget.status === 'active' ? 'success' : detailTarget.status === 'revoked' ? 'danger' : 'neutral'}>{statusLabel(detailTarget.status)}</StatusBadge></dd>
+              <dt>Session ID</dt><dd><code>{detailTarget.id}</code></dd>
+              <dt>设备</dt><dd>{detailTarget.device_label || '—'}</dd>
+              <dt>登录 IP</dt><dd>{detailTarget.login_ip}</dd>
+              <dt>创建时间</dt><dd>{formatSessionTime(detailTarget.created_at)}</dd>
+              <dt>最近刷新</dt><dd>{formatSessionTime(detailTarget.last_seen_at)}</dd>
+              <dt>绝对过期</dt><dd>{formatSessionTime(detailTarget.absolute_expires_at)}</dd>
+              <dt>终止原因</dt><dd>{endReasonLabel(detailTarget.end_reason)}</dd>
+              <dt>User-Agent</dt><dd><pre className="meta-json">{detailTarget.user_agent}</pre></dd>
+            </dl>
+            <button type="button" className="btn" onClick={() => setDetailTarget(null)}>关闭</button>
+          </aside>
         </div>
       )}
     </section>

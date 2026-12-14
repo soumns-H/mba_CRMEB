@@ -77,6 +77,6 @@ describe('session display utils', () => {
   it('时间格式化与空值', () => {
     expect(formatSessionTime(null)).toBe('—')
     expect(formatSessionTime('bad')).toBe('bad')
-    expect(formatSessionTime('2026-12-13T02:00:00Z')).not.toBe('')
+    expect(formatSessionTime('2026-12-13T02:00:00Z')).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
   })
 })

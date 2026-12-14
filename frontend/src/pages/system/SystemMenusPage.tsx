@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Folder as FolderIcon } from 'lucide-react'
 import { NormalizedError } from '../../shared/api'
 import type { MenuDetail, MenuItem, MenuOptions } from '../../shared/api/menus'
 import { menusApi } from '../../shared/api/menus'
@@ -6,6 +7,8 @@ import Can from '../../shared/auth/Can'
 import { useAuth } from '../../shared/auth/authContext'
 import { refreshAuthAfterWrite } from '../../shared/auth/refreshAfterWrite'
 import Loading from '../../shared/ui/Loading'
+import PageHeader from '../../shared/ui/PageHeader'
+import StatusBadge from '../../shared/ui/StatusBadge'
 import {
   directoryOptions,
   filterMenuTree,
@@ -247,36 +250,47 @@ export default function SystemMenusPage() {
 
   return (
     <section className="page">
-      <div className="page-head">
-        <h1 className="page-title">菜单管理</h1>
-        <div className="row-actions">
+      <PageHeader
+        eyebrow="系统管理"
+        title="菜单管理"
+        description="配置导航层级、页面入口与显示状态。"
+        actions={
           <Can permission="sys.menu.create">
             <button type="button" className="btn-primary" onClick={() => openCreate('directory')}>新建目录</button>
             <button type="button" onClick={() => openCreate('menu')}>新建菜单</button>
           </Can>
-        </div>
-      </div>
+        }
+      />
 
       <div className="toolbar">
-        <input
-          placeholder="搜索名称 / 路径"
-          value={filters.keyword}
-          onChange={(e) => setFilters({ ...filters, keyword: e.target.value })}
-        />
-        <select value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value as MenuFilters['type'] })}>
-          <option value="">全部类型</option>
-          <option value="directory">目录</option>
-          <option value="menu">菜单</option>
-        </select>
-        <select
-          value={String(filters.status)}
-          onChange={(e) => setFilters({ ...filters, status: e.target.value === '' ? '' : (Number(e.target.value) as 0 | 1) })}
-        >
-          <option value="">全部状态</option>
-          <option value="1">启用</option>
-          <option value="0">停用</option>
-        </select>
-        <button type="button" onClick={() => void load()}>刷新</button>
+        <div className="filter-field filter-field--grow">
+          <span>关键词</span>
+          <input
+            placeholder="搜索名称 / 路径"
+            value={filters.keyword}
+            onChange={(e) => setFilters({ ...filters, keyword: e.target.value })}
+          />
+        </div>
+        <label className="filter-field">
+          <span>类型</span>
+          <select value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value as MenuFilters['type'] })}>
+            <option value="">全部类型</option>
+            <option value="directory">目录</option>
+            <option value="menu">菜单</option>
+          </select>
+        </label>
+        <label className="filter-field">
+          <span>状态</span>
+          <select
+            value={String(filters.status)}
+            onChange={(e) => setFilters({ ...filters, status: e.target.value === '' ? '' : (Number(e.target.value) as 0 | 1) })}
+          >
+            <option value="">全部状态</option>
+            <option value="1">启用</option>
+            <option value="0">停用</option>
+          </select>
+        </label>
+        <button type="button" className="btn btn-secondary" onClick={() => void load()}>刷新</button>
       </div>
 
       {notice !== '' && <p className="form-success" role="status">{notice}</p>}
@@ -284,44 +298,53 @@ export default function SystemMenusPage() {
       {loading ? <Loading text="正在加载菜单…" /> : null}
 
       {!loading && rows.length === 0 && error === '' ? (
-        <p className="empty-state">没有匹配的菜单</p>
+        <div className="surface empty-panel"><p>没有匹配的菜单</p><span>调整筛选条件后重试。</span></div>
       ) : (
-        <table className="data-table menu-table">
-          <thead>
-            <tr><th>名称</th><th>类型</th><th>路径</th><th>组件</th><th>排序</th><th>状态</th><th>显示</th><th>操作</th></tr>
-          </thead>
-          <tbody>
-            {rows.map(({ menu, depth, hasChildren }) => (
-              <tr key={menu.id}>
-                <td>
-                  <span style={{ paddingLeft: `${(depth - 1) * 18}px` }}>
-                    {hasChildren ? (
-                      <button type="button" className="tree-toggle" aria-label="展开或收起" onClick={() => toggle(menu.id)}>
-                        {expanded.has(menu.id) || filtering ? '▾' : '▸'}
-                      </button>
-                    ) : <span className="tree-toggle-placeholder" />}
-                    {menu.name}
-                  </span>
-                </td>
-                <td>{menu.type === 'directory' ? '目录' : '菜单'}</td>
-                <td><code>{menu.path}</code></td>
-                <td>{menu.component || '—'}</td>
-                <td>{menu.sort}</td>
-                <td>{menu.status === 1 ? '启用' : '停用'}</td>
-                <td>{menu.visible ? '显示' : '隐藏'}</td>
-                <td className="row-actions">
-                  <Can permission="sys.menu.update">
-                    <button type="button" onClick={() => openEdit(menu)}>编辑</button>
-                    <button type="button" onClick={() => askStatus(menu)}>{menu.status === 1 ? '停用' : '启用'}</button>
-                  </Can>
-                  <Can permission="sys.menu.delete">
-                    <button type="button" onClick={() => void askDelete(menu)}>删除</button>
-                  </Can>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-card">
+          <div className="table-scroll">
+            <table className="data-table menu-table">
+              <thead>
+                <tr><th>名称</th><th>类型</th><th>路径</th><th>组件</th><th>排序</th><th>状态</th><th>显示</th><th>操作</th></tr>
+              </thead>
+              <tbody>
+                {rows.map(({ menu, depth, hasChildren }) => (
+                  <tr key={menu.id}>
+                    <td>
+                      <span className="menu-name" style={{ paddingLeft: `${(depth - 1) * 18}px` }}>
+                        {hasChildren ? (
+                          <button type="button" className="tree-toggle" aria-label="展开或收起" onClick={() => toggle(menu.id)}>
+                            {expanded.has(menu.id) || filtering ? '▾' : '▸'}
+                          </button>
+                        ) : <span className="tree-toggle-placeholder" />}
+                        {menu.type === 'directory' ? <FolderIcon /> : null}
+                        <span>{menu.name}</span>
+                      </span>
+                    </td>
+                    <td>{menu.type === 'directory' ? <StatusBadge tone="info">目录</StatusBadge> : '菜单'}</td>
+                    <td><code>{menu.path}</code></td>
+                    <td>{menu.component || '—'}</td>
+                    <td>{menu.sort}</td>
+                    <td>
+                      <StatusBadge tone={menu.status === 1 ? 'success' : 'neutral'}>
+                        {menu.status === 1 ? '启用' : '停用'}
+                      </StatusBadge>
+                    </td>
+                    <td>{menu.visible ? <StatusBadge tone="success">显示</StatusBadge> : <StatusBadge tone="neutral">隐藏</StatusBadge>}</td>
+                    <td className="row-actions">
+                      <Can permission="sys.menu.update">
+                        <button type="button" onClick={() => openEdit(menu)}>编辑</button>
+                        <button type="button" onClick={() => askStatus(menu)}>{menu.status === 1 ? '停用' : '启用'}</button>
+                      </Can>
+                      <Can permission="sys.menu.delete">
+                        <button type="button" onClick={() => void askDelete(menu)}>删除</button>
+                      </Can>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {drawerOpen && (

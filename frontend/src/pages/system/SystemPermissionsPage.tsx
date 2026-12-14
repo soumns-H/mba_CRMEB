@@ -4,6 +4,7 @@ import type { PermissionItem } from '../../shared/api/roles'
 import { rolesApi } from '../../shared/api/roles'
 import { groupPermissions } from '../../shared/roles/roleUtils'
 import Loading from '../../shared/ui/Loading'
+import PageHeader from '../../shared/ui/PageHeader'
 
 /** 只读权限清单：不提供权限码编辑入口（唯一声明源是 config/permissions.php + perm:sync）。 */
 export default function SystemPermissionsPage() {
@@ -44,13 +45,17 @@ export default function SystemPermissionsPage() {
 
   return (
     <section className="page">
-      <h1 className="page-title">权限清单</h1>
-      <p className="hint">
-        权限码由后端 <code>config/permissions.php</code> 统一声明并通过 <code>perm:sync</code> 同步，本页只读。
-      </p>
+      <PageHeader
+        eyebrow="系统管理"
+        title="权限清单"
+        description="权限码由后端 config/permissions.php 统一声明，本页只读。"
+      />
 
       <div className="toolbar">
-        <input placeholder="搜索 code / 名称" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+        <div className="filter-field filter-field--grow">
+          <span>关键词</span>
+          <input placeholder="搜索 code / 名称" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+        </div>
         <label className="inline-check">
           <input
             type="checkbox"
@@ -63,22 +68,29 @@ export default function SystemPermissionsPage() {
 
       {error !== '' && <p className="form-error" role="alert">{error}</p>}
       {loading ? <Loading text="正在加载权限清单…" /> : null}
-      {!loading && groups.length === 0 && error === '' ? <p className="empty-state">没有匹配的权限</p> : null}
+      {!loading && groups.length === 0 && error === '' ? (
+        <div className="surface empty-panel"><p>没有匹配的权限</p><span>调整搜索关键词后重试。</span></div>
+      ) : null}
 
-      {groups.map((group) => (
-        <fieldset key={group.module} className="perm-group">
-          <legend>{group.module}（{group.items.length}）</legend>
-          <ul className="perm-list">
-            {group.items.map((item) => (
-              <li key={item.code} className={item.is_deprecated ? 'deprecated' : undefined}>
-                <code>{item.code}</code>
-                <span>{item.name}</span>
-                {item.is_deprecated && <em>已废弃</em>}
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      ))}
+      <div className="permission-groups">
+        {groups.map((group) => (
+          <fieldset key={group.module} className="perm-group">
+            <legend>
+              <span>{group.module}</span>
+              <small>{group.items.length} 项</small>
+            </legend>
+            <ul className="perm-list">
+              {group.items.map((item) => (
+                <li key={item.code} className={item.is_deprecated ? 'deprecated' : undefined}>
+                  <code>{item.code}</code>
+                  <span>{item.name}</span>
+                  {item.is_deprecated && <em>已废弃</em>}
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+        ))}
+      </div>
     </section>
   )
 }

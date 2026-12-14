@@ -95,6 +95,7 @@ describe('audit time conversion', () => {
     expect(localToIso('')).toBeNull()
     expect(localToIso('not-a-date')).toBeNull()
     expect(isoToLocalDisplay('bad')).toBe('bad')
+    expect(isoToLocalDisplay('2026-12-13T02:00:00Z')).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
   })
 
   it('默认最近 7 天，结束时间上取整到下一分钟', () => {

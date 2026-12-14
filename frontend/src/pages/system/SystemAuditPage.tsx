@@ -13,6 +13,8 @@ import {
   type AuditQueryInput,
 } from '../../shared/audit/auditUtils'
 import Loading from '../../shared/ui/Loading'
+import PageHeader from '../../shared/ui/PageHeader'
+import StatusBadge from '../../shared/ui/StatusBadge'
 
 function messageOf(cause: unknown): string {
   if (cause instanceof NormalizedError) {
@@ -104,9 +106,11 @@ export default function SystemAuditPage() {
 
   return (
     <section className="page">
-      <div className="page-head">
-        <h1 className="page-title">审计日志</h1>
-      </div>
+      <PageHeader
+        eyebrow="系统管理"
+        title="审计日志"
+        description="查询认证、授权与管理操作的安全审计记录。"
+      />
 
       <div className="toolbar audit-filters">
         <label className="audit-field">
@@ -129,9 +133,9 @@ export default function SystemAuditPage() {
           <span>Request ID</span>
           <input value={input.requestId} onChange={(e) => update({ requestId: e.target.value })} />
         </label>
-        <div className="row-actions">
+        <div className="filter-actions">
           <button type="button" className="btn-primary" disabled={loading} onClick={() => void execute(input, 1, pageSize)}>查询</button>
-          <button type="button" disabled={loading} onClick={reset}>重置</button>
+          <button type="button" className="btn btn-secondary" disabled={loading} onClick={reset}>重置</button>
         </div>
       </div>
 
@@ -140,39 +144,45 @@ export default function SystemAuditPage() {
       {loading ? <Loading text="正在查询审计日志…" /> : null}
 
       {!loading && error === '' && result.list.length === 0 ? (
-        <p className="empty-state">没有符合条件的审计记录</p>
+        <div className="surface empty-panel"><p>没有符合条件的审计记录</p><span>调整时间范围或筛选条件后重试。</span></div>
       ) : auditTableVisible(error, result.list.length, loading) ? (
-        <div className="table-scroll">
-          <table className="data-table audit-table">
-            <thead>
-              <tr>
-                <th>时间</th><th>事件类型</th><th>操作者</th><th>目标类型</th><th>目标 ID</th>
-                <th>结果</th><th>Request ID</th><th>IP</th><th>附加信息</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.list.map((record: AuditRecord) => (
-                <tr key={record.id}>
-                  <td>{isoToLocalDisplay(record.created_at)}</td>
-                  <td><code>{record.event_type}</code></td>
-                  <td>{record.actor_user_id ?? '未登录'}</td>
-                  <td>{record.target_type}</td>
-                  <td><code>{record.target_id}</code></td>
-                  <td>{record.result === 'success' ? '成功' : record.result === 'failure' ? '失败' : record.result}</td>
-                  <td><code>{record.request_id}</code></td>
-                  <td>{record.ip || '—'}</td>
-                  <td>
-                    {record.meta === null ? '—' : (
-                      <details>
-                        <summary>查看</summary>
-                        <pre className="meta-json">{metaText(record.meta)}</pre>
-                      </details>
-                    )}
-                  </td>
+        <div className="table-card">
+          <div className="table-scroll">
+            <table className="data-table audit-table">
+              <thead>
+                <tr>
+                  <th>时间</th><th>事件类型</th><th>操作者</th><th>目标类型</th><th>目标 ID</th>
+                  <th>结果</th><th>Request ID</th><th>IP</th><th>附加信息</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {result.list.map((record: AuditRecord) => (
+                  <tr key={record.id}>
+                    <td>{isoToLocalDisplay(record.created_at)}</td>
+                    <td><code>{record.event_type}</code></td>
+                    <td>{record.actor_user_id ?? '未登录'}</td>
+                    <td>{record.target_type}</td>
+                    <td><code>{record.target_id}</code></td>
+                    <td>
+                      <StatusBadge tone={record.result === 'success' ? 'success' : record.result === 'failure' ? 'danger' : 'neutral'}>
+                        {record.result === 'success' ? '成功' : record.result === 'failure' ? '失败' : record.result}
+                      </StatusBadge>
+                    </td>
+                    <td><code>{record.request_id}</code></td>
+                    <td>{record.ip || '—'}</td>
+                    <td>
+                      {record.meta === null ? '—' : (
+                        <details>
+                          <summary>查看</summary>
+                          <pre className="meta-json">{metaText(record.meta)}</pre>
+                        </details>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
 

@@ -6,6 +6,8 @@ import { useAuth } from '../../shared/auth/authContext'
 import { refreshAuthAfterWrite } from '../../shared/auth/refreshAfterWrite'
 import Can from '../../shared/auth/Can'
 import Loading from '../../shared/ui/Loading'
+import PageHeader from '../../shared/ui/PageHeader'
+import StatusBadge from '../../shared/ui/StatusBadge'
 import {
   buildMenuTree,
   canTogglePermission,
@@ -301,31 +303,41 @@ export default function SystemRolesPage() {
 
   return (
     <section className="page">
-      <div className="page-head">
-        <h1 className="page-title">角色管理</h1>
-        <Can permission="sys.role.create">
-          <button type="button" className="btn-primary" onClick={openCreate}>新建角色</button>
-        </Can>
-      </div>
+      <PageHeader
+        eyebrow="系统管理"
+        title="角色管理"
+        description="定义角色、权限边界与可见菜单。"
+        actions={
+          <Can permission="sys.role.create">
+            <button type="button" className="btn-primary" onClick={openCreate}>新建角色</button>
+          </Can>
+        }
+      />
 
       <div className="toolbar">
-        <input
-          placeholder="搜索 code / 名称"
-          value={keyword}
-          onChange={(e) => { setKeyword(e.target.value); setPage(1) }}
-        />
-        <select
-          value={String(statusFilter)}
-          onChange={(e) => {
-            const value = e.target.value
-            setStatusFilter(value === '' ? '' : (Number(value) as 0 | 1))
-            setPage(1)
-          }}
-        >
-          <option value="">全部状态</option>
-          <option value="1">启用</option>
-          <option value="0">禁用</option>
-        </select>
+        <div className="filter-field filter-field--grow">
+          <span>关键词</span>
+          <input
+            placeholder="搜索 code / 名称"
+            value={keyword}
+            onChange={(e) => { setKeyword(e.target.value); setPage(1) }}
+          />
+        </div>
+        <label className="filter-field">
+          <span>角色状态</span>
+          <select
+            value={String(statusFilter)}
+            onChange={(e) => {
+              const value = e.target.value
+              setStatusFilter(value === '' ? '' : (Number(value) as 0 | 1))
+              setPage(1)
+            }}
+          >
+            <option value="">全部状态</option>
+            <option value="1">启用</option>
+            <option value="0">禁用</option>
+          </select>
+        </label>
       </div>
 
       {notice !== '' && <p className="form-success" role="status">{notice}</p>}
@@ -333,37 +345,45 @@ export default function SystemRolesPage() {
       {loading ? <Loading text="正在加载角色…" /> : null}
 
       {!loading && list.length === 0 && error === '' ? (
-        <p className="empty-state">暂无角色</p>
+        <div className="surface empty-panel"><p>暂无角色</p><span>创建角色后即可分配权限和菜单。</span></div>
       ) : (
-        <table className="data-table">
-          <thead>
-            <tr><th>code</th><th>名称</th><th>类型</th><th>状态</th><th>操作</th></tr>
-          </thead>
-          <tbody>
-            {list.map((role) => (
-              <tr key={role.id}>
-                <td><code>{role.code}</code></td>
-                <td>{role.name}</td>
-                <td>{role.is_super ? '超级管理员' : '普通角色'}</td>
-                <td>{role.status === 1 ? '启用' : '禁用'}</td>
-                <td className="row-actions">
-                  <button type="button" onClick={() => void openDetail(role.id)}>详情</button>
-                  <Can permission="sys.role.update">
-                    <button type="button" onClick={() => openEdit(role)}>编辑</button>
-                    <button
-                      type="button"
-                      disabled={role.is_super}
-                      title={role.is_super ? '超级管理员角色不可禁用' : undefined}
-                      onClick={() => void toggleStatus(role)}
-                    >
-                      {role.status === 1 ? '禁用' : '启用'}
-                    </button>
-                  </Can>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-card">
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr><th>角色编码</th><th>名称</th><th>类型</th><th>状态</th><th>操作</th></tr>
+              </thead>
+              <tbody>
+                {list.map((role) => (
+                  <tr key={role.id}>
+                    <td><code>{role.code}</code></td>
+                    <td>{role.name}</td>
+                    <td>{role.is_super ? <StatusBadge tone="info">超级管理员</StatusBadge> : '普通角色'}</td>
+                    <td>
+                      <StatusBadge tone={role.status === 1 ? 'success' : 'danger'}>
+                        {role.status === 1 ? '启用' : '禁用'}
+                      </StatusBadge>
+                    </td>
+                    <td className="row-actions">
+                      <button type="button" onClick={() => void openDetail(role.id)}>详情</button>
+                      <Can permission="sys.role.update">
+                        <button type="button" onClick={() => openEdit(role)}>编辑</button>
+                        <button
+                          type="button"
+                          disabled={role.is_super}
+                          title={role.is_super ? '超级管理员角色不可禁用' : undefined}
+                          onClick={() => void toggleStatus(role)}
+                        >
+                          {role.status === 1 ? '禁用' : '启用'}
+                        </button>
+                      </Can>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       <div className="pager">

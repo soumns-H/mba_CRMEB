@@ -5,6 +5,8 @@ import { usersApi } from '../../shared/api/users'
 import { useAuth } from '../../shared/auth/authContext'
 import Can from '../../shared/auth/Can'
 import Loading from '../../shared/ui/Loading'
+import PageHeader from '../../shared/ui/PageHeader'
+import StatusBadge from '../../shared/ui/StatusBadge'
 import { canToggleRole, toggleRole, validateCreateUser, validateResetPassword } from '../../shared/users/userUtils'
 
 function messageOf(cause: unknown): string {
@@ -270,32 +272,42 @@ export default function SystemUsersPage() {
 
   return (
     <section className="page">
-      <div className="page-head">
-        <h1 className="page-title">用户管理</h1>
-        <Can permission="sys.user.create">
-          <button type="button" className="btn-primary" onClick={openCreate}>新建用户</button>
-        </Can>
-      </div>
+      <PageHeader
+        eyebrow="系统管理"
+        title="用户管理"
+        description="维护账号资料、角色分配与登录状态。"
+        actions={
+          <Can permission="sys.user.create">
+            <button type="button" className="btn-primary" onClick={openCreate}>新建用户</button>
+          </Can>
+        }
+      />
 
       <div className="toolbar">
-        <input
-          placeholder="搜索用户名 / 昵称"
-          value={keywordInput}
-          onChange={(e) => setKeywordInput(e.target.value)}
-        />
-        <select
-          value={String(statusFilter)}
-          onChange={(e) => {
-            const value = e.target.value
-            setStatusFilter(value === '' ? '' : (Number(value) as 0 | 1))
-            setPage(1)
-          }}
-        >
-          <option value="">全部状态</option>
-          <option value="1">启用</option>
-          <option value="0">禁用</option>
-        </select>
-        <button type="button" onClick={() => void load()}>刷新</button>
+        <div className="filter-field filter-field--grow">
+          <span>关键词</span>
+          <input
+            placeholder="搜索用户名 / 昵称"
+            value={keywordInput}
+            onChange={(e) => setKeywordInput(e.target.value)}
+          />
+        </div>
+        <label className="filter-field">
+          <span>账号状态</span>
+          <select
+            value={String(statusFilter)}
+            onChange={(e) => {
+              const value = e.target.value
+              setStatusFilter(value === '' ? '' : (Number(value) as 0 | 1))
+              setPage(1)
+            }}
+          >
+            <option value="">全部状态</option>
+            <option value="1">启用</option>
+            <option value="0">禁用</option>
+          </select>
+        </label>
+        <button type="button" className="btn btn-secondary" onClick={() => void load()}>刷新</button>
       </div>
 
       {notice !== '' && <p className="form-success" role="status">{notice}</p>}
@@ -303,43 +315,51 @@ export default function SystemUsersPage() {
       {loading ? <Loading text="正在加载用户…" /> : null}
 
       {!loading && list.length === 0 && error === '' ? (
-        <p className="empty-state">暂无用户</p>
+        <div className="surface empty-panel"><p>暂无用户</p><span>调整筛选条件或创建第一个用户。</span></div>
       ) : (
-        <table className="data-table">
-          <thead>
-            <tr><th>用户名</th><th>昵称</th><th>状态</th><th>强制改密</th><th>角色数</th><th>操作</th></tr>
-          </thead>
-          <tbody>
-            {list.map((user) => (
-              <tr key={user.id}>
-                <td><code>{user.username}</code></td>
-                <td>{user.nickname || '—'}</td>
-                <td>{user.status === 1 ? '启用' : '禁用'}</td>
-                <td>{user.must_change_password ? '是' : '—'}</td>
-                <td>{user.role_count}</td>
-                <td className="row-actions">
-                  <button type="button" onClick={() => void openDetail(user)}>详情</button>
-                  <Can permission="sys.user.update">
-                    <button type="button" onClick={() => openEdit(user)}>编辑</button>
-                  </Can>
-                  <Can permission="sys.user.assign_role">
-                    <button type="button" onClick={() => void openRoles(user)}>分配角色</button>
-                  </Can>
-                  <Can permission="sys.user.reset_password">
-                    {currentUser?.id !== user.id && (
-                      <button type="button" onClick={() => openReset(user)}>重置密码</button>
-                    )}
-                  </Can>
-                  <Can permission="sys.user.disable">
-                    <button type="button" onClick={() => askStatus(user)}>
-                      {user.status === 1 ? '禁用' : '启用'}
-                    </button>
-                  </Can>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-card">
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr><th>用户名</th><th>昵称</th><th>状态</th><th>强制改密</th><th>角色数</th><th>操作</th></tr>
+              </thead>
+              <tbody>
+                {list.map((user) => (
+                  <tr key={user.id}>
+                    <td><code>{user.username}</code></td>
+                    <td>{user.nickname || '—'}</td>
+                    <td>
+                      <StatusBadge tone={user.status === 1 ? 'success' : 'danger'}>
+                        {user.status === 1 ? '启用' : '禁用'}
+                      </StatusBadge>
+                    </td>
+                    <td>{user.must_change_password ? <StatusBadge tone="warning">待改密</StatusBadge> : '—'}</td>
+                    <td>{user.role_count}</td>
+                    <td className="row-actions">
+                      <button type="button" onClick={() => void openDetail(user)}>详情</button>
+                      <Can permission="sys.user.update">
+                        <button type="button" onClick={() => openEdit(user)}>编辑</button>
+                      </Can>
+                      <Can permission="sys.user.assign_role">
+                        <button type="button" onClick={() => void openRoles(user)}>分配角色</button>
+                      </Can>
+                      <Can permission="sys.user.reset_password">
+                        {currentUser?.id !== user.id && (
+                          <button type="button" onClick={() => openReset(user)}>重置密码</button>
+                        )}
+                      </Can>
+                      <Can permission="sys.user.disable">
+                        <button type="button" onClick={() => askStatus(user)}>
+                          {user.status === 1 ? '禁用' : '启用'}
+                        </button>
+                      </Can>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       <div className="pager">
