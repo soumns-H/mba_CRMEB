@@ -4,7 +4,7 @@
 
 | 项 | 值 |
 |---|---|
-| 基线 | `ff17ead`（V1.0.0 UI/UX 改版） |
+| 基线 | `f14717d`（V1.0.0 UI/UX 改版） |
 | 技术栈 | React 19.3、TypeScript 5.9、Vite 8.4、React Router 8、lucide-react、Vitest、Playwright |
 | 后端 | `http://127.0.0.1:8000` |
 | 项目状态 | [docs/project-status.md](../docs/project-status.md) |
@@ -48,9 +48,8 @@ e2e/                     Playwright Chromium
 | 页面 | 状态 |
 |---|---|
 | 登录 / 强制改密 | 已实现 |
-| 用户管理 | 已实现（列表、新建抽屉、编辑、角色分配、重置密码、启停、详情） |
-| 角色管理 | 已实现（列表、编辑、权限/菜单绑定、状态） |
-| 权限清单 | 已实现 |
+| 用户管理 | 已实现（列表、新建对话框、编辑、角色分配、重置密码、启停、详情） |
+| 权限与角色 | 已实现（角色列表 + 权限目录/菜单绑定主从布局，合并原权限清单） |
 | 菜单管理 | 已实现（树表、创建目录/菜单、编辑、启停、删除） |
 | 审计日志 | 已实现（只读查询、过滤、分页、meta 展开） |
 | Session 管理 | 已实现（跨用户查询、状态筛选、强制下线） |
@@ -67,7 +66,7 @@ node .\node_modules\@playwright\test\cli.js test
 node .\node_modules\@playwright\test\cli.js test users.spec.ts
 ```
 
-当前记录（`ff17ead`）：Vitest **25 文件 / 156 tests**；完整 Playwright **38/38**；TypeScript / ESLint / Build 通过。历史 S4-0 全量 Playwright 为 **28/33**，已完成本轮完整重跑。
+当前记录（`f14717d`）：Vitest **25 文件 / 157 tests**；完整 Playwright **38/38**；TypeScript / ESLint / Build 通过。历史 S4-0 全量 Playwright 为 **28/33**，已完成本轮完整重跑。
 
 ## 6. 约定
 

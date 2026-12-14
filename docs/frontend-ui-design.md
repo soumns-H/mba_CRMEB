@@ -9,6 +9,7 @@
 | 表单弹窗提交 | `d2d771d` |
 | 原型对齐提交 | `c5161b2` |
 | 全量弹窗/原型样式 | `ff17ead` |
+| 权限与角色合并 | `f14717d` |
 | 改版范围 | 仅前端视觉、布局、交互与设计系统；不改 API/认证/权限/业务规则 |
 | 验收尺寸 | 1440×900；1366×768；1024×768 |
 | 系统入口对齐 | `5d4c669` |
@@ -77,7 +78,7 @@
 - 错误、成功与提交中状态统一样式；
 - ≤1024px 隐藏品牌侧栏，只保留表单。
 
-### 用户 / 角色 / 菜单
+### 用户 / 权限与角色 / 菜单
 
 - 独立 PageHeader、筛选卡片、表格卡片；
 - 状态使用带文字的 StatusBadge；
@@ -85,11 +86,15 @@
 - 删除、启停、分配角色等原有按钮与权限不变；
 - 行为与 E2E 选择器保持兼容。
 
-### 权限清单
+### 权限与角色（合并页）
 
-- 从 fieldset 长列表改为模块分组卡片；
-- 显示模块、数量、权限 code、名称与废弃标识；
-- 只读，不新增权限编辑。
+- 对齐原型采用左右主从布局：左侧角色列表，右侧角色工作区；
+- 左侧保留搜索、状态筛选和分页，选择角色后右侧加载权限与菜单绑定；
+- 权限按模块分组，支持权限 code/名称搜索与“显示已废弃”；
+- 有 `sys.role.bind_permission` 时可勾选并保存；只有 `sys.permission.read` 时展示只读权限目录；
+- 菜单绑定继续保留，保存后触发认证状态刷新；
+- 原独立“权限清单”页与菜单入口已合并，旧 `/system/permissions` 地址重定向到 `/system/roles`；
+- 角色列表导航标题统一为“权限与角色”。
 
 ### 审计日志
 
@@ -151,7 +156,6 @@
 - `docs/evidence/ui/after/users.png`
 - `docs/evidence/ui/after/roles.png`
 - `docs/evidence/ui/after/menus.png`
-- `docs/evidence/ui/after/permissions.png`
 - `docs/evidence/ui/after/audit.png`
 - `docs/evidence/ui/after/sessions.png`
 - `docs/evidence/ui/after/role-detail.png`
@@ -167,7 +171,7 @@
 
 | 项 | 结果 |
 |---|---|
-| Vitest | 25 files / 156 tests 通过 |
+| Vitest | 25 files / 157 tests 通过 |
 | TypeScript | 通过 |
 | ESLint | 0 errors / 0 warnings |
 | Build | 通过 |

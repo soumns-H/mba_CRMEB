@@ -5,8 +5,8 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-14 |
-| 当前基线 | **`ff17ead`**（V1.0.0 UI/UX 改版） |
-| 基线历史 | 全量弹窗/原型样式 `ff17ead`；原型对齐 `c5161b2`；表单弹窗 `d2d771d`；表格模板 `8dc24cc`；紧凑页头 `5944f6b`、系统入口 `5d4c669`；UI 改版 `14f2cbf`；V1.0 功能基线 `07d9a59` |
+| 当前基线 | **`f14717d`**（V1.0.0 UI/UX 改版） |
+| 基线历史 | 权限与角色合并 `f14717d`；全量弹窗/原型样式 `ff17ead`；原型对齐 `c5161b2`；表单弹窗 `d2d771d`；表格模板 `8dc24cc`；紧凑页头 `5944f6b`、系统入口 `5d4c669`；UI 改版 `14f2cbf`；V1.0 功能基线 `07d9a59` |
 | 当前状态 | **V1.0.0 验收通过；企业后台 UI/UX 改版完成** |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
@@ -54,8 +54,7 @@ npm run dev          # http://127.0.0.1:5173
 | 强制改密闭环 | 已实现 | `ChangePasswordPage` |
 | 基础布局、动态导航 | 已实现/已关闭（三级导航 S1-b 已修复，P1-01 已关闭） | `BasicLayout`、`routeRegistry` |
 | 用户管理 | 已实现/已关闭 | `pages/system/SystemUsersPage.tsx` |
-| 角色管理 | 已实现/已关闭 | `pages/system/SystemRolesPage.tsx` |
-| 权限清单 | 已实现 | `pages/system/SystemPermissionsPage.tsx` |
+| 权限与角色 | 已实现（角色管理 + 权限目录合并，主从布局） | `pages/system/SystemRolesPage.tsx` |
 | 菜单管理 | 已实现（S3-a：树表、创建、编辑、启停、删除） | `pages/system/SystemMenusPage.tsx` |
 | 审计日志查询 | 已实现（S3-b：只读页面、过滤、分页） | `pages/system/SystemAuditPage.tsx` |
 | Session 管理 | 已实现（S3-c：跨用户查询、状态筛选、强制下线） | `pages/system/SystemSessionsPage.tsx` |
@@ -140,8 +139,9 @@ npm run dev          # http://127.0.0.1:5173
 | 表格模板 | `8dc24cc`（筛选折叠、右侧固定操作列、状态圆点、批量条、空状态引导） |
 | 表单弹窗 | `d2d771d`（新增/编辑/分配角色统一 dialog；`c5161b2` 后全部详情也改为 dialog，不再使用抽屉） |
 | 原型对齐 | `c5161b2`（深色 SaaS 侧栏、品牌区、蓝色导航高亮、全局主题色与顶栏结构）；`ff17ead` 完成全量详情/表单弹窗与原型表格样式 |
+| 权限与角色合并 | 角色管理与权限清单合并为 `权限与角色`，左侧角色列表 + 右侧权限/菜单工作区；旧地址重定向 |
 | 范围 | 设计变量、全局布局、工作台、登录/改密、全部管理页面、共享组件与响应式 |
 | 说明 | [frontend-ui-design.md](frontend-ui-design.md) |
 | 截图 | `docs/evidence/ui/before/`、`docs/evidence/ui/after/` |
-| 回归 | Vitest 25/156；TS/Lint/Build 通过；完整 Playwright 38/38 |
+| 回归 | Vitest 25/157；TS/Lint/Build 通过；完整 Playwright 38/38 |
 | 边界 | 未修改后端、API、认证、RBAC、数据库或业务规则 |

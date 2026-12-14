@@ -4,7 +4,7 @@
 
 | 项 | 值 |
 |---|---|
-| 当前基线 | `ff17ead`（V1.0.0 UI/UX 改版） |
+| 当前基线 | `f14717d`（V1.0.0 UI/UX 改版） |
 | 当前状态 | **V1.0.0 验收通过；企业后台 UI/UX 改版完成** |
 | 项目状态 | [docs/project-status.md](docs/project-status.md)（唯一当前进度入口） |
 | 发布验收 | [docs/v1.0-release-acceptance.md](docs/v1.0-release-acceptance.md) |
@@ -23,7 +23,7 @@
 - 工程基础：统一响应、异常、错误码、Request ID、访问日志、健康检查；
 - 身份认证：JWT、Refresh 轮换、Session、改密、管理员重置、密钥 Registry、审计、熔断恢复；
 - 授权：RBAC0、多角色权限并集、超管规则、路由访问声明、菜单导航过滤；
-- 系统管理：用户、角色、权限清单、菜单、审计查询、Session 管理；
+- 系统管理：用户、权限与角色、菜单、审计查询、Session 管理；
 - 管理后台：登录、强制改密、统一请求与认证状态、动态导航、页面/按钮权限；
 - 交付基础：迁移、Seeder、初始化、测试与发布验收。
 
@@ -78,9 +78,9 @@ Playwright 需要真实后端与已 seed 的 `ms_test`。
 | 测试 | 结果 | 对应基线 |
 |---|---|---|
 | 后端 PHPUnit | 218 tests / 1038 assertions 通过 | `07d9a59`（后端未改） |
-| 前端 Vitest | 25 files / 156 tests 通过 | `ff17ead` |
-| TypeScript / ESLint / Build | 通过 / 0 errors 0 warnings / ✓ | `ff17ead` |
-| **完整 Playwright** | **38 / 38 通过** | `ff17ead` |
+| 前端 Vitest | 25 files / 157 tests 通过 | `f14717d` |
+| TypeScript / ESLint / Build | 通过 / 0 errors 0 warnings / ✓ | `f14717d` |
+| **完整 Playwright** | **38 / 38 通过** | `f14717d` |
 | S4-0 历史全量 Playwright | 28 passed / 5 failed（历史） | `857597b` |
 
 **完整 Playwright 已在发布验收中重新执行并 38/38 通过；S4-0 的 28/33 仅作为历史记录保留。**
