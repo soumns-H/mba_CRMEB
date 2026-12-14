@@ -2,7 +2,7 @@
 
 批次 1 产物：11 个迁移 + 7 个 Seeder + 只读校验脚本。
 
-> 实施状态：DDL 与 Seeder 已实施并验收（批次 1）；当前 Seeder 仍存在并发重试与 `parent_id` 覆盖问题，见 [project-status.md §5](../docs/project-status.md)。
+> 实施状态：DDL 与 Seeder 已实施并验收；Seeder 整批事务、1062/1213 重试与 `parent_id` 保留均已完成（S1-c / S2-c）。当前状态以 [project-status.md](../../docs/project-status.md) 为准。
 
 ## 命令
 
@@ -55,10 +55,10 @@ database/
 
 - 幂等：按唯一键/路径 **SELECT → 判断 → INSERT / UPDATE / 跳过**；**已弃用 `ON DUPLICATE KEY UPDATE`**，也禁用 `INSERT IGNORE`。
 - 系统定义字段（如 `component`、`permission_code`）按规则同步；运营配置（`name/icon/sort/visible/status`、管理员密码/状态）不覆盖。
-- **当前偏差**：`SysMenuSeeder` 仍会覆盖 `parent_id`，与 T03 D21 冲突，待阶段 B 修复。
+- `SysMenuSeeder` 只校正系统字段，**保留运营维护的 `parent_id`**（T03 D21，S1-c 已关闭）。
 - `super_admin` 唯一性与启用状态会校验；不匹配直接报错，不自动修复。
 - 管理员密码来自 `SEED_ADMIN_PASSWORD`（`.env`，不入库、不打印）；已存在时不动。
-- 每个 Seeder 自开事务，失败整体回滚；**1062/1213 重试协调尚未实现**（T03 D24/D26，待阶段 B），当前异常直接失败。
+- `seed:bootstrap` 由 `SeederBatchRunner` 管理：7 个 Seeder 共用一个顶层事务，整批成功才提交；1062/1213 整批重试一次，1205 与其他错误不重试；输出在提交后写，失败不回滚已提交数据（S2-c 已关闭）。
 
 ## 证据
 

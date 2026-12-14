@@ -4,10 +4,11 @@
 
 | 项 | 值 |
 |---|---|
-| 基线 | `0a6383e` |
-| 技术栈 | React 19、TypeScript、Vite 8、React Router 8、Vitest、Playwright |
+| 基线 | `32aca63`（S4-1c 关闭） |
+| 技术栈 | React 19.3、TypeScript 5.9、Vite 8.4、React Router 8、Vitest、Playwright |
 | 后端 | `http://127.0.0.1:8000` |
 | 项目状态 | [docs/project-status.md](../docs/project-status.md) |
+| 发布验收 | [docs/v1.0-release-acceptance.md](../docs/v1.0-release-acceptance.md) |
 
 ## 1. 启动
 
@@ -25,8 +26,8 @@ npm run dev          # http://127.0.0.1:5173
 src/
 ├── app/                 App、路由注册、BasicLayout、RequireAuth、RequirePermission
 ├── pages/               Login / ChangePassword / Home / system/*
-├── shared/api/          authorizedClient、auth、roles、users
-├── shared/auth/         tokenStore、sessionRuntime、authContext、Can
+├── shared/api/          authorizedClient、auth、roles、users、menus、audit、sessions
+├── shared/auth/         tokenStore、sessionRuntime、authContext、Can、refreshAfterWrite
 ├── shared/ui/           Loading、PlaceholderPage 等
 └── styles/              global.css
 tests/                   Vitest（API、认证、权限、表单）
@@ -65,7 +66,7 @@ node .\node_modules\@playwright\test\cli.js test
 node .\node_modules\@playwright\test\cli.js test users.spec.ts
 ```
 
-当前记录：Vitest 20 文件 / 115 tests；用户管理 E2E 6/6。
+当前记录（`32aca63`）：Vitest **25 文件 / 156 tests**；S4-1b Playwright 3/3；S4-1c Playwright 2/2；TypeScript / ESLint / Build 通过。历史 S4-0 全量 Playwright 为 **28/33**，未重跑。
 
 ## 6. 约定
 

@@ -1,23 +1,91 @@
-# management-system · 通用管理系统基座 V1.0
+# 通用管理系统基座 V1.0
 
-前后端分离 + 模块化单体 + 单组织单实例的管理系统基座。
+前后端分离、模块化单体、单组织单实例的通用后台管理系统基座。
 
 | 项 | 值 |
 |---|---|
-| 当前基线 | `0a6383e`（2026-12-13） |
-| 当前阶段 | T01、批次 1–4、T06-1、T06-2、T06-3-BE 已关闭；T06-3-FE 暂停 |
-| 项目状态 | 见 [docs/project-status.md](docs/project-status.md)（唯一进度入口） |
-| 后端 | ThinkPHP 8.1（`topthink/framework` ^8.0，Composer 锁版本） |
-| 前端 | React 19 + TypeScript 5.9 + Vite 8 + React Router 8 |
+| 当前基线 | `32aca63`（S4-1c 关闭） |
+| 当前状态 | **V1.0 功能范围已冻结；最终发布验收待启动** |
+| 项目状态 | [docs/project-status.md](docs/project-status.md)（唯一当前进度入口） |
+| 发布验收 | [docs/v1.0-release-acceptance.md](docs/v1.0-release-acceptance.md) |
+| 后端 | PHP 8.4（测试套件要求 ≥8.4.1）+ ThinkPHP 8.1.4 |
+| 前端 | React 19.3 + TypeScript 5.9 + Vite 8.4 + React Router 8 |
 | 数据库 | MySQL 8（`management_system`，utf8mb4） |
 | 缓存 | Redis（`predis/predis`） |
-| 认证 | JWT RS256 + Refresh 轮换 + Session（T04 已实施） |
 
-> 历史冻结设计 T02/T03/T04 只描述设计；**实施状态以 `docs/project-status.md` 为准**。
+> T02/T03/T04 是冻结设计依据，历史验收报告保留原始数字与结论。**当前实施状态只以 [project-status.md](docs/project-status.md) 为准。**
 
----
+## 1. V1.0 交付范围
 
-## 1. 仓库与分支
+已实现并冻结：
+
+- 工程基础：统一响应、异常、错误码、Request ID、访问日志、健康检查；
+- 身份认证：JWT、Refresh 轮换、Session、改密、管理员重置、密钥 Registry、审计、熔断恢复；
+- 授权：RBAC0、多角色权限并集、超管规则、路由访问声明、菜单导航过滤；
+- 系统管理：用户、角色、权限清单、菜单、审计查询、Session 管理；
+- 管理后台：登录、强制改密、统一请求与认证状态、动态导航、页面/按钮权限；
+- 交付基础：迁移、Seeder、初始化、测试与发布验收。
+
+V1.0 **不做**：插件市场/运行时启停、多租户/多组织、部门、RBAC 继承、ABAC/数据范围、工作流/低代码、CRM/订单等业务模块、微服务/事件总线、为未来业务预置抽象层或表。
+
+## 2. 启动
+
+```powershell
+# 后端
+cd backend
+composer install
+Copy-Item .example.env .env   # 修改 DB_* / REDIS_*
+php think run --host 127.0.0.1 --port 8000
+
+# 前端（另开终端）
+cd frontend
+npm install
+npm run dev                  # http://127.0.0.1:5173
+```
+
+健康检查：`GET /api/ping`、`GET /api/health`。
+
+初始化：
+
+```powershell
+cd backend
+php think migrate:run
+php think seed:bootstrap
+```
+
+安装/备份/恢复的最终说明见发布验收文档。
+
+## 3. 验证
+
+```powershell
+# 后端（先切 ms_test / Redis 15）
+cd backend
+php vendor/bin/phpunit --no-coverage
+
+# 前端
+cd ..\frontend
+npm run test
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+Playwright 需要真实后端与已 seed 的 `ms_test`。
+
+### 最近实际证据
+
+| 测试 | 结果 | 对应基线 |
+|---|---|---|
+| 后端 PHPUnit | 218 tests / 1038 assertions 通过 | `32aca63` |
+| 前端 Vitest | 25 files / 156 tests 通过 | `32aca63` |
+| TypeScript / ESLint / Build | 通过 / 0 errors 0 warnings / ✓ | `32aca63` |
+| S4-1b Playwright | 3/3 | `32aca63` |
+| S4-1c Playwright | 2/2 | `32aca63` |
+| S4-0 全量 Playwright | **28 passed / 5 failed（历史）** | `857597b` |
+
+**全量 Playwright 自 S4-0 后未重跑，不得把 28/33 写成全量通过。**
+
+## 4. 仓库与分支
 
 | 远端 | 地址 |
 |---|---|
@@ -26,145 +94,43 @@
 
 | 分支 | 用途 |
 |---|---|
-| `master`（GitHub 为 `main`） | 开发主线 |
+| `master`（GitHub `main`） | 开发主线 |
 | `review/t04-rc6` | 与主线保持同一提交的评审快照 |
 
-**无 CI**：构建与测试目前本地执行（见 §4）。任何修改都必须提交并四路推送。
+当前没有 CI；构建与测试为本地执行。分支保护与 CI 属于发布治理待办，不阻塞业务代码。
 
----
+## 5. 文档入口
 
-## 2. 目录结构
+| 文件 | 职责 |
+|---|---|
+| [project-status.md](docs/project-status.md) | 唯一当前进度、冻结范围与缺陷清单 |
+| [v1.0-release-acceptance.md](docs/v1.0-release-acceptance.md) | V1.0 固定验收清单、结果与发布结论 |
+| [api-contract.md](docs/api-contract.md) | 统一 API 契约 |
+| `t02-*` / `t03-*` / `t04-*` | 冻结设计依据（历史决策） |
+| `batch*-acceptance-report.md`、`t06-*-acceptance-report.md` | 历史验收记录 |
+| [repository-audit-remediation-plan.md](docs/repository-audit-remediation-plan.md) | **历史整改方案**，不再作为当前任务清单 |
+| [t06-3-menu-management-design.md](docs/t06-3-menu-management-design.md) | **历史设计基线**，菜单页面已实现 |
+| [v1.0-complete-project-roadmap.md](docs/v1.0-complete-project-roadmap.md) | **历史路线图**，阶段划分已执行完毕 |
+
+## 6. 目录结构
 
 ```text
 management-system/
-├── backend/                 ThinkPHP 8 单应用
-│   ├── app/
-│   │   ├── auth/            认证、JWT、Session、RBAC、审计
-│   │   ├── system/          用户、角色、菜单管理
-│   │   ├── support/         统一响应 / 异常 / 错误码
-│   │   └── middleware/      请求追踪
-│   ├── config/              permissions.php、menu_components.php 等
-│   ├── database/            11 个迁移 + 7 个 Seeder + 校验脚本
-│   ├── route/               app.php、auth.php、system.php
-│   └── tests/               Integration / Support Worker / HTTP Smoke
-├── frontend/                React 19 + Vite
-│   ├── src/
-│   │   ├── app/             路由注册、导航构建、RequireAuth/Permission
-│   │   ├── pages/           登录 / 改密 / 用户 / 角色 / 权限 / 菜单占位
-│   │   ├── shared/api/      authorizedClient、业务 API
-│   │   ├── shared/auth/     tokenStore、sessionRuntime
-│   │   └── shared/ui/       通用组件与样式
-│   ├── tests/               Vitest
-│   └── e2e/                 Playwright Chromium
-└── docs/                    设计、验收、状态、整改方案
+├── backend/        ThinkPHP 8：app/auth、app/system、app/support、database、tests
+├── frontend/       React 19：src/app、pages、shared/api、shared/auth、tests、e2e
+└── docs/           当前状态、发布验收、冻结设计与历史记录
 ```
 
----
+## 7. 冻结与变更规则
 
-## 3. 启动
+已关闭模块（T01、Batch1–4、T06-1/2/3、S1–S3、S4-0、S4-1a/b/c）进入冻结区。
 
-```powershell
-# 后端
-cd backend
-composer install
-php think run --host 127.0.0.1 --port 8000
+只有以下证据可以重开：
 
-# 前端（另开终端）
-cd frontend
-npm install
-npm run dev          # http://127.0.0.1:5173
-```
+1. 可复现功能错误；
+2. 安全漏洞或权限绕过；
+3. 数据一致性/事务/并发问题；
+4. 与冻结接口或数据库契约实际冲突；
+5. 现有测试证明原通过行为失败。
 
-环境变量：复制 `backend/.example.env` 为 `backend/.env`，按本机修改 `DB_*` / `REDIS_*`；`.env` 不提交。
-测试使用独立库 `ms_test` + Redis DB 15；测试前切换、测试后恢复，禁止 `FLUSHDB`。
-
----
-
-## 4. 验证
-
-```powershell
-# 后端
-curl http://127.0.0.1:8000/api/ping
-curl http://127.0.0.1:8000/api/health
-cd backend
-php vendor/bin/phpunit --no-coverage
-
-# 前端
-cd ..\frontend
-npm run lint
-node .\node_modules\vitest\vitest.mjs run
-npm run build
-```
-
-最近一次本地记录（基线 `0a6383e`）：后端 **153 tests / 694 assertions**；前端 **115 tests**；用户管理 E2E **6/6**。历史数字不改写，详见状态文件与验收报告。
-
----
-
-## 5. 文档
-
-| 文档 | 内容 |
-|---|---|
-| [project-status.md](docs/project-status.md) | 项目进度唯一入口 |
-| [repository-audit-remediation-plan.md](docs/repository-audit-remediation-plan.md) | 审计缺陷整改方案（未实施） |
-| [api-contract.md](docs/api-contract.md) | T01 统一 API 契约 |
-| [t02-authz-semantic-contract.md](docs/t02-authz-semantic-contract.md) | 授权语义（冻结） |
-| [t03-schema-design.md](docs/t03-schema-design.md) | 数据库设计（冻结，已实施） |
-| [t04-auth-core-design.md](docs/t04-auth-core-design.md) | 认证核心设计（冻结，已实施） |
-| [t06-2-be-acceptance-report.md](docs/t06-2-be-acceptance-report.md) | 用户管理后端验收 |
-| [t06-3-be-acceptance-report.md](docs/t06-3-be-acceptance-report.md) | 菜单管理后端验收 |
-| [t06-3-menu-management-design.md](docs/t06-3-menu-management-design.md) | 菜单管理设计（BE 关闭 / FE 未开始） |
-
----
-
-## 6. 路线图
-
-| 阶段 | 内容 | 状态 |
-|---|---|---|
-| T01 | 工程骨架 | 关闭 |
-| 批次 1–4 | 数据库、认证、RBAC、前端认证 | 关闭 |
-| T06-1 | 角色管理 | 关闭 |
-| T06-2 | 用户管理 | 关闭 |
-| T06-3-BE | 菜单管理后端 | 关闭（`0a6383e`） |
-| A | 状态同步与整改设计 | 本文件所在阶段 |
-| B | 跨层/认证一致性修复 | 待授权 |
-| T06-3-FE | 菜单管理前端 | 暂停 |
-| T06-4 | 审计日志前端 | 未开始 |
-| T06-5 | 管理员 Session 管理 | 未开始 |
-| T07 | V1.0 集成与部署交付 | 未开始 |
-
----
-
-## 7. 已知问题
-
-当前审计确认的 P1/P2：三级导航、Seeder 覆盖 `parent_id`、Session 空闲语义与 `end_reason`、登录审计失败 401、Seeder 并发重试、数字边界。完整清单见 [project-status.md §5](docs/project-status.md) 与整改方案。
-
----
-
-## 8. 约定
-
-- 统一 envelope：`{code, message, data, request_id}`；`data` 只能是对象或 `null`。
-- 请求 ID 在请求头、响应头、日志一致。
-- 业务错误码与 HTTP 状态分离；不泄露内部异常。
-- 前端统一处理超时、取消、网络错误、响应格式错误。
-- 日志写入失败不得破坏正常业务响应。
-
----
-
-## 9. 提交与推送规范
-
-**任何修改都必须提交并推送到两个远端，四个 ref 指向同一提交。**
-
-| 项 | 规则 |
-|---|---|
-| 远端 | `gitee`（master）+ `github`（main）双推 |
-| 分支同步 | `review/t04-rc6` 快进到同一提交 |
-| 提交粒度 | 一个批次 / 一个完整改动一个提交 |
-| 提交信息 | `type(scope): summary` |
-| 提交前 | 工作区干净，不提交 `.env`、`vendor/`、`node_modules/`、`runtime/`、明文密钥 |
-
-```powershell
-git push gitee master
-git push gitee master:review/t04-rc6
-git push github master:main
-git push github master:review/t04-rc6
-```
+“代码不够优雅”“提前为插件预留”“想再抽象一次”“历史文档还有待办描述”不构成重开理由。此类事项进入技术债，不阻断 V1.0。
