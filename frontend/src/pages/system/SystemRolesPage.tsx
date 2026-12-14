@@ -401,26 +401,28 @@ export default function SystemRolesPage() {
       </div>
 
       {formMode !== null && (
-        <div className="panel">
-          <h2>{formMode === 'create' ? '新建角色' : '编辑角色'}</h2>
-          {formError !== '' && <p className="form-error" role="alert">{formError}</p>}
-          <label className="form-field">
-            <span>code</span>
-            <input value={form.code} disabled={formMode === 'edit'} onChange={(e) => setForm({ ...form, code: e.target.value })} />
-          </label>
-          <label className="form-field">
-            <span>名称</span>
-            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </label>
-          <label className="form-field">
-            <span>备注</span>
-            <input value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
-          </label>
-          <div className="row-actions">
-            <button type="button" className="btn-primary" disabled={submitting} onClick={() => void submitForm()}>
-              {submitting ? '提交中…' : '保存'}
-            </button>
-            <button type="button" onClick={() => setFormMode(null)}>取消</button>
+        <div className="dialog-mask" onClick={() => { if (!submitting) setFormMode(null) }}>
+          <div className="dialog dialog--form" onClick={(e) => e.stopPropagation()}>
+            <h2>{formMode === 'create' ? '新建角色' : '编辑角色'}</h2>
+            {formError !== '' && <p className="form-error" role="alert">{formError}</p>}
+            <label className="form-field">
+              <span>code</span>
+              <input value={form.code} disabled={formMode === 'edit'} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+            </label>
+            <label className="form-field">
+              <span>名称</span>
+              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </label>
+            <label className="form-field">
+              <span>备注</span>
+              <input value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
+            </label>
+            <div className="row-actions">
+              <button type="button" className="btn-primary" disabled={submitting} onClick={() => void submitForm()}>
+                {submitting ? '提交中…' : '保存'}
+              </button>
+              <button type="button" onClick={() => setFormMode(null)}>取消</button>
+            </div>
           </div>
         </div>
       )}

@@ -76,8 +76,8 @@ async function setTargetRoles(page: Page, codes: string[]) {
   }
   await page.getByRole('button', { name: '保存角色' }).click()
   await expect(page.locator('.form-success')).toContainText('角色分配已保存')
-  await page.locator('.drawer').getByRole('button', { name: '取消' }).click()
-  await expect(page.locator('.drawer')).toHaveCount(0)
+  await page.locator('.dialog').getByRole('button', { name: '取消' }).click()
+  await expect(page.locator('.dialog')).toHaveCount(0)
 }
 
 async function restoreViaApi(request: APIRequestContext): Promise<void> {

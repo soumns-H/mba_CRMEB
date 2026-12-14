@@ -20,8 +20,8 @@ async function createUser(page: Page, username: string, nickname: string) {
   await page.getByRole('button', { name: '新建用户' }).click()
   await page.getByLabel('用户名 *').fill(username)
   await page.getByLabel('昵称').fill(nickname)
-  await page.locator('.drawer input[type="password"]').nth(0).fill('Abc12345')
-  await page.locator('.drawer input[type="password"]').nth(1).fill('Abc12345')
+  await page.locator('.dialog input[type="password"]').nth(0).fill('Abc12345')
+  await page.locator('.dialog input[type="password"]').nth(1).fill('Abc12345')
   await page.getByRole('button', { name: '创建用户' }).click()
   await expect(page.locator('.form-success')).toContainText('用户创建成功')
   await page.getByPlaceholder('搜索用户名 / 昵称').fill(username)
@@ -39,7 +39,7 @@ test('用户列表、搜索与创建（不分配角色）', async ({ page }) => 
   await expect(page.getByRole('heading', { name: '新建用户' })).toBeVisible()
   await page.getByLabel('用户名 *').fill(username)
   await page.getByLabel('昵称').fill('E2E 新建用户')
-  const passwords = page.locator('.drawer input[type="password"]')
+  const passwords = page.locator('.dialog input[type="password"]')
   await passwords.nth(0).fill('Abc12345')
   await passwords.nth(1).fill('Abc12345')
   await page.getByRole('button', { name: '创建用户' }).click()
@@ -53,10 +53,10 @@ test('用户列表、搜索与创建（不分配角色）', async ({ page }) => 
   // 重复用户名 → 409
   await page.getByRole('button', { name: '新建用户' }).click()
   await page.getByLabel('用户名 *').fill(username)
-  await page.locator('.drawer input[type="password"]').nth(0).fill('Abc12345')
-  await page.locator('.drawer input[type="password"]').nth(1).fill('Abc12345')
+  await page.locator('.dialog input[type="password"]').nth(0).fill('Abc12345')
+  await page.locator('.dialog input[type="password"]').nth(1).fill('Abc12345')
   await page.getByRole('button', { name: '创建用户' }).click()
-  await expect(page.locator('.drawer .form-error')).toContainText('已存在')
+  await expect(page.locator('.dialog .form-error')).toContainText('已存在')
 })
 
 test('编辑昵称、分配角色、启停与重置密码', async ({ page }) => {
@@ -84,8 +84,8 @@ test('编辑昵称、分配角色、启停与重置密码', async ({ page }) => 
   await option.check()
   await page.getByRole('button', { name: '保存角色' }).click()
   await expect(page.locator('.form-success')).toContainText('角色分配已保存')
-  await page.locator('.drawer').getByRole('button', { name: '取消' }).click()
-  await expect(page.locator('.drawer')).toHaveCount(0)
+  await page.locator('.dialog').getByRole('button', { name: '取消' }).click()
+  await expect(page.locator('.dialog')).toHaveCount(0)
 
   // 重置密码（6–12）
   await targetRow.getByRole('button', { name: '重置密码' }).click()

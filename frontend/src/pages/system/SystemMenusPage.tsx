@@ -356,8 +356,8 @@ export default function SystemMenusPage() {
       )}
 
       {drawerOpen && (
-        <div className="drawer-mask" onClick={() => { if (!saving) setDrawerOpen(false) }}>
-          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-mask" onClick={() => { if (!saving) setDrawerOpen(false) }}>
+          <div className="dialog dialog--form" onClick={(e) => e.stopPropagation()}>
             <h2>{editing === null ? '新建菜单' : '编辑菜单'}</h2>
             {formError !== '' && <p className="form-error" role="alert">{formError}</p>}
 
@@ -442,7 +442,7 @@ export default function SystemMenusPage() {
               </button>
               <button type="button" disabled={saving} onClick={() => setDrawerOpen(false)}>取消</button>
             </div>
-          </aside>
+          </div>
         </div>
       )}
 

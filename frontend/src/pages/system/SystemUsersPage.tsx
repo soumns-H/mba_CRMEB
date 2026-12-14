@@ -467,8 +467,8 @@ export default function SystemUsersPage() {
       )}
 
       {createOpen && (
-        <div className="drawer-mask" onClick={() => { if (!submitting) setCreateOpen(false) }}>
-          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-mask" onClick={() => { if (!submitting) setCreateOpen(false) }}>
+          <div className="dialog dialog--form" onClick={(e) => e.stopPropagation()}>
             <h2>新建用户</h2>
             {createError !== '' && <p className="form-error" role="alert">{createError}</p>}
             <label className="form-field">
@@ -495,7 +495,7 @@ export default function SystemUsersPage() {
               </button>
               <button type="button" disabled={submitting} onClick={() => setCreateOpen(false)}>取消</button>
             </div>
-          </aside>
+          </div>
         </div>
       )}
 
@@ -518,8 +518,8 @@ export default function SystemUsersPage() {
       )}
 
       {(roleUser !== null || roleLoading || roleError !== '') && (
-        <div className="drawer-mask" onClick={() => { if (!roleSaving && !roleLoading) { setRoleUser(null); setRoleError('') } }}>
-          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-mask" onClick={() => { if (!roleSaving && !roleLoading) { setRoleUser(null); setRoleError('') } }}>
+          <div className="dialog dialog--wide" onClick={(e) => e.stopPropagation()}>
             <h2>分配角色{roleUser ? ` · ${roleUser.nickname || roleUser.username}` : ''}</h2>
             {roleLoading && <Loading text="正在加载角色…" />}
             {roleError !== '' && <p className="form-error" role="alert">{roleError}</p>}
@@ -551,7 +551,7 @@ export default function SystemUsersPage() {
                 </div>
               </>
             )}
-          </aside>
+          </div>
         </div>
       )}
 

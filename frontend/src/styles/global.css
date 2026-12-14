@@ -559,6 +559,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   box-shadow: 0 22px 60px rgba(15, 23, 42, 0.22);
   animation: dialog-in 0.18s ease;
 }
+.dialog--form { width: 560px; max-height: 88vh; overflow-y: auto; }
+.dialog--wide { width: 620px; max-height: 88vh; overflow-y: auto; }
+.dialog .row-actions { margin-top: 18px; }
+.dialog .row-actions .btn-primary { height: 36px; padding: 0 16px; }
+.dialog .row-actions button:not([class*='btn']) {
+  height: 36px;
+  padding: 0 14px;
+  color: var(--text-secondary);
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-input);
+  cursor: pointer;
+}
 
 .form-field { display: flex; flex-direction: column; gap: 6px; max-width: none; margin-bottom: 15px; }
 .form-field > span { color: var(--text-secondary); font-size: 12px; font-weight: 600; }
