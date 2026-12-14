@@ -6,6 +6,7 @@
 | UI 实施提交 | `14f2cbf` |
 | 紧凑页头提交 | `5944f6b` |
 | 表格模板提交 | `8dc24cc` |
+| 表单弹窗提交 | `d2d771d` |
 | 改版范围 | 仅前端视觉、布局、交互与设计系统；不改 API/认证/权限/业务规则 |
 | 验收尺寸 | 1440×900；1366×768；1024×768 |
 | 系统入口对齐 | `5d4c669` |
@@ -106,6 +107,14 @@
 - 空状态使用轻量插画、说明与“去新建”引导；
 - 分页保持服务端结果，页面刷新与权限过滤行为不变。
 
+### 弹窗表单规范
+
+- 新增、编辑、分配角色等表单统一使用居中 `dialog`，不再使用抽屉；
+- 表单弹窗宽度 560px，角色分配 620px，最大高度 88vh，内部滚动；
+- 标题、字段、错误提示、保存/取消操作统一结构；
+- 用户详情、Session 详情仍使用右侧抽屉，区分“查看”和“编辑”；
+- 遮罩层支持点击关闭、保存中禁止误关闭，按钮与字段保留键盘与焦点样式。
+
 ## 6. 响应式
 
 | 宽度 | 行为 |
@@ -143,6 +152,9 @@
 - `docs/evidence/ui/after/users-1024.png`
 - `docs/evidence/ui/after/users-bulk.png`
 - `docs/evidence/ui/after/users-empty.png`
+- `docs/evidence/ui/after/users-dialog.png`
+- `docs/evidence/ui/after/roles-dialog.png`
+- `docs/evidence/ui/after/menus-dialog.png`
 
 ## 8. 回归结果
 

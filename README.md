@@ -4,7 +4,7 @@
 
 | 项 | 值 |
 |---|---|
-| 当前基线 | `8dc24cc`（V1.0.0 UI/UX 改版） |
+| 当前基线 | `d2d771d`（V1.0.0 UI/UX 改版） |
 | 当前状态 | **V1.0.0 验收通过；企业后台 UI/UX 改版完成** |
 | 项目状态 | [docs/project-status.md](docs/project-status.md)（唯一当前进度入口） |
 | 发布验收 | [docs/v1.0-release-acceptance.md](docs/v1.0-release-acceptance.md) |
@@ -78,9 +78,9 @@ Playwright 需要真实后端与已 seed 的 `ms_test`。
 | 测试 | 结果 | 对应基线 |
 |---|---|---|
 | 后端 PHPUnit | 218 tests / 1038 assertions 通过 | `07d9a59`（后端未改） |
-| 前端 Vitest | 25 files / 156 tests 通过 | `8dc24cc` |
-| TypeScript / ESLint / Build | 通过 / 0 errors 0 warnings / ✓ | `8dc24cc` |
-| **完整 Playwright** | **38 / 38 通过** | `8dc24cc` |
+| 前端 Vitest | 25 files / 156 tests 通过 | `d2d771d` |
+| TypeScript / ESLint / Build | 通过 / 0 errors 0 warnings / ✓ | `d2d771d` |
+| **完整 Playwright** | **38 / 38 通过** | `d2d771d` |
 | S4-0 历史全量 Playwright | 28 passed / 5 failed（历史） | `857597b` |
 
 **完整 Playwright 已在发布验收中重新执行并 38/38 通过；S4-0 的 28/33 仅作为历史记录保留。**
