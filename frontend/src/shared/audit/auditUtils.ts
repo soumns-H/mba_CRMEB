@@ -30,7 +30,9 @@ export function isoToLocalDisplay(iso: string): string {
 
 export function defaultLocalRange(now = new Date()): { from: string; to: string } {
   const from = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-  return { from: toLocalInput(from), to: toLocalInput(now) }
+  // datetime-local 精度为分钟；上取整到下一分钟，避免刚写入的审计记录被当前分钟截断
+  const to = new Date(now.getTime() + 60 * 1000)
+  return { from: toLocalInput(from), to: toLocalInput(to) }
 }
 
 export interface AuditQueryInput {

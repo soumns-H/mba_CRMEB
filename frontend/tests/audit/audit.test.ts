@@ -97,9 +97,9 @@ describe('audit time conversion', () => {
     expect(isoToLocalDisplay('bad')).toBe('bad')
   })
 
-  it('默认最近 7 天，重置值可用', () => {
+  it('默认最近 7 天，结束时间上取整到下一分钟', () => {
     const range = defaultLocalRange(new Date('2026-12-13T10:00:00'))
-    expect(range.to).toBe('2026-12-13T10:00')
+    expect(range.to).toBe('2026-12-13T10:01')
     expect(range.from).toBe('2026-12-06T10:00')
     expect(validateAuditQuery({ ...validInput, fromLocal: range.from, toLocal: range.to })).toBeNull()
   })
