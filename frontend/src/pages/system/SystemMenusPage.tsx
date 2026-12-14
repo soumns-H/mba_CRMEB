@@ -251,7 +251,6 @@ export default function SystemMenusPage() {
   return (
     <section className="page">
       <PageHeader
-        eyebrow="系统管理"
         title="菜单管理"
         description="配置导航层级、页面入口与显示状态。"
         actions={

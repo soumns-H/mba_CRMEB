@@ -273,7 +273,6 @@ export default function SystemUsersPage() {
   return (
     <section className="page">
       <PageHeader
-        eyebrow="系统管理"
         title="用户管理"
         description="维护账号资料、角色分配与登录状态。"
         actions={

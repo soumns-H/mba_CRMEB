@@ -109,7 +109,6 @@ export default function SystemSessionsPage() {
   return (
     <section className="page">
       <PageHeader
-        eyebrow="系统管理"
         title="Session 管理"
         description="查看账号登录会话、设备信息与安全状态。"
       />

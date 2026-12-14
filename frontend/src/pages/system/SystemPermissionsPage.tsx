@@ -46,7 +46,6 @@ export default function SystemPermissionsPage() {
   return (
     <section className="page">
       <PageHeader
-        eyebrow="系统管理"
         title="权限清单"
         description="权限码由后端 config/permissions.php 统一声明，本页只读。"
       />

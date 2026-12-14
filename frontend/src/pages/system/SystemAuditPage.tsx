@@ -107,7 +107,6 @@ export default function SystemAuditPage() {
   return (
     <section className="page">
       <PageHeader
-        eyebrow="系统管理"
         title="审计日志"
         description="查询认证、授权与管理操作的安全审计记录。"
       />

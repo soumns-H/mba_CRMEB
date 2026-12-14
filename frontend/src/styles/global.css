@@ -104,7 +104,7 @@ code {
   gap: 6px;
   min-width: 0;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 .app-breadcrumb a { color: var(--text-muted); text-decoration: none; }
 .app-breadcrumb a:hover { color: var(--primary); }
@@ -254,23 +254,29 @@ code {
 .app-content { width: 100%; max-width: 1560px; margin: 0 auto; }
 
 /* —— 页面与通用表面 —— */
-.page { display: flex; flex-direction: column; gap: 18px; }
-.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; min-height: 54px; }
-.page-head-copy { min-width: 0; }
-.page-head-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding-top: 8px; }
+.page { display: flex; flex-direction: column; gap: 16px; }
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 64px;
+}
+.page-head-copy { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+.page-head-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .page-eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   color: var(--primary);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
-.page-title { margin: 0; color: var(--text); font-size: 24px; line-height: 1.3; font-weight: 650; letter-spacing: -0.01em; }
-.page-desc { margin: 7px 0 0; color: var(--text-secondary); font-size: 13px; }
+.page-title { margin: 0; color: var(--text); font-size: 20px; line-height: 1.4; font-weight: 600; letter-spacing: -0.01em; }
+.page-desc { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
 .page-path { padding: 2px 6px; background: #eef2f7; border-radius: 4px; }
 .link { color: var(--primary); text-decoration: none; }
 .link:hover { text-decoration: underline; }
@@ -556,7 +562,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .role-menu-tree ul { list-style: none; margin: 0; padding-left: 20px; border-left: 1px dashed #dbe3ee; }
 
 /* —— 工作台 —— */
-.dashboard { display: flex; flex-direction: column; gap: 20px; }
+.dashboard { display: flex; flex-direction: column; gap: 18px; }
+.dashboard .page-title { font-size: 22px; }
 .dashboard-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
 .dashboard-hero-actions { display: flex; align-items: center; gap: 12px; padding-bottom: 4px; }
 .dashboard-date { color: var(--text-muted); font-size: 12px; }
@@ -743,9 +750,10 @@ details summary { color: var(--primary); cursor: pointer; font-size: 11px; }
   .app-account-text, .app-logout span { display: none; }
   .app-logout { width: 32px; padding: 0; justify-content: center; }
   .app-main { padding: 18px 14px 30px; }
-  .page-head { flex-direction: column; gap: 10px; }
+  .page-head { flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; }
+  .page-head-copy { flex-direction: column; align-items: flex-start; gap: 3px; }
   .page-head-actions { padding-top: 0; }
-  .page-title { font-size: 22px; }
+  .page-title { font-size: 20px; }
   .toolbar { align-items: stretch; }
   .filter-field, .filter-field--grow { flex: 1 1 100%; }
   .toolbar input, .toolbar select { width: 100%; }

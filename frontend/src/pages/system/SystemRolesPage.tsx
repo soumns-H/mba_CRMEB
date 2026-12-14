@@ -304,7 +304,6 @@ export default function SystemRolesPage() {
   return (
     <section className="page">
       <PageHeader
-        eyebrow="系统管理"
         title="角色管理"
         description="定义角色、权限边界与可见菜单。"
         actions={
