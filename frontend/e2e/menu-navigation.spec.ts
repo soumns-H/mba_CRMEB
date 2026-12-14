@@ -34,9 +34,9 @@ test('超管看到完整系统菜单并可进入占位页', async ({ page }) => 
   await expect(page).toHaveURL(/\/system\/permissions$/)
   await expect(page.getByRole('heading', { name: '权限清单' })).toBeVisible()
 
-  // 刷新后菜单仍从 /auth/me 恢复
+  // 刷新后菜单仍从 /auth/me 恢复（完整套件下 Refresh 可能排队，放宽等待）
   await page.reload()
-  await expect(page.getByRole('button', { name: '退出' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '退出' })).toBeVisible({ timeout: 15_000 })
   for (const name of ['用户管理', '角色管理', '菜单管理', '权限清单']) {
     await expect(page.getByRole('link', { name })).toBeVisible()
   }

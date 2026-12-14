@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 const FORCE = { username: 'e2e_force', password: 'E2e-Pass-2026!' }
-const NEW_PASSWORD = 'E2e-NewPass-2026!'
+const NEW_PASSWORD = 'E2eNew2026'
 
 test('强制改密：门禁、刷新保持、成功改密后重新登录', async ({ page }) => {
   await page.goto('/login')
