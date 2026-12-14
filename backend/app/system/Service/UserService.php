@@ -3,6 +3,7 @@
 namespace app\system\Service;
 
 use app\auth\Service\AuditWriter;
+use app\auth\Service\PasswordService;
 use app\system\Repository\UserRepository;
 use app\support\ApiException;
 use app\support\ErrorCode;
@@ -10,6 +11,7 @@ use think\facade\Db;
 
 /**
  * 用户管理（T06-2）。事务唯一开启者；超管成员变更统一锁超管角色行。
+ * 密码与凭据生命周期由认证域 PasswordService 负责，本服务只保留管理入口与用户资料。
  */
 final class UserService
 {
@@ -17,7 +19,8 @@ final class UserService
 
     public function __construct(
         private UserRepository $repo,
-        private AuditWriter $audit
+        private AuditWriter $audit,
+        private PasswordService $passwords
     ) {
     }
 
@@ -197,29 +200,12 @@ final class UserService
         if ($actorId === $userId) {
             throw $this->invalid('不能通过管理接口重置自己的密码');
         }
-        $password = $newPassword;
-        if (!is_string($password)) {
+        if (!is_string($newPassword)) {
             throw $this->invalid('new_password 必须是字符串');
         }
-        $this->passwordPolicy($password);
-        $hash = password_hash($password, PASSWORD_ARGON2ID); // 事务前计算
-        $utc = gmdate('Y-m-d H:i:s');
 
-        Db::startTrans();
-        try {
-            $user = $this->repo->lockById($userId);
-            if ($user === null) {
-                throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '用户不存在', 404);
-            }
-            $sessions = $this->repo->lockActiveSessions($userId);
-            $this->repo->updatePassword($userId, $hash, $utc);
-            $this->repo->revokeSessions($sessions, 'password_changed', $utc);
-            $this->audit($actorId, $requestId, $ip, $ua, 'password_reset_by_admin', $userId, null);
-            Db::commit();
-        } catch (\Throwable $e) {
-            $this->rollback();
-            throw $this->wrap($e);
-        }
+        // 密码更新、强制改密、Session 撤销与审计统一由认证域负责
+        $this->passwords->reset($actorId, $userId, $newPassword, $requestId, $ip, $ua);
 
         return $this->detail((string) $userId);
     }
