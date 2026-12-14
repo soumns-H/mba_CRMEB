@@ -4,8 +4,8 @@
 
 | 项 | 值 |
 |---|---|
-| 当前基线 | `32aca63`（S4-1c 关闭） |
-| 当前状态 | **V1.0 功能范围已冻结；最终发布验收待启动** |
+| 当前基线 | `07d9a59`（V1.0 发布验收通过） |
+| 当前状态 | **V1.0 验收通过（内部交付）；公开发布前处理元数据/CI 治理** |
 | 项目状态 | [docs/project-status.md](docs/project-status.md)（唯一当前进度入口） |
 | 发布验收 | [docs/v1.0-release-acceptance.md](docs/v1.0-release-acceptance.md) |
 | 后端 | PHP 8.4（测试套件要求 ≥8.4.1）+ ThinkPHP 8.1.4 |
@@ -76,14 +76,13 @@ Playwright 需要真实后端与已 seed 的 `ms_test`。
 
 | 测试 | 结果 | 对应基线 |
 |---|---|---|
-| 后端 PHPUnit | 218 tests / 1038 assertions 通过 | `32aca63` |
-| 前端 Vitest | 25 files / 156 tests 通过 | `32aca63` |
-| TypeScript / ESLint / Build | 通过 / 0 errors 0 warnings / ✓ | `32aca63` |
-| S4-1b Playwright | 3/3 | `32aca63` |
-| S4-1c Playwright | 2/2 | `32aca63` |
-| S4-0 全量 Playwright | **28 passed / 5 failed（历史）** | `857597b` |
+| 后端 PHPUnit | 218 tests / 1038 assertions 通过 | `07d9a59` |
+| 前端 Vitest | 25 files / 156 tests 通过 | `07d9a59` |
+| TypeScript / ESLint / Build | 通过 / 0 errors 0 warnings / ✓ | `07d9a59` |
+| **完整 Playwright** | **38 / 38 通过** | `07d9a59` |
+| S4-0 历史全量 Playwright | 28 passed / 5 failed（历史） | `857597b` |
 
-**全量 Playwright 自 S4-0 后未重跑，不得把 28/33 写成全量通过。**
+**完整 Playwright 已在发布验收中重新执行并 38/38 通过；S4-0 的 28/33 仅作为历史记录保留。**
 
 ## 4. 仓库与分支
 

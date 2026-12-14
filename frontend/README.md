@@ -4,7 +4,7 @@
 
 | 项 | 值 |
 |---|---|
-| 基线 | `32aca63`（S4-1c 关闭） |
+| 基线 | `07d9a59`（V1.0 发布验收通过） |
 | 技术栈 | React 19.3、TypeScript 5.9、Vite 8.4、React Router 8、Vitest、Playwright |
 | 后端 | `http://127.0.0.1:8000` |
 | 项目状态 | [docs/project-status.md](../docs/project-status.md) |
@@ -66,7 +66,7 @@ node .\node_modules\@playwright\test\cli.js test
 node .\node_modules\@playwright\test\cli.js test users.spec.ts
 ```
 
-当前记录（`32aca63`）：Vitest **25 文件 / 156 tests**；S4-1b Playwright 3/3；S4-1c Playwright 2/2；TypeScript / ESLint / Build 通过。历史 S4-0 全量 Playwright 为 **28/33**，未重跑。
+当前记录（`07d9a59`）：Vitest **25 文件 / 156 tests**；完整 Playwright **38/38**；TypeScript / ESLint / Build 通过。历史 S4-0 全量 Playwright 为 **28/33**，已完成本轮完整重跑。
 
 ## 6. 约定
 

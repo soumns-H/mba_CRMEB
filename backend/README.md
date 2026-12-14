@@ -4,7 +4,7 @@
 
 | 项 | 值 |
 |---|---|
-| 基线 | `32aca63`（S4-1c 关闭） |
+| 基线 | `07d9a59`（V1.0 发布验收通过） |
 | PHP / 框架 | PHP 8.4（测试套件要求 ≥8.4.1）/ ThinkPHP 8.1.4 |
 | 数据库 | MySQL 8（`management_system`） |
 | 缓存 | Redis（Predis） |
@@ -70,7 +70,7 @@ php tests/http_audit_smoke.php
 php tests/http_admin_session_smoke.php
 ```
 
-最近记录（`32aca63`）：PHPUnit **218 tests / 1038 assertions**；S4-1c 定向 Playwright 2/2；S4-1b 3/3。历史 S4-0 全量 Playwright 为 **28/33**，未重跑。
+最近记录（`07d9a59`）：PHPUnit **218 tests / 1038 assertions**；完整 Playwright **38/38**；前端 Vitest **156 tests**。S4-0 历史全量 Playwright 为 **28/33**，已完成本轮完整重跑。
 
 ## 6. 文档
 

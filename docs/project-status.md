@@ -5,9 +5,9 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-14 |
-| 当前基线 | **`32aca63`**（S4-1c 关闭；V1.0 功能范围冻结） |
-| 基线历史 | S4-1c 实施 `4faebe2`、补充 `77ca604`、关闭 `32aca63`；S4-1b `e497e47`；S4-1a `5f80da2` |
-| 当前状态 | **V1.0 已冻结；发布验收未启动**，见 [v1.0-release-acceptance.md](v1.0-release-acceptance.md) |
+| 当前基线 | **`07d9a59`**（V1.0 发布验收通过） |
+| 基线历史 | V1.0 修复 `d4ea882`、`f57212b`、`5e44762`、`07d9a59`；S4-1c 关闭 `32aca63`；S4-1b `e497e47`；S4-1a `5f80da2` |
+| 当前状态 | **V1.0 验收通过（内部交付）**，见 [v1.0-release-acceptance.md](v1.0-release-acceptance.md) |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -79,6 +79,8 @@ npm run dev          # http://127.0.0.1:5173
 | S4-1c 超管边界 | 精确移除/恢复 super_admin 的 `sys.role.bind_permission`；GET 200 / 普通 403 / 匿名与无效 Token 401；POST 非 GET 方法 404 | `77ca604`，DSH 本地执行 |
 | S4-1c 后端回归 | `OK (218 tests, 1038 assertions)` | `77ca604`，DSH 本地执行 |
 | S4-1c Fixture | seed/cleanup 连续幂等；S4-1c/E2E 用户角色、孤立 Session/关联 = 0；`super_admin` 3730 与权限关联恢复 | DSH 本地执行 |
+| V1.0 完整 Playwright | **38 / 38 通过** | `07d9a59`，真实后端 + `ms_test` |
+| V1.0 P1 回归 | `UserManagementTest` + `PasswordResetTest`：19 tests / 78 assertions | `d4ea882` |
 | AdminSessionQueryTest | `5 tests / 39 assertions` | `d715e63`，DSH 本地执行 |
 | MenuSeederTest | `5 tests / 39 assertions` | `d715e63`（7 菜单：1 目录 + 6 页面） |
 | HTTP Session Smoke | `13/13` | `d715e63`，`tests/http_admin_session_smoke.php` |
@@ -104,11 +106,11 @@ npm run dev          # http://127.0.0.1:5173
 | P2-02 | P2 | Seeder 无 D24/D26 的 1062/1213 重试协调（S2-c 已修复，已关闭） | `database/seeds/*` | 2 |
 | P2-03 | P2 | Role/Audit 数字入参未做 `PHP_INT_MAX` 边界比较（S2-d 已修复，已关闭） | `RoleService`、`AuditQueryService` | 2 |
 | P2-04 | P2 | 测试全局删除角色/权限/菜单表且不恢复，造成 `ms_test` 跨轮污染、超管基线与 E2E 假失败（S4-1a 已修复，已关闭） | `tests/Integration/*`、`tests/e2e_seed.php` | 4 |
-| P1-04 | P1 | `PasswordService::reset()` 与 `UserService::resetPassword()` 两套管理员重置逻辑 | `app/auth/Service`、`app/system/Service` | V1.0 发布前裁决 |
+| P1-04 | P1 | `PasswordService::reset()` 与 `UserService::resetPassword()` 两套管理员重置逻辑（已收敛，已关闭） | `app/auth/Service`、`app/system/Service` | V1.0（`d4ea882`） |
 | P2-05 | P2 | API 路由与 `RouteAccess` 双声明，缺少自动一致性检查 | `route/*`、`RouteAccess.php` | 发布后 |
 | P2-06 | P2 | 根 LICENSE 与 Composer 许可证/包名不一致 | `LICENSE`、`backend/composer.json` | 公开发布前 |
 | P2-07 | P2 | GitHub 无分支保护、仓库无 CI | 仓库治理 | 发布治理 |
-| P3-01 | P3 | `/system` 首页存在过期 T06 文案 | `SystemHomePage.tsx` | 发布验收小修 |
+| P3-01 | P3 | `/system` 首页存在过期 T06 文案（已修复，已关闭） | `SystemHomePage.tsx` | V1.0（`07d9a59`） |
 | — | 待决 | 生产配置、部署、备份、CI 未形成交付 | 全仓 | G |
 
 详细整改方案见 [repository-audit-remediation-plan.md](repository-audit-remediation-plan.md)。
@@ -123,8 +125,8 @@ npm run dev          # http://127.0.0.1:5173
 | 2 | 认证与数据一致性整改（Session/审计/Seeder/边界） | 已关闭 |
 | 3 | 系统管理功能补齐（菜单/审计/Session） | 已关闭（S3-a `6d4c182`；S3-b `339b7ce`；S3-c `d715e63`） |
 | 4 | 全系统集成验收 | 已关闭：S4-0、S4-1a、S4-1b、**S4-1c** |
-| 5 | V1.0 发布验收（原 S4-2–S4-5 合并） | **未启动，等待授权**；固定范围见 [v1.0-release-acceptance.md](v1.0-release-acceptance.md) |
+| 5 | V1.0 发布验收（原 S4-2–S4-5 合并） | **已关闭（V1.0.0 验收通过，`07d9a59`）** |
 
 ## 7. 结论
 
-V1.0 主体功能与阶段 1–4 已关闭，S4-1c 最终基线 `32aca63`。**V1.0 功能范围已冻结**；剩余认证/Session、审计、异常恢复、完整回归与交付整理合并为 [V1.0 发布验收工作包](v1.0-release-acceptance.md)，尚未启动。S4-0 历史 Playwright 保持 **28 passed / 5 failed**，未重跑全量；不得将专项通过表述为全量通过。
+**V1.0.0 发布验收通过**：P1-04 密码重置职责已收敛，审计默认时间边界与首页过期文案已修复；完整 Playwright **38/38**、后端 **218/1038**、前端 **156** 全部通过。历史 S4-0 的 28/33 仅作为历史记录保留。公开发布前仍需处理 P2-06（许可证/Composer 元数据）与 P2-07（分支保护/CI）。
