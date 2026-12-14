@@ -9,6 +9,7 @@ import { refreshAuthAfterWrite } from '../../shared/auth/refreshAfterWrite'
 import Loading from '../../shared/ui/Loading'
 import PageHeader from '../../shared/ui/PageHeader'
 import StatusBadge from '../../shared/ui/StatusBadge'
+import EmptyState from '../../shared/ui/EmptyState'
 import {
   directoryOptions,
   filterMenuTree,
@@ -297,11 +298,19 @@ export default function SystemMenusPage() {
       {loading ? <Loading text="正在加载菜单…" /> : null}
 
       {!loading && rows.length === 0 && error === '' ? (
-        <div className="surface empty-panel"><p>没有匹配的菜单</p><span>调整筛选条件后重试。</span></div>
+        <EmptyState
+          title="没有匹配的菜单"
+          description="调整筛选条件，或创建新的目录/菜单入口。"
+          action={
+            <Can permission="sys.menu.create">
+              <button type="button" className="btn-primary" onClick={() => openCreate('directory')}>去新建</button>
+            </Can>
+          }
+        />
       ) : (
         <div className="table-card">
           <div className="table-scroll">
-            <table className="data-table menu-table">
+            <table className="data-table menu-table table-sticky">
               <thead>
                 <tr><th>名称</th><th>类型</th><th>路径</th><th>组件</th><th>排序</th><th>状态</th><th>显示</th><th>操作</th></tr>
               </thead>

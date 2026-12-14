@@ -7,6 +7,8 @@ import Can from '../../shared/auth/Can'
 import Loading from '../../shared/ui/Loading'
 import PageHeader from '../../shared/ui/PageHeader'
 import StatusBadge from '../../shared/ui/StatusBadge'
+import BulkActionBar from '../../shared/ui/BulkActionBar'
+import EmptyState from '../../shared/ui/EmptyState'
 import { canToggleRole, toggleRole, validateCreateUser, validateResetPassword } from '../../shared/users/userUtils'
 
 function messageOf(cause: unknown): string {
@@ -19,7 +21,7 @@ function messageOf(cause: unknown): string {
 const EMPTY_CREATE = { username: '', nickname: '', password: '', confirmPassword: '' }
 
 export default function SystemUsersPage() {
-  const { user: currentUser } = useAuth()
+  const { user: currentUser, hasPermission } = useAuth()
   const [list, setList] = useState<UserItem[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -30,6 +32,8 @@ export default function SystemUsersPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const pageSize = 20
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createForm, setCreateForm] = useState(EMPTY_CREATE)
@@ -269,6 +273,38 @@ export default function SystemUsersPage() {
   }
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const selectableIds = list.filter((item) => item.id !== currentUser?.id).map((item) => item.id)
+  const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedIds.has(id))
+
+  function toggleSelected(id: string): void {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function toggleAll(): void {
+    setSelectedIds(allSelected ? new Set() : new Set(selectableIds))
+  }
+
+  async function bulkSetStatus(next: 0 | 1): Promise<void> {
+    const ids = [...selectedIds].filter((id) => id !== currentUser?.id)
+    if (ids.length === 0) return
+    setBulkBusy(true)
+    setError('')
+    try {
+      await Promise.all(ids.map((id) => usersApi.updateStatus(id, next)))
+      setSelectedIds(new Set())
+      setNotice(`已批量${next === 1 ? '启用' : '禁用'} ${ids.length} 个用户`)
+      await load()
+    } catch (cause) {
+      setError(messageOf(cause))
+    } finally {
+      setBulkBusy(false)
+    }
+  }
 
   return (
     <section className="page">
@@ -309,23 +345,65 @@ export default function SystemUsersPage() {
         <button type="button" className="btn btn-secondary" onClick={() => void load()}>刷新</button>
       </div>
 
+      <BulkActionBar count={selectedIds.size} onClear={() => setSelectedIds(new Set())}>
+        {hasPermission('sys.user.disable') ? (
+          <>
+            <button type="button" disabled={bulkBusy} onClick={() => void bulkSetStatus(1)}>批量启用</button>
+            <button type="button" disabled={bulkBusy} onClick={() => void bulkSetStatus(0)}>批量停用</button>
+          </>
+        ) : null}
+      </BulkActionBar>
+
       {notice !== '' && <p className="form-success" role="status">{notice}</p>}
       {error !== '' && <p className="form-error" role="alert">{error}</p>}
       {loading ? <Loading text="正在加载用户…" /> : null}
 
       {!loading && list.length === 0 && error === '' ? (
-        <div className="surface empty-panel"><p>暂无用户</p><span>调整筛选条件或创建第一个用户。</span></div>
+        <EmptyState
+          title="暂无用户"
+          description="调整筛选条件，或创建第一个用户开始使用。"
+          action={
+            <Can permission="sys.user.create">
+              <button type="button" className="btn-primary" onClick={openCreate}>去新建</button>
+            </Can>
+          }
+        />
       ) : (
         <div className="table-card">
           <div className="table-scroll">
-            <table className="data-table">
+            <table className="data-table table-sticky">
               <thead>
-                <tr><th>用户名</th><th>昵称</th><th>状态</th><th>强制改密</th><th>角色数</th><th>操作</th></tr>
+                <tr>
+                  <th>
+                    <span className="cell-select">
+                      <input
+                        type="checkbox"
+                        aria-label="全选当前页"
+                        checked={allSelected}
+                        disabled={selectableIds.length === 0}
+                        onChange={toggleAll}
+                      />
+                      <span>用户名</span>
+                    </span>
+                  </th>
+                  <th>昵称</th><th>状态</th><th>强制改密</th><th>角色数</th><th>操作</th>
+                </tr>
               </thead>
               <tbody>
                 {list.map((user) => (
                   <tr key={user.id}>
-                    <td><code>{user.username}</code></td>
+                    <td>
+                      <span className="cell-select">
+                        <input
+                          type="checkbox"
+                          aria-label={`选择 ${user.username}`}
+                          checked={selectedIds.has(user.id)}
+                          disabled={user.id === currentUser?.id}
+                          onChange={() => toggleSelected(user.id)}
+                        />
+                        <code>{user.username}</code>
+                      </span>
+                    </td>
                     <td>{user.nickname || '—'}</td>
                     <td>
                       <StatusBadge tone={user.status === 1 ? 'success' : 'danger'}>

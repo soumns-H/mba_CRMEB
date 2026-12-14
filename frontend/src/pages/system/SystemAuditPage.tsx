@@ -15,6 +15,7 @@ import {
 import Loading from '../../shared/ui/Loading'
 import PageHeader from '../../shared/ui/PageHeader'
 import StatusBadge from '../../shared/ui/StatusBadge'
+import EmptyState from '../../shared/ui/EmptyState'
 
 function messageOf(cause: unknown): string {
   if (cause instanceof NormalizedError) {
@@ -39,6 +40,7 @@ export default function SystemAuditPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [filtersExpanded, setFiltersExpanded] = useState(false)
   const seq = useRef(0)
 
   const execute = useCallback(async (queryInput: AuditQueryInput, page: number, size: number) => {
@@ -124,14 +126,26 @@ export default function SystemAuditPage() {
           <span>事件类型</span>
           <input value={input.eventType} onChange={(e) => update({ eventType: e.target.value })} placeholder="login_success" />
         </label>
-        <label className="audit-field">
-          <span>操作者用户 ID</span>
-          <input value={input.actorUserId} onChange={(e) => update({ actorUserId: e.target.value })} />
-        </label>
-        <label className="audit-field">
-          <span>Request ID</span>
-          <input value={input.requestId} onChange={(e) => update({ requestId: e.target.value })} />
-        </label>
+        {filtersExpanded ? (
+          <>
+            <label className="audit-field">
+              <span>操作者用户 ID</span>
+              <input value={input.actorUserId} onChange={(e) => update({ actorUserId: e.target.value })} />
+            </label>
+            <label className="audit-field">
+              <span>Request ID</span>
+              <input value={input.requestId} onChange={(e) => update({ requestId: e.target.value })} />
+            </label>
+          </>
+        ) : null}
+        <button
+          type="button"
+          className="filter-toggle"
+          aria-expanded={filtersExpanded}
+          onClick={() => setFiltersExpanded((value) => !value)}
+        >
+          {filtersExpanded ? '收起筛选' : '展开筛选'}
+        </button>
         <div className="filter-actions">
           <button type="button" className="btn-primary" disabled={loading} onClick={() => void execute(input, 1, pageSize)}>查询</button>
           <button type="button" className="btn btn-secondary" disabled={loading} onClick={reset}>重置</button>
@@ -143,7 +157,7 @@ export default function SystemAuditPage() {
       {loading ? <Loading text="正在查询审计日志…" /> : null}
 
       {!loading && error === '' && result.list.length === 0 ? (
-        <div className="surface empty-panel"><p>没有符合条件的审计记录</p><span>调整时间范围或筛选条件后重试。</span></div>
+        <EmptyState title="没有符合条件的审计记录" description="调整时间范围或筛选条件后重试。" />
       ) : auditTableVisible(error, result.list.length, loading) ? (
         <div className="table-card">
           <div className="table-scroll">

@@ -5,6 +5,7 @@ import { rolesApi } from '../../shared/api/roles'
 import { groupPermissions } from '../../shared/roles/roleUtils'
 import Loading from '../../shared/ui/Loading'
 import PageHeader from '../../shared/ui/PageHeader'
+import EmptyState from '../../shared/ui/EmptyState'
 
 /** 只读权限清单：不提供权限码编辑入口（唯一声明源是 config/permissions.php + perm:sync）。 */
 export default function SystemPermissionsPage() {
@@ -68,7 +69,7 @@ export default function SystemPermissionsPage() {
       {error !== '' && <p className="form-error" role="alert">{error}</p>}
       {loading ? <Loading text="正在加载权限清单…" /> : null}
       {!loading && groups.length === 0 && error === '' ? (
-        <div className="surface empty-panel"><p>没有匹配的权限</p><span>调整搜索关键词后重试。</span></div>
+        <EmptyState title="没有匹配的权限" description="调整搜索关键词后重试。" />
       ) : null}
 
       <div className="permission-groups">

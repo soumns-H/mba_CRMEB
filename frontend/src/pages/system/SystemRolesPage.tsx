@@ -8,6 +8,7 @@ import Can from '../../shared/auth/Can'
 import Loading from '../../shared/ui/Loading'
 import PageHeader from '../../shared/ui/PageHeader'
 import StatusBadge from '../../shared/ui/StatusBadge'
+import EmptyState from '../../shared/ui/EmptyState'
 import {
   buildMenuTree,
   canTogglePermission,
@@ -344,11 +345,19 @@ export default function SystemRolesPage() {
       {loading ? <Loading text="正在加载角色…" /> : null}
 
       {!loading && list.length === 0 && error === '' ? (
-        <div className="surface empty-panel"><p>暂无角色</p><span>创建角色后即可分配权限和菜单。</span></div>
+        <EmptyState
+          title="暂无角色"
+          description="创建角色后即可分配权限和可见菜单。"
+          action={
+            <Can permission="sys.role.create">
+              <button type="button" className="btn-primary" onClick={openCreate}>去新建</button>
+            </Can>
+          }
+        />
       ) : (
         <div className="table-card">
           <div className="table-scroll">
-            <table className="data-table">
+            <table className="data-table table-sticky">
               <thead>
                 <tr><th>角色编码</th><th>名称</th><th>类型</th><th>状态</th><th>操作</th></tr>
               </thead>

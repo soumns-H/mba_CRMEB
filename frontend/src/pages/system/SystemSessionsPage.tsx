@@ -6,6 +6,7 @@ import Can from '../../shared/auth/Can'
 import Loading from '../../shared/ui/Loading'
 import PageHeader from '../../shared/ui/PageHeader'
 import StatusBadge from '../../shared/ui/StatusBadge'
+import EmptyState from '../../shared/ui/EmptyState'
 import {
   buildAdminSessionQuery,
   canRevokeSession,
@@ -141,11 +142,11 @@ export default function SystemSessionsPage() {
       {loading ? <Loading text="正在加载 Session…" /> : null}
 
       {!loading && error === '' && result.list.length === 0 ? (
-        <div className="surface empty-panel"><p>没有符合条件的 Session</p><span>调整关键词或状态后重试。</span></div>
+        <EmptyState title="没有符合条件的 Session" description="调整关键词或状态后重试。" />
       ) : !loading && error === '' && result.list.length > 0 ? (
         <div className="table-card">
           <div className="table-scroll">
-            <table className="data-table session-table">
+            <table className="data-table session-table table-sticky">
               <thead>
                 <tr>
                   <th>用户</th><th>Session ID</th><th>设备</th><th>登录 IP</th>
