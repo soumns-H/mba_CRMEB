@@ -1,0 +1,145 @@
+# 前端 UI/UX 设计说明与实施记录
+
+| 项 | 值 |
+|---|---|
+| 功能基线 | V1.0.0，`40b99ef` |
+| UI 实施提交 | `14f2cbf` |
+| 改版范围 | 仅前端视觉、布局、交互与设计系统；不改 API/认证/权限/业务规则 |
+| 验收尺寸 | 1440×900；1366×768；1024×768 |
+| 证据 | `docs/evidence/ui/before/`、`docs/evidence/ui/after/` |
+
+## 1. 设计方向
+
+明亮、现代、专业的企业管理后台。以蓝、灰、白为主色，使用留白、细边框和轻阴影建立层级；不使用大面积黑色侧栏、夸张渐变、装饰性图表或高饱和状态色。
+
+## 2. 设计变量
+
+| 项目 | 值 |
+|---|---|
+| 页面背景 | `#F3F6FA` |
+| 内容表面 | `#FFFFFF` |
+| 品牌主色 | `#356AE6` |
+| 主色浅背景 | `#EAF1FF` |
+| 主要文字 | `#172033` |
+| 次要文字 | `#64748B` |
+| 边框 | `#E5EAF1` |
+| 成功 / 警告 / 危险 | `#159B72` / `#D97706` / `#DC4C4C` |
+| 卡片圆角 | 12px |
+| 弹窗圆角 | 14px |
+| 输入框 / 按钮圆角 | 8px |
+
+全部变量集中在 `src/styles/global.css` 的 `:root`，页面不直接硬编码主色。
+
+## 3. 布局骨架
+
+- 顶栏：64px，品牌标识、面包屑、账户与退出；
+- 侧栏：展开 248px、折叠 72px，支持目录展开/收起；
+- 折叠状态写入 `localStorage`，保留图标和可访问名称；
+- 主内容独立滚动，左右内边距 28px，最大内容宽度 1560px；
+- ≤1024px 时侧栏变为抽屉式导航，顶栏提供菜单按钮；
+- 页面标题 24px、区块标题 16px、正文 14px、辅助 12px。
+
+## 4. 设计系统与共享组件
+
+- `PageHeader`：统一标题、说明、eyebrow、右侧操作；
+- `StatusBadge`：success / danger / warning / info / neutral 五种语义，文字始终保留；
+- 统一按钮：`.btn`、`.btn-primary`、`.btn-danger`、`.btn-link`；
+- 统一表单：`.form-field`、筛选区 `.filter-field`、40px 输入框；
+- 统一数据区：`.table-card`、`.table-scroll`、`.data-table`、`.pager`；
+- 统一反馈：`.form-success`、`.form-error`、`.empty-panel`、`.state-loading`、骨架屏；
+- 统一浮层：`.drawer`、`.dialog`、遮罩与关闭/focus 行为；
+- 图标统一使用 `lucide-react`，不引入完整 UI 框架。
+
+## 5. 页面改版
+
+### 工作台
+
+- 移除超时测试、取消测试等工程调试按钮；
+- 保留真实 `/api/health` 的 MySQL、Redis 状态与延迟；
+- 增加用户、角色、菜单、审计、Session 的真实权限过滤入口；
+- 增加系统信息和安全提示，不展示虚构业务指标。
+
+### 登录 / 强制改密
+
+- 左右分栏：品牌展示区 + 表单区；
+- 保留原有 label、input name、登录/改密/Refresh/CSRF 行为；
+- 错误、成功与提交中状态统一样式；
+- ≤1024px 隐藏品牌侧栏，只保留表单。
+
+### 用户 / 角色 / 菜单
+
+- 独立 PageHeader、筛选卡片、表格卡片；
+- 状态使用带文字的 StatusBadge；
+- 菜单树保留目录/菜单图标、层级缩进、展开收起；
+- 删除、启停、分配角色等原有按钮与权限不变；
+- 行为与 E2E 选择器保持兼容。
+
+### 权限清单
+
+- 从 fieldset 长列表改为模块分组卡片；
+- 显示模块、数量、权限 code、名称与废弃标识；
+- 只读，不新增权限编辑。
+
+### 审计日志
+
+- 独立筛选卡片，时间范围/事件/操作者/Request ID；
+- 结果使用状态标签，meta 可展开；
+- 表格容器内横向滚动，不撑宽页面。
+
+### Session 管理
+
+- 主表收敛为用户、Session ID、设备、IP、最近刷新、状态、终止原因、操作；
+- User-Agent、创建时间、绝对过期等移入详情抽屉；
+- 保留强制下线权限、二次确认、撤销原因展示与 Session 幂等行为。
+
+## 6. 响应式
+
+| 宽度 | 行为 |
+|---|---|
+| 1440×900 | 完整侧栏、双列工作台、完整筛选与表格 |
+| 1366×768 | 侧栏保留、内容自适应、表格容器滚动 |
+| 1024×768 | 侧栏收为抽屉、通过顶栏菜单打开；表单与筛选单列 |
+| ≤760px | 顶栏精简、页面标题/操作纵向、表格横向滚动 |
+
+## 7. 截图证据
+
+改版前：
+
+- `docs/evidence/ui/before/login.png`
+- `docs/evidence/ui/before/dashboard.png`
+- `docs/evidence/ui/before/users.png`
+- `docs/evidence/ui/before/roles.png`
+- `docs/evidence/ui/before/menus.png`
+- `docs/evidence/ui/before/permissions.png`
+- `docs/evidence/ui/before/audit.png`
+- `docs/evidence/ui/before/sessions.png`
+
+改版后：
+
+- `docs/evidence/ui/after/login.png`
+- `docs/evidence/ui/after/dashboard.png`
+- `docs/evidence/ui/after/users.png`
+- `docs/evidence/ui/after/roles.png`
+- `docs/evidence/ui/after/menus.png`
+- `docs/evidence/ui/after/permissions.png`
+- `docs/evidence/ui/after/audit.png`
+- `docs/evidence/ui/after/sessions.png`
+- `docs/evidence/ui/after/role-detail.png`
+- `docs/evidence/ui/after/users-1366.png`
+- `docs/evidence/ui/after/users-1024.png`
+
+## 8. 回归结果
+
+| 项 | 结果 |
+|---|---|
+| Vitest | 25 files / 156 tests 通过 |
+| TypeScript | 通过 |
+| ESLint | 0 errors / 0 warnings |
+| Build | 通过 |
+| Playwright 完整套件 | **38 / 38 通过** |
+
+认证、Refresh、CSRF、RBAC、菜单过滤、审计、Session 撤销与所有原有 API 契约未修改。
+
+## 9. 边界
+
+本轮仅前端 UI/UX 改版，不新增业务模块、不修改后端、数据库、Migration、权限声明或 API。V1.0.0 功能冻结边界保持不变。

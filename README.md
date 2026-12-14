@@ -4,10 +4,11 @@
 
 | 项 | 值 |
 |---|---|
-| 当前基线 | `07d9a59`（V1.0 发布验收通过） |
-| 当前状态 | **V1.0 验收通过（内部交付）；公开发布前处理元数据/CI 治理** |
+| 当前基线 | `14f2cbf`（V1.0.0 UI/UX 改版） |
+| 当前状态 | **V1.0.0 验收通过；企业后台 UI/UX 改版完成** |
 | 项目状态 | [docs/project-status.md](docs/project-status.md)（唯一当前进度入口） |
 | 发布验收 | [docs/v1.0-release-acceptance.md](docs/v1.0-release-acceptance.md) |
+| UI 设计说明 | [docs/frontend-ui-design.md](docs/frontend-ui-design.md) |
 | 后端 | PHP 8.4（测试套件要求 ≥8.4.1）+ ThinkPHP 8.1.4 |
 | 前端 | React 19.3 + TypeScript 5.9 + Vite 8.4 + React Router 8 |
 | 数据库 | MySQL 8（`management_system`，utf8mb4） |
@@ -76,10 +77,10 @@ Playwright 需要真实后端与已 seed 的 `ms_test`。
 
 | 测试 | 结果 | 对应基线 |
 |---|---|---|
-| 后端 PHPUnit | 218 tests / 1038 assertions 通过 | `07d9a59` |
-| 前端 Vitest | 25 files / 156 tests 通过 | `07d9a59` |
-| TypeScript / ESLint / Build | 通过 / 0 errors 0 warnings / ✓ | `07d9a59` |
-| **完整 Playwright** | **38 / 38 通过** | `07d9a59` |
+| 后端 PHPUnit | 218 tests / 1038 assertions 通过 | `07d9a59`（后端未改） |
+| 前端 Vitest | 25 files / 156 tests 通过 | `14f2cbf` |
+| TypeScript / ESLint / Build | 通过 / 0 errors 0 warnings / ✓ | `14f2cbf` |
+| **完整 Playwright** | **38 / 38 通过** | `14f2cbf` |
 | S4-0 历史全量 Playwright | 28 passed / 5 failed（历史） | `857597b` |
 
 **完整 Playwright 已在发布验收中重新执行并 38/38 通过；S4-0 的 28/33 仅作为历史记录保留。**
@@ -104,6 +105,7 @@ Playwright 需要真实后端与已 seed 的 `ms_test`。
 |---|---|
 | [project-status.md](docs/project-status.md) | 唯一当前进度、冻结范围与缺陷清单 |
 | [v1.0-release-acceptance.md](docs/v1.0-release-acceptance.md) | V1.0 固定验收清单、结果与发布结论 |
+| [frontend-ui-design.md](docs/frontend-ui-design.md) | UI 设计系统、页面改版与截图证据 |
 | [api-contract.md](docs/api-contract.md) | 统一 API 契约 |
 | `t02-*` / `t03-*` / `t04-*` | 冻结设计依据（历史决策） |
 | `batch*-acceptance-report.md`、`t06-*-acceptance-report.md` | 历史验收记录 |

@@ -5,9 +5,9 @@
 | 项 | 值 |
 |---|---|
 | 状态盘点日期 | 2026-12-14 |
-| 当前基线 | **`07d9a59`**（V1.0 发布验收通过） |
-| 基线历史 | V1.0 修复 `d4ea882`、`f57212b`、`5e44762`、`07d9a59`；S4-1c 关闭 `32aca63`；S4-1b `e497e47`；S4-1a `5f80da2` |
-| 当前状态 | **V1.0 验收通过（内部交付）**，见 [v1.0-release-acceptance.md](v1.0-release-acceptance.md) |
+| 当前基线 | **`14f2cbf`**（V1.0.0 UI/UX 改版） |
+| 基线历史 | UI 改版 `14f2cbf`；V1.0 功能基线 `07d9a59`；S4-1c 关闭 `32aca63`；S4-1b `e497e47`；S4-1a `5f80da2` |
+| 当前状态 | **V1.0.0 验收通过；企业后台 UI/UX 改版完成** |
 | 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
@@ -130,3 +130,14 @@ npm run dev          # http://127.0.0.1:5173
 ## 7. 结论
 
 **V1.0.0 发布验收通过**：P1-04 密码重置职责已收敛，审计默认时间边界与首页过期文案已修复；完整 Playwright **38/38**、后端 **218/1038**、前端 **156** 全部通过。历史 S4-0 的 28/33 仅作为历史记录保留。公开发布前仍需处理 P2-06（许可证/Composer 元数据）与 P2-07（分支保护/CI）。
+
+## 8. V1.0.0 UI/UX 改版
+
+| 项 | 值 |
+|---|---|
+| 实施提交 | `14f2cbf` |
+| 范围 | 设计变量、全局布局、工作台、登录/改密、全部管理页面、共享组件与响应式 |
+| 说明 | [frontend-ui-design.md](frontend-ui-design.md) |
+| 截图 | `docs/evidence/ui/before/`、`docs/evidence/ui/after/` |
+| 回归 | Vitest 25/156；TS/Lint/Build 通过；完整 Playwright 38/38 |
+| 边界 | 未修改后端、API、认证、RBAC、数据库或业务规则 |
