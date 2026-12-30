@@ -4,14 +4,26 @@
 
 | 项 | 值 |
 |---|---|
-| 状态盘点日期 | 2026-12-14 |
-| 当前基线 | **`b885917`**（V1.0.0 UI/UX 改版） |
+| 状态盘点日期 | 2026-12-16 |
+| 改造起点 | `99a5da2`（V1.0.0 UI/UX 改版后） |
 | 基线历史 | 原型权限矩阵 `b885917`；权限与角色合并 `f14717d`；全量弹窗/原型样式 `ff17ead`；原型对齐 `c5161b2`；表单弹窗 `d2d771d`；表格模板 `8dc24cc`；紧凑页头 `5944f6b`、系统入口 `5d4c669`；UI 改版 `14f2cbf`；V1.0 功能基线 `07d9a59` |
-| 当前状态 | **V1.0.0 验收通过；企业后台 UI/UX 改版完成** |
-| 主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
+| 当前状态 | [通用基座审查与改造](base-review.md)已完成本地回归，未发布 |
+| 历史主线 / 评审分支 | `master`（GitHub `main`）/ `review/t04-rc6`，四路同 SHA |
 | 仓库 | GitHub `soumns-H/mba_CRMEB`；Gitee `johnjie/mab_crmeb` |
 | 技术栈 | ThinkPHP 8.1 / PHP 8.4；React 19 + TypeScript + Vite；MySQL 8；Redis（Predis） |
-| 架构 | 前后端分离、模块化单体、单组织单实例、RBAC0 |
+| 架构 | ThinkPHP 8 多应用，admin 与 mobile 共享业务数据，后台使用 RBAC0 |
+| 微信会员 | [小程序登录与配置](mobile-wechat.md)。支持首次登录自动注册、令牌轮换、会员资料和退出。需配置真实小程序凭据后联调 |
+
+## 本轮工作区验证
+
+本轮审查、架构调整、页面变化、兼容限制与扩展步骤见 [基座审查记录](base-review.md)。下文 V1.0 发布验收数字和 UI 截图仅对应历史版本。
+
+| 检查 | 2026-12-16 结果 |
+|---|---|
+| 后端 | 隔离副本，PHP 8.4.17、MySQL 8.0.12、Redis 5.0.14。11 项迁移和初始化完成，PHPUnit 231 项、1,425 个断言通过 |
+| 前端 | Vitest 28 个文件、177 项通过。Oxlint 无警告，TypeScript 项目构建和 Vite 生产构建通过，六个管理页面独立分包 |
+| 浏览器 | Playwright Chromium 13 个文件、44 项通过。覆盖一次保存权限与关联菜单、历史权限解绑、只读管理员、授权后刷新导航及窗口高度变化，另覆盖可选改密、账号面板、用户与角色删除、菜单类型选择和表格加载高度。见[本轮桌面与移动截图](frontend-ui-design.md) |
+| 交付边界 | 角色授权新增联合写入接口，保留两个原接口。菜单管理新增只读字段 is_protected。已有安装执行[管理功能升级脚本](../backend/database/upgrade_admin_access.sql)，清理合并入口并向内置超管补充用户删除权限。测试数据仅写入隔离库 |
 
 ## 1. 本地启动
 
@@ -44,14 +56,14 @@ npm run dev          # http://127.0.0.1:5173
 | 本人 Session / 管理员单 Session 撤销 | 部分实现 | `/api/v1/auth/sessions*` | 认证测试 |
 | 管理员 Session 列表查询 | 已关闭（S3-c） | `/api/v1/system/sessions` | `AdminSessionQueryTest`、`http_admin_session_smoke.php` |
 
-后端模块边界：Controller → Service → Repository；Service 唯一开启事务；所有 API 经 `AccessGuard` + `RouteAccess`。
+后端模块边界：Controller → Service → Repository；Service 唯一开启事务；版本化业务路由由 ApiRoutes 声明，经 AccessGuard 和 RouteAccess 校验。存活及健康探针独立注册。
 
 ## 3. 前端进度
 
 | 页面/能力 | 状态 | 位置 |
 |---|---|---|
 | 登录、认证状态、Refresh/CSRF、single-flight | 已实现 | `shared/auth`、`shared/api` |
-| 强制改密闭环 | 已实现 | `ChangePasswordPage` |
+| 强制改密与主动改密 | 已实现 | `ChangePasswordPage` |
 | 基础布局、动态导航 | 已实现/已关闭（三级导航 S1-b 已修复，P1-01 已关闭） | `BasicLayout`、`routeRegistry` |
 | 用户管理 | 已实现/已关闭 | `pages/system/SystemUsersPage.tsx` |
 | 权限与角色 | 已实现（角色管理 + 权限目录合并，主从布局） | `pages/system/SystemRolesPage.tsx` |
@@ -59,7 +71,7 @@ npm run dev          # http://127.0.0.1:5173
 | 审计日志查询 | 已实现（S3-b：只读页面、过滤、分页） | `pages/system/SystemAuditPage.tsx` |
 | Session 管理 | 已实现（S3-c：跨用户查询、状态筛选、强制下线） | `pages/system/SystemSessionsPage.tsx` |
 
-## 4. 测试进度
+## 4. 历史测试进度
 
 | 测试 | 最近本地执行记录 | 说明 |
 |---|---|---|
@@ -106,7 +118,7 @@ npm run dev          # http://127.0.0.1:5173
 | P2-03 | P2 | Role/Audit 数字入参未做 `PHP_INT_MAX` 边界比较（S2-d 已修复，已关闭） | `RoleService`、`AuditQueryService` | 2 |
 | P2-04 | P2 | 测试全局删除角色/权限/菜单表且不恢复，造成 `ms_test` 跨轮污染、超管基线与 E2E 假失败（S4-1a 已修复，已关闭） | `tests/Integration/*`、`tests/e2e_seed.php` | 4 |
 | P1-04 | P1 | `PasswordService::reset()` 与 `UserService::resetPassword()` 两套管理员重置逻辑（已收敛，已关闭） | `app/auth/Service`、`app/system/Service` | V1.0（`d4ea882`） |
-| P2-05 | P2 | API 路由与 `RouteAccess` 双声明，缺少自动一致性检查 | `route/*`、`RouteAccess.php` | 发布后 |
+| P2-05 | P2 | 路由与访问策略双声明及重复注册已修复，增加实际注册一致性测试 | ApiRoutes、RouteAccess、ApiRoutesTest | 本轮已关闭 |
 | P2-06 | P2 | 根 LICENSE 与 Composer 许可证/包名不一致 | `LICENSE`、`backend/composer.json` | 公开发布前 |
 | P2-07 | P2 | GitHub 无分支保护、仓库无 CI | 仓库治理 | 发布治理 |
 | P3-01 | P3 | `/system` 首页存在过期 T06 文案（已修复，已关闭） | `SystemHomePage.tsx` | V1.0（`07d9a59`） |
@@ -114,7 +126,7 @@ npm run dev          # http://127.0.0.1:5173
 
 详细整改方案见 [repository-audit-remediation-plan.md](repository-audit-remediation-plan.md)。
 
-## 6. 下一阶段
+## 6. V1.0 阶段记录
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
@@ -126,7 +138,7 @@ npm run dev          # http://127.0.0.1:5173
 | 4 | 全系统集成验收 | 已关闭：S4-0、S4-1a、S4-1b、**S4-1c** |
 | 5 | V1.0 发布验收（原 S4-2–S4-5 合并） | **已关闭（V1.0.0 验收通过，`07d9a59`）** |
 
-## 7. 结论
+## 7. V1.0 发布结论
 
 **V1.0.0 发布验收通过**：P1-04 密码重置职责已收敛，审计默认时间边界与首页过期文案已修复；完整 Playwright **38/38**、后端 **218/1038**、前端 **156** 全部通过。历史 S4-0 的 28/33 仅作为历史记录保留。公开发布前仍需处理 P2-06（许可证/Composer 元数据）与 P2-07（分支保护/CI）。
 

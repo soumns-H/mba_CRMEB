@@ -58,7 +58,7 @@
 - 用户名/昵称/Session ID 关键字；查询/重置/刷新；
 - 表格：用户、Session ID、设备、IP、可展开 UA、创建/最近刷新/绝对过期、状态、终止原因、操作；
 - 状态中文：有效/已撤销/已过期；终止原因中文映射，未知值原样；
-- 仅 active + `Can("sys.session.revoke")` + 有效用户显示强制下线；
+- 仅 active + `Can("sys.session.revoke")` + 有效用户且非内置 admin 时显示强制下线；
 - 二次确认展示用户、设备、IP、Session ID；成功不乐观更新，重查当前页；
 - 分页、请求序号、错误/空/加载状态；横向滚动。
 
@@ -91,11 +91,11 @@ sessions.spec.ts: 3 passed
 3. 无 sys.session.read 直接访问被拒绝
 ```
 
-撤销成功会按 T04 触发持久熔断，读接口短暂 503。E2E 在断言到 503 后调用运维恢复命令（测试辅助 `tests/e2e_recover.php`）再继续查询；生产运维同样使用 `auth:audit-recover`。
+撤销与审计在同一事务内提交。成功后可立即查询，无需手动恢复。内置 admin 的强制下线请求会被拒绝。审计写入失败时回滚并登记待恢复操作，排查故障后运行 php think auth:audit-recover。
 
 ## 6. 数据库与边界
 
 - **无数据库迁移/表字段变更**；
-- 未修改 T04 正文、认证状态机、Refresh/登录/超时、SessionRevokeService pending/breaker/事务/审计；
+- 登录、Refresh 轮换和会话超时规则保持不变；
 - 未新增权限码、批量撤销、统计/导出/轮询；
 - 未启动阶段四。
