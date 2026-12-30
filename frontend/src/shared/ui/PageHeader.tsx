@@ -6,7 +6,7 @@ interface PageHeaderProps {
   actions?: ReactNode
 }
 
-/** 紧凑页面标题区：标题与说明同一行，右侧放主要操作。 */
+/** 通用页头，窄屏时操作区移到标题下方。 */
 export default function PageHeader({ title, description, actions }: PageHeaderProps) {
   return (
     <div className="page-head">

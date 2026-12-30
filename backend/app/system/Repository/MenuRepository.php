@@ -10,7 +10,7 @@ final class MenuRepository
     /** @return array<int,array<string,mixed>> */
     public function all(): array
     {
-        return Db::name('sys_menu')->order('sort', 'asc')->order('id', 'asc')->select()->toArray();
+        return Db::name('sys_menu')->whereNotIn('path', config('menu_components.retired_paths'))->order('sort', 'asc')->order('id', 'asc')->select()->toArray();
     }
 
     public function findById(int $id): ?array

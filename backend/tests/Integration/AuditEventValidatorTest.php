@@ -41,7 +41,7 @@ final class AuditEventValidatorTest extends BaseTestCase
     public function testUnknownEventRejected(): void
     {
         $this->expectException(ApiException::class);
-        $this->validator()->normalize('role_deleted', null);
+        $this->validator()->normalize('unknown_role_action', null);
     }
 
     public function testRoleRequiredMetaEnforced(): void

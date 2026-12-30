@@ -37,9 +37,10 @@ describe('sessions api', () => {
       del: async (path: string) => { calls.push({ path }); return null },
     } as unknown as AuthorizedClient
     const api = createSessionsApi(client)
-    const data = await api.listAdmin({ keyword: 'alice', status: 'all', page: 2, page_size: 50 })
+    const { signal } = new AbortController()
+    const data = await api.listAdmin({ keyword: 'alice', status: 'all', page: 2, page_size: 50 }, signal)
     expect(calls[0]?.path).toBe('/system/sessions')
-    expect(calls[0]?.options).toEqual({ query: { keyword: 'alice', status: 'all', page: 2, page_size: 50 } })
+    expect(calls[0]?.options).toEqual({ signal, query: { keyword: 'alice', status: 'all', page: 2, page_size: 50 } })
     expect(data.list[0]?.user_id).toBe('9007199254740993')
     await api.adminRevoke(item.user_id, item.id)
     expect(calls[1]?.path).toBe(`/auth/users/${item.user_id}/sessions/${item.id}`)
@@ -70,6 +71,7 @@ describe('session display utils', () => {
     expect(sessionUserLabel({ ...item, nickname: null })).toBe('alice')
     expect(sessionUserLabel({ ...item, username: null })).toBe('#9007199254740993')
     expect(canRevokeSession(item)).toBe(true)
+    expect(canRevokeSession({ ...item, username: 'Admin' })).toBe(false)
     expect(canRevokeSession({ ...item, status: 'revoked' })).toBe(false)
     expect(canRevokeSession({ ...item, username: null })).toBe(false)
   })

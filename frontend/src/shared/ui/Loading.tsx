@@ -1,8 +1,10 @@
-export interface LoadingProps {
-  text?: string
-}
+import { LoaderCircle } from 'lucide-react'
 
-/** 统一加载态：纯文本占位，不引入 spinner 库 */
-export default function Loading({ text = '加载中…' }: LoadingProps) {
-  return <p className="state-loading">{text}</p>
+export default function Loading({ text = '加载中' }: { text?: string }) {
+  return (
+    <div className="state-loading" role="status">
+      <LoaderCircle size={24} className="spin" aria-hidden="true" />
+      <span className="sr-only">{text}</span>
+    </div>
+  )
 }

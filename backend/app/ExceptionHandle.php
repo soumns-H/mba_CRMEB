@@ -64,6 +64,11 @@ class ExceptionHandle extends Handle
             return $e->getResponse();
         }
 
+        if (str_starts_with(ltrim($request->entryPath ?? $request->pathinfo(), '/'), 'app-api/')) {
+            $error = $this->mapException($e);
+            return \app\mobile\MobileResponse::send(null, $error['message'], $error['status']);
+        }
+
         // 2. 非 API 请求交回框架：保持原生行为（欢迎页、HTML 调试页）。
         if (!$this->isApiRequest($request)) {
             return parent::render($request, $e);
@@ -78,7 +83,7 @@ class ExceptionHandle extends Handle
      */
     private function isApiRequest(\think\Request $request): bool
     {
-        $path = '/' . ltrim($request->pathinfo(), '/');
+        $path = '/' . ltrim($request->entryPath ?? $request->pathinfo(), '/');
         if (str_starts_with($path, self::API_PATH_PREFIX)) {
             return true;
         }
@@ -276,17 +281,18 @@ class ExceptionHandle extends Handle
 
         try {
             $map = $this->mapException($exception);
+            $mobile = str_starts_with(ltrim(request()->entryPath ?? '', '/'), 'app-api/');
 
             $fields = [
                 'request_id' => $this->currentRequestId(),
                 'exception'  => get_class($exception),
-                'message'    => $exception->getMessage(),
+                'message'    => $mobile ? $map['message'] : $exception->getMessage(),
                 'file'       => $exception->getFile(),
                 'line'       => $exception->getLine(),
             ];
 
             // 4xx 不带 trace：404 的堆栈全是框架内部帧，噪声大于信息
-            if ($map['server_fault']) {
+            if ($map['server_fault'] && !$mobile) {
                 $fields['trace'] = $exception->getTraceAsString();
             }
 

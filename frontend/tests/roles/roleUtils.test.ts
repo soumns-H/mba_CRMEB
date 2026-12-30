@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { MenuOption, PermissionItem } from '../../src/shared/api/roles'
-import { buildMenuTree, canTogglePermission, collectMenuIds, groupPermissions, toggleSelection, validateRoleForm } from '../../src/shared/roles/roleUtils'
+import type { MenuOption } from '../../src/shared/api/roles'
+import { buildMenuTree, canTogglePermission, collectMenuIds, toggleSelection, validateRoleForm } from '../../src/shared/roles/roleUtils'
 
 const base = { code: 'ops', name: '运维', remark: '' }
 
@@ -42,19 +42,6 @@ describe('buildMenuTree', () => {
   it('父节点缺失时提升为根', () => {
     const tree = buildMenuTree([option({ id: '9', parent_id: '404' })])
     expect(tree.map((n) => n.id)).toEqual(['9'])
-  })
-})
-
-describe('groupPermissions', () => {
-  it('按模块分组并排序', () => {
-    const items: PermissionItem[] = [
-      { code: 'sys.role.read', name: 'b', module: 'sys', is_deprecated: false },
-      { code: 'auth.me', name: 'a', module: 'auth', is_deprecated: false },
-      { code: 'sys.user.read', name: 'c', module: 'sys', is_deprecated: true },
-    ]
-    const groups = groupPermissions(items)
-    expect(groups.map((g) => g.module)).toEqual(['auth', 'sys'])
-    expect(groups[1]?.items.map((i) => i.code)).toEqual(['sys.role.read', 'sys.user.read'])
   })
 })
 

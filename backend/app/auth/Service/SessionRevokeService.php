@@ -2,10 +2,10 @@
 
 namespace app\auth\Service;
 
-use app\auth\Repository\PendingOpRepository;
 use app\auth\Repository\SessionRepository;
 use app\auth\Repository\UserRepository;
 use app\auth\Support\Clock;
+use app\auth\Support\SystemAccount;
 use app\support\ApiException;
 use app\support\ErrorCode;
 use think\facade\Db;
@@ -13,8 +13,7 @@ use think\facade\Db;
 /**
  * 管理员单会话撤销（T04 §7.5.2 / §10.3）。
  *
- * 意图先行：trip(pending + breaker) → 业务事务（User 锁 → Session 锁）→ 审计同事务 → 提交 → 删除 pending。
- * 失败保留 pending 与熔断，由 auth:audit-recover 收敛。
+ * 撤销与审计在同一事务内提交。只有事务失败才登记待恢复操作并熔断。
  */
 final class SessionRevokeService
 {
@@ -22,7 +21,6 @@ final class SessionRevokeService
         private UserRepository $users,
         private SessionRepository $sessions,
         private Breaker $breaker,
-        private PendingOpRepository $pending,
         private AuditWriter $audit,
         private Clock $clock
     ) {
@@ -30,34 +28,11 @@ final class SessionRevokeService
 
     public function adminRevoke(int $actorId, int $uid, string $sid, string $requestId, string $ip, string $ua): void
     {
-        // 只读预检：明显无效直接 404，不登记 pending
-        $user = $this->users->findById($uid);
-        $session = $this->sessions->findById($sid);
-        if ($user === null || $session === null || (int) $session['user_id'] !== $uid) {
-            throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '目标用户或会话不存在', 404);
-        }
-
         $operationId = $this->operationId($uid, $sid, $actorId, $requestId);
-
-        $this->breaker->trip([
-            'operation_id'         => $operationId,
-            'intent_type'          => 'admin_revoke',
-            'request_id'           => $requestId,
-            'session_id'           => $sid,
-            'user_id'              => $uid,
-            'actor_user_id'        => $actorId,
-            'end_reason'           => 'admin_revoked',
-            'event_type'           => 'session_revoked',
-            'presented_token_hash' => null,
-            'observed_hash_slot'   => null,
-            'observed_rotated_at'  => null,
-            'observed_grace_used'  => null,
-            'created_at'           => gmdate('Y-m-d H:i:s', $this->clock->now()),
-            'attempts'             => 0,
-        ]);
 
         $utc = gmdate('Y-m-d H:i:s', $this->clock->now());
 
+        $validated = false;
         Db::startTrans();
         try {
             // 锁顺序：User -> Session
@@ -69,6 +44,11 @@ final class SessionRevokeService
                 throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '目标用户或会话不存在', 404);
             }
 
+            if (SystemAccount::isAdmin($lockedUser['username'])) {
+                throw new ApiException(ErrorCode::COMMON_VALIDATION_ERROR, '系统管理员 admin 不可强制下线', 422);
+            }
+
+            $validated = true;
             if ($lockedSession['status'] === 'active') {
                 $this->sessions->revoke($sid, 'admin_revoked', $utc);
                 $this->audit->write($this->row($operationId, $actorId, $sid, 'admin_revoked', null, $requestId, $ip, $ua));
@@ -81,18 +61,32 @@ final class SessionRevokeService
             }
 
             Db::commit();
-        } catch (ApiException $e) {
-            $this->safeRollback();
-            throw $e;
         } catch (\Throwable $e) {
             $this->safeRollback();
+            // 无效目标或受保护账号不产生撤销意图。
+            if ($e instanceof ApiException && $e->getHttpStatus() < 500) {
+                throw $e;
+            }
+            if (!$validated) {
+                throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '无法核实会话归属', 503, null, $e);
+            }
+            $this->breaker->trip([
+                'operation_id'         => $operationId,
+                'intent_type'          => 'admin_revoke',
+                'request_id'           => $requestId,
+                'session_id'           => $sid,
+                'user_id'              => $uid,
+                'actor_user_id'        => $actorId,
+                'end_reason'           => 'admin_revoked',
+                'event_type'           => 'session_revoked',
+                'presented_token_hash' => null,
+                'observed_hash_slot'   => null,
+                'observed_rotated_at'  => null,
+                'observed_grace_used'  => null,
+                'created_at'           => gmdate('Y-m-d H:i:s', $this->clock->now()),
+                'attempts'             => 0,
+            ]);
             throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '管理员撤销失败', 503, null, $e);
-        }
-
-        // 业务已提交；删除 pending 失败也不回滚，交由恢复命令一致性核对清理
-        try {
-            $this->pending->delete($operationId);
-        } catch (\Throwable $ignored) {
         }
     }
 

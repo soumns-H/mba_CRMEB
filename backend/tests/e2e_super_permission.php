@@ -7,11 +7,8 @@ declare(strict_types=1);
  * 用法：php tests/e2e_super_permission.php remove|restore|check
  */
 
-$pdo = new PDO('mysql:host=127.0.0.1;dbname=ms_test;charset=utf8mb4', 'root', 'root', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'ms_test') {
-    fwrite(STDERR, "ABORT: 数据库不是 ms_test\n");
-    exit(2);
-}
+require_once __DIR__ . '/Support/TestDatabase.php';
+$pdo = TestDatabase::connect();
 
 $action = $argv[1] ?? 'check';
 $role = $pdo->query("SELECT id,code,is_super,status FROM sys_role WHERE code='super_admin'")->fetch(PDO::FETCH_ASSOC);

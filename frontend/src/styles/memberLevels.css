@@ -1,0 +1,23 @@
+.dialog.member-levels { width: 980px; display: flex; flex-direction: column; padding: 22px 24px; }
+.member-levels .tier-content { overflow-y: auto; min-height: 0; }
+.member-levels .tier-note { margin: 0 0 8px; font-size: 13px; color: var(--text-secondary); line-height: 1.65; }
+.tier-grid { margin: 14px 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.tier-head, .tier-row { display: grid; grid-template-columns: 1fr 1.1fr .95fr 1fr 2.3fr; align-items: center; gap: 14px; padding: 11px 16px; }
+.tier-head { background: #f5f8fd; font-size: 12px; color: var(--text-secondary); }
+.tier-row { border-top: 1px solid var(--border); }
+.tier-id { display: grid; gap: 6px; font-size: 14px; }
+.tier-id b { font-size: 12px; width: fit-content; padding: 2px 8px; border-radius: 6px; background: #eef3ff; color: #315fd5; }
+.member-levels .tier-row .form-field { display: grid; min-width: 0; margin: 0; gap: 4px; }
+.tier-row .form-field > span { display: none; }
+.tier-row .form-field input, .tier-row .form-field textarea { width: 100%; min-width: 0; }
+.tier-row .form-field textarea { min-height: 60px; resize: vertical; line-height: 1.45; }
+.tier-row input:read-only { background: #f4f6fa; color: var(--text-muted); }
+.tier-row small { color: var(--text-muted); font-size: 12px; }
+@media (max-width: 820px) {
+  .dialog.member-levels { padding: 16px; }
+  .tier-head { display: none; }
+  .tier-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; align-items: start; }
+  .tier-row .form-field > span { display: block; }
+  .tier-id, .tier-benefits { grid-column: 1 / -1; }
+  .tier-id { display: flex; align-items: center; }
+}

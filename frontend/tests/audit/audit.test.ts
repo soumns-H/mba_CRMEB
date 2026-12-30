@@ -47,6 +47,7 @@ describe('audit api', () => {
         return result
       },
     } as unknown as AuthorizedClient
+    const { signal } = new AbortController()
     const data = await createAuditApi(client).list({
       from: '2026-12-06T02:00:00Z',
       to: '2026-12-13T02:00:00Z',
@@ -55,9 +56,10 @@ describe('audit api', () => {
       request_id: 'req-12345678',
       page: 1,
       page_size: 20,
-    })
+    }, signal)
     expect(calls[0]?.path).toBe('/system/audit')
     expect(calls[0]?.options).toEqual({
+      signal,
       query: {
         from: '2026-12-06T02:00:00Z',
         to: '2026-12-13T02:00:00Z',

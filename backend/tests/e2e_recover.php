@@ -3,11 +3,8 @@ declare(strict_types=1);
 
 /** E2E 辅助：管理员撤销后释放 T04 持久熔断（仅 ms_test）。 */
 
-$pdo = new PDO('mysql:host=127.0.0.1;dbname=ms_test;charset=utf8mb4', 'root', 'root', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'ms_test') {
-    fwrite(STDERR, "ABORT: 数据库不是 ms_test\n");
-    exit(2);
-}
+require_once __DIR__ . '/Support/TestDatabase.php';
+$pdo = TestDatabase::connect();
 
 $pdo->exec("UPDATE auth_runtime_state SET tripped_at='" . gmdate('Y-m-d H:i:s', time() - 120) . "' WHERE id=1");
 $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/think') . ' auth:audit-recover 2>&1';

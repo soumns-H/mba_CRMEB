@@ -1,4 +1,5 @@
 import type { AdminSessionItem, AdminSessionStatus } from '../api/sessions'
+import { isSystemAdmin } from '../users/userUtils'
 
 const STATUS_LABELS: Record<AdminSessionStatus, string> = {
   active: '有效',
@@ -7,6 +8,7 @@ const STATUS_LABELS: Record<AdminSessionStatus, string> = {
 }
 
 const END_REASON_LABELS: Record<string, string> = {
+  user_deleted: '用户已删除',
   admin_revoked: '管理员强制下线',
   user_revoke: '用户退出',
   idle_timeout: '空闲超时',
@@ -50,7 +52,7 @@ export function sessionUserLabel(item: AdminSessionItem): string {
 }
 
 export function canRevokeSession(item: AdminSessionItem): boolean {
-  return item.status === 'active' && item.username !== null && item.user_id !== ''
+  return item.status === 'active' && item.username !== null && !isSystemAdmin(item.username) && item.user_id !== ''
 }
 
 export function buildAdminSessionQuery(

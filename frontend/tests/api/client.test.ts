@@ -297,6 +297,32 @@ describe('F7 Hook 机制', () => {
     expect(observed).toEqual(['http:SYS_FAIL'])
   })
 
+  it('非安全 HTTP 环境没有 randomUUID 时仍能发送请求并生成独立的 UUID v4', async () => {
+    const ids: string[] = []
+    const client = makeClient(async (_url, init) => {
+      ids.push(new Headers(init?.headers).get('X-Request-Id') ?? '')
+      return jsonFetch(envelope(null))()
+    })
+    vi.stubGlobal('crypto', { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) })
+    try {
+      await client.post('/auth/refresh', { body: {} })
+      await client.get('/auth/me')
+      expect(new Set(ids).size).toBe(2)
+      for (const id of ids) expect(id).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('浏览器没有随机源时交由服务器生成请求编号', async () => {
+    vi.stubGlobal('crypto', undefined)
+    try {
+      await expect(makeClient(jsonFetch(envelope(null))).get('/auth/me')).resolves.toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('默认钩子注入 X-Request-Id 与 Content-Type', async () => {
     let headers: Record<string, string> = {}
 

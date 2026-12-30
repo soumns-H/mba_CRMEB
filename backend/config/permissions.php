@@ -7,10 +7,33 @@
 
 return [
     'codes' => [
+        // 营销管理
+        'marketing.exchange.read' => '查看兑换订单',
+        'marketing.exchange.verify' => '核销兑换订单',
+        'marketing.product.read' => '查看积分商品',
+        'marketing.product.create' => '新增积分商品',
+        'marketing.product.update' => '编辑积分商品',
+        'marketing.product.publish' => '上下架积分商品',
+        'marketing.product.delete' => '删除积分商品',
+        'marketing.coupon.read'   => '查看优惠券',
+        'marketing.coupon.create' => '新增优惠券',
+        'marketing.coupon.update' => '编辑优惠券',
+        'marketing.coupon.delete' => '删除优惠券',
+        'marketing.coupon.issue'  => '发放优惠券',
+        'marketing.coupon.redeem' => '核销优惠券',
+        'marketing.coupon.undo_redeem' => '撤销优惠券核销',
         // sys
+        'sys.member.level_manage'   => '管理会员等级',
+        'sys.member.points_adjust'  => '调整会员积分',
+        'sys.member.points_reverse' => '回退会员积分',
+        'sys.member.read'          => '查看会员',
+        'sys.member.create'        => '新增会员',
+        'sys.member.update'        => '编辑会员',
+        'sys.member.delete'        => '删除会员',
         'sys.user.read'            => '查看用户',
         'sys.user.create'          => '创建用户',
         'sys.user.update'          => '编辑用户',
+        'sys.user.delete'          => '删除用户',
         'sys.user.disable'         => '禁用/启用用户',
         'sys.user.assign_role'     => '分配角色',
         'sys.user.reset_password'  => '重置用户密码',

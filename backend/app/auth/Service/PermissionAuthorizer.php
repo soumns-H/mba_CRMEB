@@ -22,24 +22,31 @@ final class PermissionAuthorizer
     ) {
     }
 
+    /** @param string|list<string> $code 复合操作必须同时具备全部权限。 */
     public function assertAllowed(
         int $userId,
-        string $code,
+        string|array $code,
         string $requestId,
         string $ip,
         string $ua,
         string $method,
         string $path
     ): void {
-        $permission = Db::name('sys_permission')->where('code', $code)->find();
-        if ($permission === null || (int) $permission['is_deprecated'] === 1) {
+        $required = array_unique((array) $code);
+        if ($required === []) {
+            throw new ApiException(Errors::FORBIDDEN, '无权限', 403);
+        }
+        $active = Db::name('sys_permission')->whereIn('code', $required)->where('is_deprecated', 0)->column('code');
+        if (array_diff($required, $active) !== []) {
             throw new ApiException(Errors::FORBIDDEN, '无权限', 403);
         }
 
         if ($this->resolver->isSuper($userId)) {
             Db::startTrans();
             try {
-                $this->audit->write($this->row($userId, $code, 'super_access', 'success', $requestId, $ip, $ua, $method, $path));
+                foreach ($required as $permission) {
+                    $this->audit->write($this->row($userId, $permission, 'super_access', 'success', $requestId, $ip, $ua, $method, $path));
+                }
                 Db::commit();
             } catch (\Throwable $e) {
                 try {
@@ -51,12 +58,13 @@ final class PermissionAuthorizer
             return;
         }
 
-        if (in_array($code, $this->resolver->permissionsFor($userId), true)) {
+        $missing = array_diff($required, $this->resolver->permissionsFor($userId));
+        if ($missing === []) {
             return;
         }
 
         try {
-            $this->audit->writeDetached($this->row($userId, $code, 'permission_denied', 'failure', $requestId, $ip, $ua, $method, $path));
+            $this->audit->writeDetached($this->row($userId, reset($missing), 'permission_denied', 'failure', $requestId, $ip, $ua, $method, $path));
         } catch (\Throwable $ignored) {
             // B 类审计失败不得改变授权结果
         }

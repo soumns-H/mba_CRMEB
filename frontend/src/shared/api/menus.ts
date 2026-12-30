@@ -13,6 +13,7 @@ export interface MenuItem {
   permission_code: string | null
   status: number
   visible: boolean
+  is_protected?: boolean
   children: MenuItem[]
 }
 
@@ -53,14 +54,14 @@ export interface MenuWritePayload {
 
 export function createMenusApi(client: AuthorizedClient = authorized) {
   return {
-    list(): Promise<{ list: MenuItem[] }> {
-      return client.get<{ list: MenuItem[] }>('/system/menus')
+    list(signal?: AbortSignal): Promise<{ list: MenuItem[] }> {
+      return client.get<{ list: MenuItem[] }>('/system/menus', { signal })
     },
     get(id: string): Promise<MenuDetail> {
       return client.get<MenuDetail>(`/system/menus/${id}`)
     },
-    options(): Promise<MenuOptions> {
-      return client.get<MenuOptions>('/system/menu-options')
+    options(signal?: AbortSignal): Promise<MenuOptions> {
+      return client.get<MenuOptions>('/system/menu-options', { signal })
     },
     create(payload: MenuWritePayload): Promise<MenuDetail> {
       return client.post<MenuDetail>('/system/menus', { body: payload })

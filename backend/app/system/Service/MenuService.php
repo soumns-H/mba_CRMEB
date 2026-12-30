@@ -26,12 +26,9 @@ final class MenuService
     {
         $rows = $this->repo->all();
         $byId = [];
-        foreach ($rows as $row) {
-            $byId[(int) $row['id']] = $row;
-        }
-
         $children = [];
         foreach ($rows as $row) {
+            $byId[(int) $row['id']] = $row;
             $children[(int) $row['parent_id']][] = (int) $row['id'];
         }
 
@@ -81,6 +78,9 @@ final class MenuService
         }
         $name = $this->name($input['name'] ?? null);
         $path = $this->path($input['path'] ?? null);
+        if (in_array($path, config('menu_components.retired_paths'), true)) {
+            throw $this->invalid('此路径已合并到权限与角色');
+        }
         $icon = $this->icon($input['icon'] ?? null);
         $sort = $this->sort($input['sort'] ?? 0);
         $visible = $this->boolInt($input['visible'] ?? 1, 'visible');
@@ -284,7 +284,7 @@ final class MenuService
             if ($row === null) {
                 throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '菜单不存在', 404);
             }
-            if (in_array((string) $row['path'], (array) config('menu_components.protected_paths'), true)) {
+            if ($this->isProtected((string) $row['path'])) {
                 throw new ApiException(ErrorCode::COMMON_CONFLICT, '系统基础菜单不可删除，只能停用或隐藏', 409);
             }
             if ($this->repo->lockChildren($menuId) !== []) {
@@ -325,6 +325,11 @@ final class MenuService
         return $result;
     }
 
+    private function isProtected(string $path): bool
+    {
+        return in_array($path, (array) config('menu_components.protected_paths'), true);
+    }
+
     private function mapMenu(array $row): array
     {
         return [
@@ -339,6 +344,7 @@ final class MenuService
             'permission_code' => $row['permission_code'] === null ? null : (string) $row['permission_code'],
             'status' => (int) $row['status'],
             'visible' => (int) $row['visible'] === 1,
+            'is_protected' => $this->isProtected((string) $row['path']),
         ];
     }
 

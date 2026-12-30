@@ -157,6 +157,47 @@ final class UserManagementTest extends BaseTestCase
         $this->assertSame(1, $this->auditTotal('user_updated'), '无变化不写审计');
     }
 
+    public function testDeleteRevokesSessionsAndRemovesRoles(): void
+    {
+        $actor = $this->actor();
+        $user = $this->createUserVia('tu_um_' . bin2hex(random_bytes(4)), $actor);
+        $id = $user['id'];
+        $sid = $this->createSession((int) $id, rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='));
+        $this->pdo->exec("INSERT INTO sys_role(code,name) VALUES ('um_role_tmp','临时')");
+        $role = $this->pdo->lastInsertId();
+        $this->pdo->exec("INSERT INTO sys_user_role(user_id,role_id) VALUES ($id,$role)");
+        $this->svc()->delete($actor, 'user-delete', '127.0.0.1', 'phpunit', $id);
+        $this->assertSame('user_deleted', $this->pdo->query("SELECT end_reason FROM auth_session WHERE id='$sid'")->fetchColumn());
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_user WHERE id=$id")->fetchColumn());
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_user_role WHERE user_id=$id")->fetchColumn());
+        $this->assertSame(1, $this->auditTotal('user_deleted'));
+    }
+
+    public function testAdminProtectedEvenFromSuper(): void
+    {
+        $id = $this->pdo->query("SELECT id FROM sys_user WHERE username='admin'")->fetchColumn();
+        $created = $id === false;
+        if ($created) {
+            $id = $this->createUser('admin', 'Qa-Test-Pass-2026!');
+        }
+        try {
+            $actor = $this->superActor();
+            try {
+                $this->svc()->changeStatus($actor, 'admin-disable', '127.0.0.1', 'phpunit', (string) $id, 0);
+                $this->fail('内置管理员不可停用');
+            } catch (ApiException $e) {
+                $this->assertSame(422, $e->getHttpStatus());
+                $this->assertStringContainsString('admin 不可停用', $e->getMessage());
+            }
+            $this->expectExceptionMessage('admin 不可删除');
+            $this->svc()->delete($actor, 'user-delete', '127.0.0.1', 'phpunit', (string) $id);
+        } finally {
+            if ($created) {
+                $this->pdo->exec("DELETE FROM sys_user WHERE id=$id");
+            }
+        }
+    }
+
     public function testDisableRevokesSessionsAndWritesSingleEvent(): void
     {
         $actor = $this->actor();
@@ -369,6 +410,7 @@ final class UserManagementTest extends BaseTestCase
                 fn () => $this->svc()->update($actor, 'um-af-2', '127.0.0.1', 'phpunit', $user['id'], ['nickname' => 'X']),
                 fn () => $this->svc()->resetPassword($actor, 'um-af-3', '127.0.0.1', 'phpunit', $user['id'], 'New-26!'),
                 fn () => $this->svc()->updateRoles($actor, 'um-af-4', '127.0.0.1', 'phpunit', $user['id'], []),
+                fn () => $this->svc()->delete($actor, 'um-af-5', '127.0.0.1', 'phpunit', $user['id']),
             ] as $call) {
                 try {
                     $call();

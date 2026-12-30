@@ -33,6 +33,26 @@ final class AuditEventValidator
         'menu_updated'             => ['changed_fields'],
         'menu_status_changed'      => ['from_status', 'to_status'],
         'menu_deleted'             => [],
+        'role_deleted'             => [],
+        'user_deleted'             => [],
+        'points_order_verified' => [],
+        'product_created' => [],
+        'product_updated' => [],
+        'product_published' => [],
+        'product_unpublished' => [],
+        'product_deleted' => [],
+        'coupon_created'           => [],
+        'coupon_updated'           => [],
+        'coupon_deleted'           => [],
+        'coupon_issued'            => [],
+        'coupon_redeemed'          => [],
+        'coupon_redeem_reversed'   => [],
+        'member_levels_updated'    => [],
+        'member_points_adjusted'   => [],
+        'member_points_reversed'   => [],
+        'member_created'           => [],
+        'member_updated'           => ['changed_fields'],
+        'member_deleted'           => [],
         'user_created'             => [],
         'user_updated'             => ['changed_fields'],
         'user_role_changed'        => ['role_count'],
@@ -44,6 +64,7 @@ final class AuditEventValidator
 
     /** 事件 → 必需 meta 键 */
     private const REQUIRED = [
+        'member_updated'           => ['changed_fields'],
         'role_updated'             => ['changed_fields'],
         'role_status_changed'      => ['from_status', 'to_status'],
         'role_permission_changed'  => ['permission_count'],
@@ -73,12 +94,13 @@ final class AuditEventValidator
     private const CHANGED_FIELDS_ENUM = [
         'role_updated' => ['name', 'remark'],
         'user_updated' => ['nickname'],
+        'member_updated' => ['nickname', 'mobile', 'openid', 'status', 'remark'],
         'menu_updated' => ['name', 'icon', 'sort', 'visible', 'permission_code', 'parent_id'],
     ];
 
-    /** T04 §3.2 的九种合法 auth_session.end_reason */
+    /** 合法 auth_session.end_reason */
     private const END_REASON_ENUM = [
-        'logout', 'password_changed', 'admin_revoked', 'user_disabled', 'replay_detected',
+        'logout', 'password_changed', 'admin_revoked', 'user_disabled', 'user_deleted', 'replay_detected',
         'concurrency_evicted', 'idle_timeout', 'absolute_timeout', 'logout_all',
     ];
 

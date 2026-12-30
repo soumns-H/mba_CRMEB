@@ -8,12 +8,12 @@ async function login(page: Page, user: { username: string; password: string }) {
   await page.getByLabel('用户名').fill(user.username)
   await page.getByLabel('密码').fill(user.password)
   await page.getByRole('button', { name: '登录' }).click()
-  await expect(page.getByRole('button', { name: '退出' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /账户菜单/ })).toBeVisible()
 }
 
 test('审计只读用户从导航进入并查询、分页', async ({ page }) => {
   await login(page, AUDIT_USER)
-  await page.getByRole('link', { name: '审计日志' }).click()
+  await page.getByRole('navigation', { name: '主菜单' }).getByRole('link', { name: '审计日志' }).click()
   await expect(page.getByRole('heading', { name: '审计日志' })).toBeVisible()
   await expect(page.locator('.form-success')).toContainText('共')
 

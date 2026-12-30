@@ -31,7 +31,7 @@ final class KeyRegistry
             );
         }
 
-        $digest = hash('sha256', $raw);
+        $digest = hash('sha256', $file . "\0" . config('jwt.key_dir') . "\0" . $raw);
         if (self::$digest === $digest && self::$keys !== []) {
             return self::$keys;
         }
@@ -78,7 +78,7 @@ final class KeyRegistry
                     $privPath = $this->resolve($dirReal, (string) ($item['private_key'] ?? ''));
                     $priv = @file_get_contents($privPath);
                     if ($priv === false) {
-                        throw $this->bad('私钥文件缺失：' . $kid);
+                        throw $this->bad('签名私钥不可读，请检查文件属主及 PHP 运行用户：' . $kid);
                     }
                     $entry['private'] = $priv;
                     if ($this->bits($priv, true) !== 3072) {

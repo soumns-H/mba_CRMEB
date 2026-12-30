@@ -24,6 +24,13 @@ final class UserController
         return ApiResponse::success(app(UserService::class)->detail($id));
     }
 
+    public function destroy(Request $request, string $id): Response
+    {
+        [$actor, $rid, $ip, $ua] = $this->context($request);
+        app(UserService::class)->delete($actor, $rid, $ip, $ua, $id);
+        return ApiResponse::success(null);
+    }
+
     public function store(Request $request): Response
     {
         [$actor, $rid, $ip, $ua] = $this->context($request);

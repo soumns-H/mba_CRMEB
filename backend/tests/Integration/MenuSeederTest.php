@@ -33,17 +33,38 @@ final class MenuSeederTest extends BaseTestCase
         return $this->pdo->query('SELECT * FROM sys_menu ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function testFreshSeedUsesZeroRootAndFourChildren(): void
+    public function testFreshSuperAdminCanOpenMarketingPages(): void
+    {
+        $seeds = dirname(__DIR__, 2) . '/database/seeds/';
+        require_once $seeds . 'SysRoleSeeder.php';
+        require_once $seeds . 'SysPermissionSeeder.php';
+        require_once $seeds . 'SysRolePermissionSeeder.php';
+        (new SysRoleSeeder())->run();
+        (new SysPermissionSeeder())->run();
+        (new SysRolePermissionSeeder())->run();
+        $codes = $this->pdo->query("SELECT p.code FROM sys_permission p
+            JOIN sys_role_permission rp ON rp.permission_id=p.id
+            JOIN sys_role r ON r.id=rp.role_id WHERE r.code='super_admin'")->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertContains('marketing.product.read', $codes);
+        $this->assertContains('marketing.product.publish', $codes);
+        $this->assertContains('marketing.coupon.read', $codes);
+    }
+
+    public function testFreshSeedUsesSystemAndMarketingDirectories(): void
     {
         $this->seed();
 
         $rows = $this->menus();
-        $this->assertCount(7, $rows);
+        $this->assertCount(11, $rows);
+        $byPath = array_column($rows, null, 'path');
+        $this->assertSame(0, (int) $byPath['/marketing']['parent_id']);
+        $this->assertSame($byPath['/marketing']['id'], $byPath['/marketing/coupons']['parent_id']);
+        $this->assertSame('marketing.coupon.read', $byPath['/marketing/coupons']['permission_code']);
 
         $root = array_values(array_filter($rows, fn (array $r): bool => $r['path'] === '/system'))[0];
         $this->assertSame(0, (int) $root['parent_id'], '根目录 parent_id 必须为 0');
 
-        $children = array_values(array_filter($rows, fn (array $r): bool => $r['path'] !== '/system'));
+        $children = array_values(array_filter($rows, fn (array $r): bool => str_starts_with($r['path'], '/system/')));
         $this->assertCount(6, $children);
         foreach ($children as $child) {
             $this->assertSame((int) $root['id'], (int) $child['parent_id'], $child['path']);
@@ -106,8 +127,8 @@ final class MenuSeederTest extends BaseTestCase
         $this->assertSame('system/users', $rows['/system/users']['component'], '系统字段 component 应恢复');
         $this->assertSame('sys.user.read', $rows['/system/users']['permission_code'], '系统字段 permission_code 应恢复');
 
-        $this->assertCount(8, $rows, '不得产生重复菜单');
-        foreach (['/system/roles', '/system/menus', '/system/permissions'] as $path) {
+        $this->assertCount(12, $rows, '不得产生重复菜单');
+        foreach (['/system/roles', '/system/menus'] as $path) {
             $this->assertSame($before[$path], (int) $rows[$path]['id']);
         }
         $this->assertSame($rootId, (int) $rows['/system']['id']);
@@ -121,7 +142,7 @@ final class MenuSeederTest extends BaseTestCase
         $this->seed();
     }
 
-    public function testSuperMenuTreeReturnsRootAndFourChildren(): void
+    public function testSuperMenuTreeReturnsSystemAndMarketing(): void
     {
         $this->seed();
         $rows = $this->menus();
@@ -139,13 +160,13 @@ final class MenuSeederTest extends BaseTestCase
             $roleId = (int) $this->pdo->lastInsertId();
         }
         $this->pdo->prepare('DELETE FROM sys_role_permission WHERE role_id=?')->execute([$roleId]);
-        foreach (['sys.user.read', 'sys.role.read', 'sys.menu.read', 'sys.permission.read', 'sys.audit.read', 'sys.session.read'] as $code) {
+        foreach (['sys.user.read', 'sys.role.read', 'sys.menu.read', 'sys.permission.read', 'sys.audit.read', 'sys.session.read', 'sys.member.read', 'marketing.coupon.read', 'marketing.product.read', 'marketing.exchange.read'] as $code) {
             $stmt = $this->pdo->prepare('SELECT id FROM sys_permission WHERE code=?');
             $stmt->execute([$code]);
             $permId = (int) ($stmt->fetchColumn() ?: 0);
             if ($permId === 0) {
                 $this->pdo->prepare('INSERT INTO sys_permission (code,name,module,is_deprecated) VALUES (?,?,?,0)')
-                    ->execute([$code, $code, 'sys']);
+                    ->execute([$code, $code, explode('.', $code)[0]]);
                 $permId = (int) $this->pdo->lastInsertId();
             }
             $this->pdo->prepare('INSERT INTO sys_role_permission (role_id, permission_id) VALUES (?,?)')->execute([$roleId, $permId]);
@@ -159,12 +180,16 @@ final class MenuSeederTest extends BaseTestCase
 
         $tree = app(MenuResolver::class)->treeFor($userId);
 
-        $this->assertCount(1, $tree);
+        $this->assertCount(2, $tree);
+        $this->assertSame('/marketing', $tree[1]['path']);
+        $this->assertSame('/marketing/coupons', $tree[1]['children'][0]['path']);
+        $this->assertSame('/marketing/points-products', $tree[1]['children'][1]['path']);
+        $this->assertSame('/marketing/points-orders', $tree[1]['children'][2]['path']);
         $this->assertSame((string) $rootId, $tree[0]['id']);
         $this->assertSame('directory', $tree[0]['type']);
         $this->assertCount(6, $tree[0]['children'], '根目录下应有 6 个菜单');
         $this->assertSame(
-            ['/system/users', '/system/roles', '/system/menus', '/system/permissions', '/system/audit', '/system/sessions'],
+            ['/system/users', '/system/roles', '/system/menus', '/system/audit', '/system/sessions', '/system/members'],
             array_column($tree[0]['children'], 'path')
         );
     }

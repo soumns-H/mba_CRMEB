@@ -4,6 +4,7 @@ namespace app\system\Service;
 
 use app\auth\Service\AuditWriter;
 use app\auth\Service\PasswordService;
+use app\auth\Support\SystemAccount;
 use app\system\Repository\UserRepository;
 use app\support\ApiException;
 use app\support\ErrorCode;
@@ -155,6 +156,10 @@ final class UserService
                 throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '超管角色缺失，拒绝操作', 503);
             }
 
+            if ($target === 0 && SystemAccount::isAdmin($user['username'])) {
+                throw $this->invalid('系统管理员 admin 不可停用');
+            }
+
             if ((int) $user['status'] === $target) {
                 Db::commit();
                 return $this->detail((string) $userId);
@@ -204,7 +209,7 @@ final class UserService
             throw $this->invalid('new_password 必须是字符串');
         }
 
-        // 密码更新、强制改密、Session 撤销与审计统一由认证域负责
+        // 密码更新、改密提醒、Session 撤销与审计统一由认证域负责
         $this->passwords->reset($actorId, $userId, $newPassword, $requestId, $ip, $ua);
 
         return $this->detail((string) $userId);
@@ -309,6 +314,42 @@ final class UserService
             return false;
         }
         return $this->repo->hasRole($userId, (int) $superRole['id']);
+    }
+
+    public function delete(int $actorId, string $requestId, string $ip, string $ua, string $id): void
+    {
+        $target = $this->userId($id);
+        Db::startTrans();
+        try {
+            $row = $this->repo->lockById($target);
+            if ($row === null) {
+                throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '用户不存在', 404);
+            }
+            if (SystemAccount::isAdmin($row['username'])) {
+                throw $this->invalid('系统管理员 admin 不可删除');
+            }
+            $super = $this->repo->superRole(true);
+            if (!$super) {
+                throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '超管角色缺失，拒绝操作', 503);
+            }
+            $superId = (int) $super['id'];
+            if ($this->repo->hasRole($target, $superId)) {
+                if (!$this->isEffectiveSuper($actorId, $super)) {
+                    throw new ApiException(ErrorCode::COMMON_VALIDATION_ERROR, '仅有效超管可删除超管用户', 403);
+                }
+                if ((int) $row['status'] === 1 && !$this->repo->countEffectiveSupers($superId, $target)) {
+                    throw new ApiException(ErrorCode::COMMON_CONFLICT, '不能删除最后一个有效超管', 409);
+                }
+            }
+            $sessions = $this->repo->lockActiveSessions($target);
+            $this->repo->revokeSessions($sessions, 'user_deleted', gmdate('Y-m-d H:i:s'));
+            $this->repo->delete($target);
+            $this->audit($actorId, $requestId, $ip, $ua, 'user_deleted', $target, null);
+            Db::commit();
+        } catch (\Throwable $e) {
+            $this->rollback();
+            throw $this->wrap($e);
+        }
     }
 
     private function audit(int $actorId, string $requestId, string $ip, string $ua, string $event, int $userId, ?array $meta): void

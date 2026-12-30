@@ -13,6 +13,7 @@ use app\auth\Service\RefreshService;
 use app\auth\Service\SessionService;
 use app\auth\Support\AuditContext;
 use app\auth\Support\Clock;
+use app\auth\Support\Errors;
 use app\auth\Support\JwtIssuer;
 use app\auth\Support\RefreshToken;
 use app\support\ApiException;
@@ -20,6 +21,9 @@ use app\support\ApiException;
 #[CoversNothing]
 final class SessionTimeoutTest extends BaseTestCase
 {
+    private const IDLE_TTL = 10800;
+    private const REFRESH_TTL = 3600;
+
     private function clock(int $now): Clock
     {
         return new class($now) extends Clock {
@@ -66,7 +70,7 @@ final class SessionTimeoutTest extends BaseTestCase
         $user = $this->createUser('tu_to_valid_' . bin2hex(random_bytes(3)), 'Qa-Test-Pass-2026!');
         $now = time();
         $sid = $this->createSession($user, RefreshToken::generate(), [
-            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - 1799),
+            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - self::IDLE_TTL + 1),
             'absolute_expires_at' => gmdate('Y-m-d H:i:s', $now + 3600),
         ]);
         $before = $this->sessionRow($sid)['last_seen_at'];
@@ -77,18 +81,18 @@ final class SessionTimeoutTest extends BaseTestCase
         $this->assertSame(0, $this->timeoutAuditCount());
     }
 
-    public function testIdleExactly30MinutesExpiresWithAudit(): void
+    public function testIdleExactlyThreeHoursExpiresWithAudit(): void
     {
         $user = $this->createUser('tu_to_idle_' . bin2hex(random_bytes(3)), 'Qa-Test-Pass-2026!');
         $now = time();
         $sid = $this->createSession($user, RefreshToken::generate(), [
-            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - 1800),
+            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - self::IDLE_TTL),
             'absolute_expires_at' => gmdate('Y-m-d H:i:s', $now + 3600),
         ]);
 
         try {
             $this->service($this->clock($now))->validate($sid, $user);
-            $this->fail('30 分钟整必须过期');
+            $this->fail('空闲 3 小时整必须过期');
         } catch (ApiException $e) {
             $this->assertSame(401, $e->getHttpStatus());
         }
@@ -105,7 +109,7 @@ final class SessionTimeoutTest extends BaseTestCase
         $user = $this->createUser('tu_to_abs_' . bin2hex(random_bytes(3)), 'Qa-Test-Pass-2026!');
         $now = time();
         $sid = $this->createSession($user, RefreshToken::generate(), [
-            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - 3600),
+            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - self::IDLE_TTL),
             'absolute_expires_at' => gmdate('Y-m-d H:i:s', $now),
         ]);
         try {
@@ -143,7 +147,7 @@ final class SessionTimeoutTest extends BaseTestCase
         $user = $this->createUser('tu_to_audit_' . bin2hex(random_bytes(3)), 'Qa-Test-Pass-2026!');
         $now = time();
         $sid = $this->createSession($user, RefreshToken::generate(), [
-            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - 1800),
+            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - self::IDLE_TTL),
         ]);
         $this->pdo->exec("CREATE TRIGGER trg_s2a_audit BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='blocked'");
         try {
@@ -172,13 +176,40 @@ final class SessionTimeoutTest extends BaseTestCase
         );
     }
 
+    public function testRefreshWindowRestartsOnRotationAndClosesBeforeSessionTimeout(): void
+    {
+        $user = $this->createUser('tu_to_window', 'Qa-Test-Pass-2026!');
+        $now = time();
+        $token = RefreshToken::generate();
+        $sid = $this->createSession($user, $token, [
+            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - self::REFRESH_TTL + 1),
+        ]);
+        $result = $this->refreshService($this->clock($now))->refresh($token, '127.0.0.1', 'phpunit', 'req-renew');
+        $this->assertSame(gmdate('Y-m-d H:i:s', $now), $this->sessionRow($sid)['last_seen_at']);
+
+        $rotatedAt = $now + self::REFRESH_TTL - 1;
+        $next = $this->refreshService($this->clock($rotatedAt))->refresh($result['refresh'], '127.0.0.1', 'phpunit', 'req-renew-again');
+        $before = $this->sessionRow($sid);
+        try {
+            $this->refreshService($this->clock($rotatedAt + self::REFRESH_TTL))
+                ->refresh($next['refresh'], '127.0.0.1', 'phpunit', 'req-renew-expired');
+            $this->fail('连续 1 小时未刷新必须重新登录');
+        } catch (ApiException $e) {
+            $this->assertSame(401, $e->getHttpStatus());
+            $this->assertSame(Errors::TOKEN_EXPIRED, $e->getErrorCode());
+        }
+        $this->assertSame($before, $this->sessionRow($sid));
+        $this->assertSame(0, $this->timeoutAuditCount());
+        app(Breaker::class)->assertHealthy();
+    }
+
     public function testRefreshIdleTimeoutExpiresWithAudit(): void
     {
         $user = $this->createUser('tu_to_ref_' . bin2hex(random_bytes(3)), 'Qa-Test-Pass-2026!');
         $token = RefreshToken::generate();
         $now = time();
         $sid = $this->createSession($user, $token, [
-            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - 1800),
+            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - self::IDLE_TTL),
             'absolute_expires_at' => gmdate('Y-m-d H:i:s', $now + 3600),
         ]);
         try {
@@ -200,7 +231,7 @@ final class SessionTimeoutTest extends BaseTestCase
         $token = RefreshToken::generate();
         $now = time();
         $sid = $this->createSession($user, $token, [
-            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - 1800),
+            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - self::IDLE_TTL),
         ]);
         $this->pdo->exec("CREATE TRIGGER trg_s2a_refaudit BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='blocked'");
         try {
@@ -221,7 +252,7 @@ final class SessionTimeoutTest extends BaseTestCase
     {
         $user = $this->createUser('tu_to_conc_' . bin2hex(random_bytes(3)), 'Qa-Test-Pass-2026!');
         $sid = $this->createSession($user, RefreshToken::generate(), [
-            'last_seen_at' => gmdate('Y-m-d H:i:s', time() - 1800),
+            'last_seen_at' => gmdate('Y-m-d H:i:s', time() - self::IDLE_TTL),
             'absolute_expires_at' => gmdate('Y-m-d H:i:s', time() + 3600),
         ]);
         $base = sys_get_temp_dir() . '/ms_s2a_' . bin2hex(random_bytes(5));
@@ -310,7 +341,7 @@ final class SessionTimeoutTest extends BaseTestCase
         $password = 'Qa-Test-Pass-2026!';
         $user = $this->createUser($username, $password);
         $sid = $this->createSession($user, RefreshToken::generate(), [
-            'last_seen_at' => gmdate('Y-m-d H:i:s', time() - 1800),
+            'last_seen_at' => gmdate('Y-m-d H:i:s', time() - self::IDLE_TTL),
         ]);
         $before = (int) $this->pdo->query("SELECT COUNT(*) FROM auth_session WHERE user_id={$user}")->fetchColumn();
         $this->pdo->exec("CREATE TRIGGER trg_s2a_loginaudit BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='blocked'");
@@ -407,14 +438,14 @@ final class SessionTimeoutTest extends BaseTestCase
         $token = RefreshToken::generate();
         $sid = $this->createSession($user, $token, [
             'last_seen_at' => gmdate('Y-m-d H:i:s', $t0),
-            'absolute_expires_at' => gmdate('Y-m-d H:i:s', $t0 + 3600),
+            'absolute_expires_at' => gmdate('Y-m-d H:i:s', $t0 + self::IDLE_TTL + 1),
         ]);
         $clockFile = $this->clockFile($t0);
         $hashBefore = $this->sessionRow($sid)['current_token_hash'];
 
         $handle = $this->runLocktimeWorker('refresh', $clockFile, [$token, $user], $user);
         try {
-            file_put_contents($clockFile, (string) ($t0 + 1800));
+            file_put_contents($clockFile, (string) ($t0 + self::IDLE_TTL));
             $this->pdo->commit();
             $result = $this->finishLocktimeWorker($handle);
         } finally {
@@ -440,13 +471,13 @@ final class SessionTimeoutTest extends BaseTestCase
         $user = $this->createUser($username, $password);
         $sid = $this->createSession($user, RefreshToken::generate(), [
             'last_seen_at' => gmdate('Y-m-d H:i:s', $t0),
-            'absolute_expires_at' => gmdate('Y-m-d H:i:s', $t0 + 3600),
+            'absolute_expires_at' => gmdate('Y-m-d H:i:s', $t0 + self::IDLE_TTL + 1),
         ]);
         $clockFile = $this->clockFile($t0);
 
         $handle = $this->runLocktimeWorker('login', $clockFile, [$username, $password], $user);
         try {
-            file_put_contents($clockFile, (string) ($t0 + 1800));
+            file_put_contents($clockFile, (string) ($t0 + self::IDLE_TTL));
             $this->pdo->commit();
             $result = $this->finishLocktimeWorker($handle);
         } finally {
@@ -463,8 +494,8 @@ final class SessionTimeoutTest extends BaseTestCase
 
         $new = $this->pdo->query("SELECT * FROM auth_session WHERE user_id={$user} AND status='active' ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
         $this->assertNotFalse($new);
-        $this->assertSame(gmdate('Y-m-d H:i:s', $t0 + 1800), $new['created_at'], '新会话必须使用锁内时间');
-        $this->assertSame(gmdate('Y-m-d H:i:s', $t0 + 1800 + 28800), $new['absolute_expires_at']);
+        $this->assertSame(gmdate('Y-m-d H:i:s', $t0 + self::IDLE_TTL), $new['created_at'], '新会话必须使用锁内时间');
+        $this->assertSame(gmdate('Y-m-d H:i:s', $t0 + self::IDLE_TTL + 28800), $new['absolute_expires_at']);
     }
 
     public function testLoginExpiresTimedOutSessionsWithAudit(): void
@@ -474,7 +505,7 @@ final class SessionTimeoutTest extends BaseTestCase
         $user = $this->createUser($username, $password);
         $now = time();
         $sid = $this->createSession($user, RefreshToken::generate(), [
-            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - 1800),
+            'last_seen_at' => gmdate('Y-m-d H:i:s', $now - self::IDLE_TTL),
         ]);
 
         $result = app(LoginService::class)->login($username, $password, '127.0.0.1', 'phpunit', 'req-login-timeout');

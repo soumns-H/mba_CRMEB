@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
+import { backend } from './backend'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
@@ -16,7 +17,7 @@ async function login(page: Page, user: { username: string; password: string }) {
   await page.getByLabel('用户名').fill(user.username)
   await page.getByLabel('密码').fill(user.password)
   await page.getByRole('button', { name: '登录' }).click()
-  await expect(page.getByRole('button', { name: '退出' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /账户菜单/ })).toBeVisible()
 }
 
 async function apiLogin(request: APIRequestContext, user: { username: string; password: string }): Promise<string> {
@@ -76,7 +77,6 @@ async function setTargetRoles(page: Page, codes: string[]) {
   }
   await page.getByRole('button', { name: '保存角色' }).click()
   await expect(page.locator('.form-success')).toContainText('角色分配已保存')
-  await page.locator('.dialog').getByRole('button', { name: '取消' }).click()
   await expect(page.locator('.dialog')).toHaveCount(0)
 }
 
@@ -112,7 +112,7 @@ async function restoreViaApi(request: APIRequestContext): Promise<void> {
 }
 
 function superPermission(action: 'remove' | 'restore' | 'check') {
-  const script = path.resolve(process.cwd(), '../backend/tests/e2e_super_permission.php')
+  const script = path.resolve(backend, 'tests/e2e_super_permission.php')
   const output = execFileSync(process.env.PHP_BINARY ?? 'php', [script, action], { encoding: 'utf8' })
   const payload = JSON.parse(output.trim())
   expect(payload.ok).toBe(true)
@@ -142,8 +142,8 @@ test('独立 BrowserContext：多角色并集、移除与恢复', async ({ brows
     const initialPaths = menuPaths(me.menus)
     expect(initialPaths).toEqual(expect.arrayContaining(['/system', '/system/users', '/system/roles']))
     expect(new Set(initialPaths).size).toBe(initialPaths.length)
-    await expect(targetPage.getByRole('link', { name: '用户管理', exact: true })).toBeVisible()
-    await expect(targetPage.getByRole('link', { name: '权限与角色', exact: true })).toBeVisible()
+    await expect(targetPage.getByRole('navigation', { name: '主菜单' }).getByRole('link', { name: '用户管理', exact: true })).toBeVisible()
+    await expect(targetPage.getByRole('navigation', { name: '主菜单' }).getByRole('link', { name: '权限与角色', exact: true })).toBeVisible()
     await targetPage.goto('/system/users')
     await expect(targetPage.getByRole('heading', { name: '用户管理' })).toBeVisible()
     await targetPage.goto('/system/roles')
@@ -159,8 +159,8 @@ test('独立 BrowserContext：多角色并集、移除与恢复', async ({ brows
     expect(me.permissions).toContain('sys.user.read')
     expect(me.permissions).not.toContain('sys.role.read')
     expect(menuPaths(me.menus)).not.toContain('/system/roles')
-    await expect(targetPage.getByRole('link', { name: '用户管理', exact: true })).toBeVisible()
-    await expect(targetPage.getByRole('link', { name: '权限与角色', exact: true })).toHaveCount(0)
+    await expect(targetPage.getByRole('navigation', { name: '主菜单' }).getByRole('link', { name: '用户管理', exact: true })).toBeVisible()
+    await expect(targetPage.getByRole('navigation', { name: '主菜单' }).getByRole('link', { name: '权限与角色', exact: true })).toHaveCount(0)
 
     targetToken = await apiLogin(request, TARGET)
     expect((await apiGet(request, '/api/v1/system/users', targetToken)).status()).toBe(200)

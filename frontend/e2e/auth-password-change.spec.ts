@@ -3,22 +3,19 @@ import { expect, test } from '@playwright/test'
 const FORCE = { username: 'e2e_force', password: 'E2e-Pass-2026!' }
 const NEW_PASSWORD = 'E2eNew2026'
 
-test('强制改密：门禁、刷新保持、成功改密后重新登录', async ({ page }) => {
+test('初始密码可以直接登录，刷新后仍可稍后改密', async ({ page }) => {
   await page.goto('/login')
   await page.getByLabel('用户名').fill(FORCE.username)
   await page.getByLabel('密码').fill(FORCE.password)
   await page.getByRole('button', { name: '登录' }).click()
 
-  await expect(page).toHaveURL(/\/change-password$/)
-  await expect(page.getByRole('heading', { name: '修改初始密码' })).toBeVisible()
-
-  // 直接访问首页仍被拦截
-  await page.goto('/')
-  await expect(page).toHaveURL(/\/change-password$/)
-
-  // 刷新后仍保持强制改密
+  await expect(page).toHaveURL(/\/$/)
   await page.reload()
-  await expect(page).toHaveURL(/\/change-password$/)
+  await expect(page.getByRole('heading', { name: '工作台' })).toBeVisible()
+  await page.getByRole('button', { name: /账户菜单/ }).hover()
+  await expect(page.getByText('建议尽快修改初始密码')).toBeVisible()
+  await page.getByRole('link', { name: '修改密码' }).click()
+  await expect(page.getByRole('heading', { name: '修改初始密码' })).toBeVisible()
 
   // 前端校验：两次输入不一致
   await page.locator('input[name="old_password"]').fill(FORCE.password)
@@ -44,5 +41,5 @@ test('强制改密：门禁、刷新保持、成功改密后重新登录', async
   await page.getByLabel('密码').fill(NEW_PASSWORD)
   await page.getByRole('button', { name: '登录' }).click()
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByRole('button', { name: '退出' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /账户菜单/ })).toBeVisible()
 })

@@ -30,17 +30,21 @@ class SysMenuSeeder extends Seeder
 
         $children = [
             ['用户管理', '/system/users', 'system/users', 'users', 'sys.user.read', 1],
-            ['角色管理', '/system/roles', 'system/roles', 'roles', 'sys.role.read', 2],
+            ['权限与角色', '/system/roles', 'system/roles', 'roles', 'sys.role.read', 2],
             ['菜单管理', '/system/menus', 'system/menus', 'menus', 'sys.menu.read', 3],
-            ['权限清单', '/system/permissions', 'system/permissions', 'permissions', 'sys.permission.read', 4],
             ['审计日志', '/system/audit', 'system/audit', 'audit', 'sys.audit.read', 5],
             ['Session 管理', '/system/sessions', 'system/sessions', 'sessions', 'sys.session.read', 6],
+            ['会员管理', '/system/members', 'system/members', 'members', 'sys.member.read', 7],
         ];
 
         foreach ($children as $c) {
             $this->ensure('menu', $c[0], $c[1], $c[2], $c[3], $c[4], $root, $c[5]);
         }
-        $this->messages[] = '  [menu] ensured 7 menus';
+        $marketing = $this->ensure('directory', '营销管理', '/marketing', '', 'megaphone', null, 0, 3);
+        $this->ensure('menu', '积分商城', '/marketing/points-products', 'marketing/points-products', 'shopping-bag', 'marketing.product.read', $marketing, 2);
+        $this->ensure('menu', '优惠券', '/marketing/coupons', 'marketing/coupons', 'ticket', 'marketing.coupon.read', $marketing, 1);
+        $this->ensure('menu', '兑换订单', '/marketing/points-orders', 'marketing/points-orders', 'receipt', 'marketing.exchange.read', $marketing, 3);
+        $this->messages[] = '  [menu] ensured ' . (count($children) + 5) . ' menus';
 
         return $this->messages;
     }

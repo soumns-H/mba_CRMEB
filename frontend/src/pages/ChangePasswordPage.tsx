@@ -5,12 +5,8 @@ import { NormalizedError } from '../shared/api'
 import { useAuth } from '../shared/auth/authContext'
 import { validatePasswordChange } from '../shared/auth/passwordPolicy'
 
-/**
- * 强制修改初始密码。
- * 该页面不渲染业务菜单：must_change_password 期间其他受保护路由都会被重定向到这里。
- */
 export default function ChangePasswordPage() {
-  const { status, user, changePassword, logout } = useAuth()
+  const { status, user, changePassword } = useAuth()
   const navigate = useNavigate()
 
   const [oldPassword, setOldPassword] = useState('')
@@ -23,7 +19,7 @@ export default function ChangePasswordPage() {
     return <Navigate to="/login" replace />
   }
 
-  const mustChange = user?.must_change_password === true
+  const reminder = user?.must_change_password === true
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -46,11 +42,6 @@ export default function ChangePasswordPage() {
     } finally {
       setSubmitting(false)
     }
-  }
-
-  async function onLogout() {
-    await logout()
-    navigate('/login', { replace: true })
   }
 
   return (
@@ -81,9 +72,9 @@ export default function ChangePasswordPage() {
           <div className="login-form-head">
             <span className="login-form-icon"><KeyRound size={20} /></span>
             <p className="login-kicker">安全设置</p>
-            <h1 className="login-title">修改初始密码</h1>
-            {mustChange && (
-              <p className="login-hint">首次登录或密码已被重置，请先设置新密码后再进入系统。</p>
+            <h1 className="login-title">{reminder ? '修改初始密码' : '修改密码'}</h1>
+            {reminder && (
+              <p className="login-hint">当前使用初始或重置密码，建议尽快修改，也可稍后处理。</p>
             )}
           </div>
 
@@ -134,8 +125,8 @@ export default function ChangePasswordPage() {
             {submitting ? '提交中…' : '修改密码'}
           </button>
 
-          <button className="login-link" type="button" onClick={() => void onLogout()}>
-            退出登录
+          <button className="login-link" type="button" disabled={submitting} onClick={() => navigate('/', { replace: true })}>
+            返回工作台
           </button>
         </form>
       </section>

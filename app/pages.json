@@ -1,0 +1,148 @@
+{
+  "easycom": {
+    "autoscan": true
+  },
+  "pages": [
+    {
+      "path": "pages/auth/login",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "会员登录",
+        "backgroundColor": "#F6F4F0"
+      }
+    },
+    {
+      "path": "pages/home/home",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "云汇广场",
+        "enablePullDownRefresh": false
+      }
+    },
+    {
+      "path": "pages/parking/parking",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "停车缴费",
+        "navigationBarBackgroundColor": "#E9D5B0",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/coupons/coupons",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "超值好券",
+        "navigationBarBackgroundColor": "#FAF7F0",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/mine/mine",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "个人中心"
+      }
+    },
+    {
+      "path": "pages/member/member",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "会员中心"
+      }
+    },
+    {
+      "path": "pages/profile/profile",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "个人资料",
+        "backgroundColor": "#F4F2EE"
+      }
+    },
+    {
+      "path": "pages/points-records/points-records",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "积分明细",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mall/mall",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "积分商城",
+        "navigationBarBackgroundColor": "#FAF7F0",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/member-benefits/member-benefits",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "会员等级与权益"
+      }
+    },
+    {
+      "path": "pages/brand-guide/brand-guide",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "品牌导览"
+      }
+    },
+    {
+      "path": "pages/bind-plate/bind-plate",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "绑定车牌",
+        "navigationBarBackgroundColor": "#E9D5B0",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/invoices/invoices",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "停车开票",
+        "navigationBarBackgroundColor": "#E9D5B0",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/parking-coupons/parking-coupons",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "停车券",
+        "navigationBarBackgroundColor": "#FAF7F0",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/activity/activity",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "活动中心",
+        "navigationBarBackgroundColor": "#FAF7F0",
+        "navigationBarTextStyle": "black"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "云汇广场",
+    "navigationBarBackgroundColor": "#FAF7F0",
+    "backgroundColor": "#F8F6F2"
+  },
+  "tabBar": {
+    "color": "#8E8276",
+    "selectedColor": "#A76E39",
+    "backgroundColor": "#FFFCF8",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/home", "text": "首页", "iconPath": "static/tab/home.png", "selectedIconPath": "static/tab/home-active.png" },
+      { "pagePath": "pages/parking/parking", "text": "停车", "iconPath": "static/tab/parking.png", "selectedIconPath": "static/tab/parking-active.png" },
+      { "pagePath": "pages/coupons/coupons", "text": "好券", "iconPath": "static/tab/coupon.png", "selectedIconPath": "static/tab/coupon-active.png" },
+      { "pagePath": "pages/mine/mine", "text": "我的", "iconPath": "static/tab/mine.png", "selectedIconPath": "static/tab/mine-active.png" }
+    ]
+  }
+}

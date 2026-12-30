@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
 import { CheckCircle2, LayoutDashboard, ShieldCheck, Sparkles } from 'lucide-react'
 import { NormalizedError } from '../shared/api'
+import { authErrorMessage } from '../shared/auth/refresh'
 import { useAuth } from '../shared/auth/authContext'
 import { resolveAuthRedirect } from '../shared/auth/guards'
 
@@ -12,11 +13,10 @@ interface LocationState {
 
 /**
  * 登录页：只负责收集凭据并调用 AuthProvider.login。
- * 已登录（含强制改密）不得停留在本页，统一交给 resolveAuthRedirect 决策。
+ * 已登录不得停留在本页，统一交给 resolveAuthRedirect 决策。
  */
 export default function LoginPage() {
-  const { status, user, login } = useAuth()
-  const navigate = useNavigate()
+  const { status, login, error: authError, reload } = useAuth()
   const location = useLocation()
   const state = (location.state as LocationState | null) ?? null
 
@@ -27,11 +27,14 @@ export default function LoginPage() {
 
   const redirect = resolveAuthRedirect({
     status,
-    mustChangePassword: user?.must_change_password === true,
     pathname: '/login',
   })
   if (redirect !== null) {
-    return <Navigate to={redirect} replace />
+    const from = state?.from
+    const target = redirect === '/' && typeof from === 'string' && /^\/(?![\\/])/.test(from)
+      ? from
+      : redirect
+    return <Navigate to={target} replace />
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -40,9 +43,8 @@ export default function LoginPage() {
     setSubmitting(true)
     try {
       await login(username.trim(), password)
-      navigate(state?.from ?? '/', { replace: true })
     } catch (cause) {
-      setError(cause instanceof NormalizedError ? cause.message : '登录失败，请稍后重试')
+      setError(cause instanceof NormalizedError ? authErrorMessage(cause) : '登录失败，请稍后重试')
     } finally {
       setSubmitting(false)
     }
@@ -125,9 +127,15 @@ export default function LoginPage() {
             />
           </label>
 
-          {error !== '' && <p className="login-error" role="alert">{error}</p>}
-
-          <button className="login-submit" type="submit" disabled={submitting}>
+          {(error !== '' || status === 'error') && (
+            <p className="login-error" role="alert">
+              {error || authError}
+              {status === 'error' && (
+                <button type="button" onClick={() => { setError(''); void reload() }}>重试</button>
+              )}
+            </p>
+          )}
+          <button className="login-submit" type="submit" disabled={submitting || status === 'loading'}>
             {submitting ? '正在登录…' : '登录系统'}
           </button>
 

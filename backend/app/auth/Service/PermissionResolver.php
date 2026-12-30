@@ -32,6 +32,12 @@ final class PermissionResolver implements PermissionResolverInterface
 
     public function permissionsFor(int $userId): array
     {
+        return $this->permissionsForRoles($this->activeRoleIds($userId));
+    }
+
+    /** @return list<int> */
+    public function activeRoleIds(int $userId): array
+    {
         $roleIds = Db::name('sys_user_role')
             ->alias('ur')
             ->join('sys_role r', 'r.id = ur.role_id')
@@ -39,6 +45,12 @@ final class PermissionResolver implements PermissionResolverInterface
             ->where('r.status', 1)
             ->column('ur.role_id');
 
+        return array_map('intval', $roleIds);
+    }
+
+    /** @param list<int> $roleIds 已启用的角色 */
+    public function permissionsForRoles(array $roleIds): array
+    {
         if ($roleIds === []) {
             return [];
         }

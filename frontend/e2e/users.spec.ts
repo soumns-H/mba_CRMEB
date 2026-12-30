@@ -8,7 +8,7 @@ async function login(page: Page, username: string, password: string) {
   await page.getByLabel('用户名').fill(username)
   await page.getByLabel('密码').fill(password)
   await page.getByRole('button', { name: '登录' }).click()
-  await expect(page.getByRole('button', { name: '退出' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /账户菜单/ })).toBeVisible()
 }
 
 async function openUsers(page: Page) {
@@ -84,7 +84,6 @@ test('编辑昵称、分配角色、启停与重置密码', async ({ page }) => 
   await option.check()
   await page.getByRole('button', { name: '保存角色' }).click()
   await expect(page.locator('.form-success')).toContainText('角色分配已保存')
-  await page.locator('.dialog').getByRole('button', { name: '取消' }).click()
   await expect(page.locator('.dialog')).toHaveCount(0)
 
   // 重置密码（6–12）
@@ -160,7 +159,25 @@ test('只读详情对话框展示用户信息', async ({ page }) => {
   await page.locator('table.data-table tbody tr').first().getByRole('button', { name: '详情' }).click()
   await expect(page.getByRole('heading', { name: '用户详情' })).toBeVisible()
   await expect(page.locator('.detail-list')).toContainText('角色数')
-  await expect(page.locator('.detail-list')).toContainText('强制改密')
+  await expect(page.locator('.detail-list')).toContainText('改密提醒')
   await page.getByRole('button', { name: '关闭' }).click()
   await expect(page.locator('.detail-list')).toHaveCount(0)
+})
+
+test('删除普通用户需要确认且 admin 没有删除入口', async ({ page }) => {
+  await login(page, 'e2e_super', MANAGER.password)
+  await openUsers(page)
+  const search = page.getByPlaceholder('搜索用户名 / 昵称')
+  await search.fill('admin')
+  const admin = page.locator('tbody tr').filter({ has: page.getByText('admin', { exact: true }) })
+  await expect(admin).toBeVisible()
+  await expect(admin.getByRole('button', { name: '删除' })).toHaveCount(0)
+  await search.clear()
+  const name = 'e2e_user_remove'
+  await createUser(page, name, '临时用户')
+  await page.locator('tbody tr', { hasText: name }).getByRole('button', { name: '删除' }).click()
+  await expect(page.getByRole('dialog')).toContainText('全部会话')
+  await page.getByRole('button', { name: '确认删除' }).click()
+  await expect(page.locator('.form-success')).toContainText('用户已删除')
+  await expect(page.getByText('暂无用户')).toBeVisible()
 })

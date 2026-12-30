@@ -17,7 +17,11 @@ class AppService extends Service
 
     public function boot()
     {
-        // 启动自检：密钥目录/私钥权限不满足即 fail-closed
+        // 由实际处理请求的 PHP 用户创建文件，避免终端执行迁移时以 root 身份生成私钥。
+        if (PHP_SAPI !== 'cli' && config('jwt.auto_provision')) {
+            \app\auth\Support\BootCheck::prepareManagedKeys();
+            return;
+        }
         \app\auth\Support\BootCheck::assertKeyPermissions();
     }
 }

@@ -18,19 +18,8 @@ $token = (string) ($payload['token'] ?? '');
 $barrier = (string) ($payload['barrier'] ?? '');
 $workerId = (string) ($payload['worker_id'] ?? 'w');
 
-$env = [];
-foreach (file($root . '/.env', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
-    if (str_contains($line, '=') && !str_starts_with(trim($line), '#')) {
-        [$k, $v] = explode('=', $line, 2);
-        $env[trim($k)] = trim(trim($v), "\"'");
-    }
-}
-$pdo = new PDO(
-    sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $env['DB_HOST'], $env['DB_PORT'], 'ms_test'),
-    $env['DB_USER'],
-    $env['DB_PASS'],
-    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-);
+require_once __DIR__ . '/TestDatabase.php';
+$pdo = TestDatabase::connect();
 
 $finish = function (array $data) use ($pdo): void {
     echo json_encode($data, JSON_UNESCAPED_UNICODE), PHP_EOL;

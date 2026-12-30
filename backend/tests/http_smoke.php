@@ -157,7 +157,7 @@ $flag = is_array($login2['data']) && ($login2['data']['user']['must_change_passw
 check('login (must change)', $login2['http'] === 200 && $flag, $login2, 'must_change_password=true');
 
 $gated = req('GET', '/api/v1/auth/sessions', ['bearer' => $token2]);
-check('gate blocks /sessions', $gated['http'] === 403 && $gated['code'] === 'AUTH_PASSWORD_CHANGE_REQUIRED', $gated, '403');
+check('password reminder allows /sessions', $gated['http'] === 200, $gated, '200');
 
 $meGated = req('GET', '/api/v1/auth/me', ['bearer' => $token2]);
 check('gate allows /auth/me', $meGated['http'] === 200 && $meGated['code'] === 'OK', $meGated, '200');

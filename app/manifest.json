@@ -1,0 +1,32 @@
+{
+    "name" : "云汇广场会员",
+    "appid" : "__UNI__1DD3E58",
+    "description" : "单商圈会员营销平台 · 会员端小程序骨架（Sprint 0）",
+    "versionName" : "0.1.0",
+    "versionCode" : "100",
+    "transformPx" : false,
+    "app-plus" : {
+        "usingComponents" : true,
+        "nvueStyleCompiler" : "uni-app",
+        "compilerVersion" : 3
+    },
+    "quickapp" : {},
+    "mp-weixin" : {
+        "appid" : "wxcf0e93bf39885471",
+        "setting" : {
+            "urlCheck" : false,
+            "es6" : true,
+            "minified" : true
+        },
+        "usingComponents" : true,
+        "permission" : {},
+        "requiredPrivateInfos" : []
+    },
+    "h5" : {
+        "title" : "云汇广场会员",
+        "router" : {
+            "mode" : "hash"
+        }
+    },
+    "vueVersion" : "3"
+}

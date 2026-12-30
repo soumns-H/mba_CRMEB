@@ -16,19 +16,13 @@ use think\Response;
 
 /**
  * 访问控制（T04 §5.3）：
- * 解析访问类型 → 熔断 → public/refresh → 认证 → 改密门禁 → 权限码 → 放行。
+ * 解析访问类型 → 熔断 → public/refresh → 认证 → 权限码 → 放行。
  */
 final class AccessGuard
 {
-    private const PASSWORD_CHANGE_ALLOWED = [
-        'POST api/v1/auth/change-password',
-        'POST api/v1/auth/logout',
-        'GET api/v1/auth/me',
-    ];
-
     public function handle(Request $request, Closure $next): Response
     {
-        $path = trim((string) $request->pathinfo(), '/');
+        $path = trim($request->entryPath ?? $request->pathinfo(), '/');
         $method = strtoupper((string) $request->method());
 
         $rule = RouteAccess::match($method, $path);
@@ -57,14 +51,9 @@ final class AccessGuard
         $ctx = app(SessionService::class)->validate((string) $claims['sid'], (int) $claims['sub']);
         $request->sessionContext = $ctx;
 
-        if ($ctx->mustChangePassword
-            && !in_array($method . ' ' . $path, self::PASSWORD_CHANGE_ALLOWED, true)) {
-            throw new ApiException(Errors::PASSWORD_CHANGE_REQ, '必须先修改密码', 403);
-        }
-
         if ($rule['type'] === 'permission') {
-            $code = (string) ($rule['permission'] ?? '');
-            if ($code === '') {
+            $code = $rule['permission'] ?? null;
+            if (empty($code)) {
                 throw new ApiException(Errors::FORBIDDEN, '路由未声明权限码', 403);
             }
             app(PermissionAuthorizer::class)->assertAllowed(

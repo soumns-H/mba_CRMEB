@@ -10,7 +10,7 @@ use app\support\ApiException;
 use app\support\ErrorCode;
 use think\facade\Db;
 
-/** 密码：自助改密（撤全部会话）/ 管理员重置（强制改密标记）。 */
+/** 密码：自助改密（撤全部会话）/ 管理员重置（改密提醒标记）。 */
 final class PasswordService
 {
     public function __construct(

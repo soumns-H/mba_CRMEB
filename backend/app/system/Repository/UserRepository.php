@@ -47,6 +47,12 @@ final class UserRepository
         return $row ?: null;
     }
 
+    public function delete(int $id): void
+    {
+        $this->replaceRoles($id, []);
+        Db::name('sys_user')->where('id', $id)->delete();
+    }
+
     public function insert(array $row): int
     {
         return (int) Db::name('sys_user')->insertGetId($row);

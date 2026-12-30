@@ -2,8 +2,11 @@
 
 namespace app\system\Controller;
 
+use app\auth\Support\StrictJson;
 use app\system\Service\RoleService;
+use app\support\ApiException;
 use app\support\ApiResponse;
+use app\support\ErrorCode;
 use think\Request;
 use think\Response;
 
@@ -23,6 +26,13 @@ final class RoleController
     public function show(Request $request, string $id): Response
     {
         return ApiResponse::success(app(RoleService::class)->detail($id));
+    }
+
+    public function destroy(Request $request, string $id): Response
+    {
+        [$actor, $rid, $ip, $ua] = $this->context($request);
+        app(RoleService::class)->delete($actor, $rid, $ip, $ua, $id);
+        return ApiResponse::success(null);
     }
 
     public function store(Request $request): Response
@@ -53,6 +63,20 @@ final class RoleController
     {
         [$actor, $requestId, $ip, $ua] = $this->context($request);
         return ApiResponse::success(app(RoleService::class)->updateMenus($actor, $requestId, $ip, $ua, $id, $request->put('menu_ids')));
+    }
+
+    public function access(Request $request, string $id): Response
+    {
+        [$actor, $requestId, $ip, $ua] = $this->context($request);
+        $raw = (string) $request->getContent();
+        try {
+            StrictJson::assertObject($raw);
+        } catch (ApiException $e) {
+            throw new ApiException(ErrorCode::COMMON_VALIDATION_ERROR, '请提交有效且无重复字段的 JSON 对象', 422);
+        }
+        // 仅转换顶层对象，避免将字段中的 {} 误解为清空绑定的 []。
+        $input = (array) json_decode($raw);
+        return ApiResponse::success(app(RoleService::class)->updateAccess($actor, $requestId, $ip, $ua, $id, $input));
     }
 
     public function permissionCatalog(): Response

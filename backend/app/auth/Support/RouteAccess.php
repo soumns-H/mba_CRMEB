@@ -1,67 +1,67 @@
 <?php
+declare(strict_types=1);
 
 namespace app\auth\Support;
 
-/**
- * 路由访问类型声明（默认拒绝）。
- *
- * match() 返回：
- *  - ['type' => 'public'|'refresh_cookie'|'authenticated'|'permission', 'permission' => ?string]
- *  - 未声明的实际路由 → 由路由层 404；已注册但未声明 → AccessGuard 403
- */
+use app\support\ApiRoutes;
+
+/** 与 ThinkPHP 注册共用业务路由声明，未匹配或策略无效时由 AccessGuard 拒绝。 */
 final class RouteAccess
 {
-    /** @var array<int, array{0:string,1:string,2:string,3:?string}> */
-    private const RULES = [
-        ['POST', '#^api/v1/auth/login$#', 'public', null],
-        ['POST', '#^api/v1/auth/refresh$#', 'refresh_cookie', null],
-        ['POST', '#^api/v1/auth/logout$#', 'authenticated', null],
-        ['POST', '#^api/v1/auth/change-password$#', 'authenticated', null],
-        ['GET', '#^api/v1/auth/me$#', 'authenticated', null],
-        ['GET', '#^api/v1/auth/sessions$#', 'authenticated', null],
-        ['GET', '#^api/v1/system/sessions$#', 'permission', 'sys.session.read'],
-        ['DELETE', '#^api/v1/auth/sessions/[0-9A-HJKMNP-TV-Z]{26}$#', 'authenticated', null],
-        ['DELETE', '#^api/v1/auth/users/[1-9][0-9]{0,19}/sessions/[0-9A-HJKMNP-TV-Z]{26}$#', 'permission', 'sys.session.revoke'],
-        ['GET', '#^api/v1/system/audit$#', 'permission', 'sys.audit.read'],
-        ['GET', '#^api/v1/system/roles$#', 'permission', 'sys.role.read'],
-        ['POST', '#^api/v1/system/roles$#', 'permission', 'sys.role.create'],
-        ['GET', '#^api/v1/system/roles/[1-9][0-9]{0,19}$#', 'permission', 'sys.role.read'],
-        ['PUT', '#^api/v1/system/roles/[1-9][0-9]{0,19}$#', 'permission', 'sys.role.update'],
-        ['PUT', '#^api/v1/system/roles/[1-9][0-9]{0,19}/status$#', 'permission', 'sys.role.update'],
-        ['PUT', '#^api/v1/system/roles/[1-9][0-9]{0,19}/permissions$#', 'permission', 'sys.role.bind_permission'],
-        ['PUT', '#^api/v1/system/roles/[1-9][0-9]{0,19}/menus$#', 'permission', 'sys.role.bind_menu'],
-        ['GET', '#^api/v1/system/permissions$#', 'permission', 'sys.permission.read'],
-        ['GET', '#^api/v1/system/role-menu-options$#', 'permission', 'sys.role.bind_menu'],
-        ['GET', '#^api/v1/system/role-permission-options$#', 'permission', 'sys.role.bind_permission'],
-        ['GET', '#^api/v1/system/users$#', 'permission', 'sys.user.read'],
-        ['POST', '#^api/v1/system/users$#', 'permission', 'sys.user.create'],
-        ['GET', '#^api/v1/system/users/[1-9][0-9]{0,19}$#', 'permission', 'sys.user.read'],
-        ['PUT', '#^api/v1/system/users/[1-9][0-9]{0,19}$#', 'permission', 'sys.user.update'],
-        ['PUT', '#^api/v1/system/users/[1-9][0-9]{0,19}/status$#', 'permission', 'sys.user.disable'],
-        ['PUT', '#^api/v1/system/users/[1-9][0-9]{0,19}/roles$#', 'permission', 'sys.user.assign_role'],
-        ['POST', '#^api/v1/system/users/[1-9][0-9]{0,19}/reset-password$#', 'permission', 'sys.user.reset_password'],
-        ['GET', '#^api/v1/system/user-role-options$#', 'permission', 'sys.user.assign_role'],
-        ['GET', '#^api/v1/system/menus$#', 'permission', 'sys.menu.read'],
-        ['GET', '#^api/v1/system/menus/[1-9][0-9]{0,19}$#', 'permission', 'sys.menu.read'],
-        ['GET', '#^api/v1/system/menu-options$#', 'permission', 'sys.menu.read'],
-        ['POST', '#^api/v1/system/menus$#', 'permission', 'sys.menu.create'],
-        ['PUT', '#^api/v1/system/menus/[1-9][0-9]{0,19}$#', 'permission', 'sys.menu.update'],
-        ['PUT', '#^api/v1/system/menus/[1-9][0-9]{0,19}/status$#', 'permission', 'sys.menu.update'],
-        ['DELETE', '#^api/v1/system/menus/[1-9][0-9]{0,19}$#', 'permission', 'sys.menu.delete'],
-    ];
-
-    /**
-     * @return array{type:string, permission:?string}|null
-     */
+    /** @return array{type:string, permission:string|list<string>|null}|null */
     public static function match(string $method, string $path): ?array
     {
         $path = trim($path, '/');
-        foreach (self::RULES as [$m, $pattern, $type, $permission]) {
-            if ($m === $method && preg_match($pattern, $path) === 1) {
-                return ['type' => $type, 'permission' => $permission];
+        foreach (ApiRoutes::GROUPS as $prefix => $routes) {
+            if (!str_starts_with($path, $prefix . '/')) {
+                continue;
+            }
+
+            $relative = substr($path, strlen($prefix) + 1);
+            foreach ($routes as [$verb, $template, , $policy]) {
+                if ($verb !== $method || !self::matchesPath($template, $relative)) {
+                    continue;
+                }
+                if (in_array($policy, ['public', 'refresh_cookie', 'authenticated'], true)) {
+                    return ['type' => $policy, 'permission' => null];
+                }
+                $codes = is_array($policy) ? $policy : [$policy];
+                if ($codes === [] || !array_is_list($codes)) {
+                    return null;
+                }
+                foreach ($codes as $code) {
+                    if (!is_string($code) || preg_match(PermissionCatalog::CODE_PATTERN, $code) !== 1) {
+                        return null;
+                    }
+                }
+                return ['type' => 'permission', 'permission' => $policy];
             }
         }
         return null;
+    }
+
+    private static function matchesPath(string $template, string $path): bool
+    {
+        if (!str_contains($template, ':')) {
+            return $template === $path;
+        }
+
+        $segments = explode('/', $template);
+        $values = explode('/', $path);
+        if (count($segments) !== count($values)) {
+            return false;
+        }
+        foreach ($segments as $i => $segment) {
+            $matches = match ($segment) {
+                ':id', ':uid' => preg_match('/^[1-9][0-9]{0,19}$/D', $values[$i]) === 1,
+                ':sid' => preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/D', $values[$i]) === 1,
+                default => !str_contains($segment, ':') && $segment === $values[$i],
+            };
+            if (!$matches) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 兼容旧调用：未声明返回 null。 */

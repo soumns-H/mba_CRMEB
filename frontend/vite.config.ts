@@ -1,9 +1,10 @@
 import react from '@vitejs/plugin-react'
+import { loadEnv } from 'vite'
 // 从 vitest/config 导入，才能拿到 `test` 字段的类型
 import { defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
 
   server: {
@@ -14,7 +15,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: loadEnv(mode, process.cwd(), 'API_PROXY_').API_PROXY_TARGET || 'http://127.0.0.1:8000',
         changeOrigin: true,
         // 不做 rewrite：后端路由自带 /api 前缀
       },
@@ -26,4 +27,4 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.{ts,tsx}'],
   },
-})
+}))

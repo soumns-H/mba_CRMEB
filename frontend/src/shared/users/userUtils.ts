@@ -1,5 +1,9 @@
 import type { UserRoleOption } from '../api/users'
 
+export function isSystemAdmin(username: string): boolean {
+  return username.toLowerCase() === 'admin'
+}
+
 export interface CreateUserInput {
   username: string
   nickname: string

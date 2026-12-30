@@ -15,6 +15,26 @@ use RuntimeException;
  */
 final class BootCheck
 {
+    /** 仅供单机默认目录。正常请求无写操作，后续请求只需检查权限。 */
+    public static function prepareManagedKeys(): void
+    {
+        $dir = (string) config('jwt.key_dir');
+        $file = (string) config('jwt.registry');
+        if (is_link($dir) || is_link($file)) {
+            throw new RuntimeException('自动管理密钥不支持符号链接，请使用独立目录');
+        }
+        if (is_file($file)) {
+            try {
+                self::assertKeyPermissions();
+                return;
+            } catch (RuntimeException) {
+                // 目录、文件权限或登记的签名私钥需要检查，在锁内重读最新状态。
+            }
+        }
+        (new KeyStore())->provision($dir, $file);
+        self::assertKeyPermissions();
+    }
+
     /**
      * @throws RuntimeException
      */
@@ -25,8 +45,12 @@ final class BootCheck
             return; // 尚未初始化密钥，不阻断启动
         }
 
-        $data = json_decode((string) file_get_contents($registryFile), true);
-        if (!is_array($data) || !isset($data['keys']) || !is_array($data['keys'])) {
+        $raw = @file_get_contents($registryFile);
+        if ($raw === false) {
+            throw new RuntimeException('无法读取密钥登记文件，请核对 keys 目录属主');
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data) || empty($data['keys']) || !is_array($data['keys'])) {
             throw new RuntimeException('密钥 Registry 结构非法');
         }
 
@@ -53,7 +77,12 @@ final class BootCheck
                 if ($priv === '' || !is_file($dir . DIRECTORY_SEPARATOR . $priv)) {
                     throw new RuntimeException('signing 私钥文件缺失：' . $priv);
                 }
-                Permissions::assertPrivateKeySecure($dir . DIRECTORY_SEPARATOR . $priv);
+                $path = $dir . DIRECTORY_SEPARATOR . $priv;
+                Permissions::assertPrivateKeySecure($path);
+                if (!is_readable($path) || !($handle = @fopen($path, 'rb'))) {
+                    throw new RuntimeException('签名私钥不可读，请核对 PHP 运行用户与文件属主');
+                }
+                fclose($handle);
                 continue;
             }
 

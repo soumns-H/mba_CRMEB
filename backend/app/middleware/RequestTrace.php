@@ -39,6 +39,7 @@ class RequestTrace
     {
         $request->requestId = $this->resolveRequestId($request);
         $request->startedAt = microtime(true);
+        $request->entryPath = $request->pathinfo();
 
         // 异常直接向上抛：不记日志、不渲染、不吞（M12）。
         // 异常路径的访问日志由 ExceptionHandle 用最终状态补记（A4）。
@@ -112,7 +113,7 @@ class RequestTrace
      */
     private function path(Request $request): string
     {
-        $path = ltrim($request->pathinfo(), '/');
+        $path = ltrim($request->entryPath ?? $request->pathinfo(), '/');
 
         return $path === '' ? '/' : '/' . $path;
     }

@@ -10,3 +10,4 @@ Thumbs.db
 /.buildpath
 /.project
 .phpunit.cache/
+/backend.zip

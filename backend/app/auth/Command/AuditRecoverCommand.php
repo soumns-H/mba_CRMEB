@@ -7,6 +7,7 @@ use app\auth\Repository\PendingOpRepository;
 use app\auth\Repository\SessionRepository;
 use app\auth\Repository\UserRepository;
 use app\auth\Service\Breaker;
+use app\auth\Support\SystemAccount;
 use think\console\Command;
 use think\console\Input;
 use think\console\Output;
@@ -72,6 +73,10 @@ final class AuditRecoverCommand extends Command
                         Db::commit();
                         $pendingRepo->delete($operationId);
                         $revoked++;
+                    } elseif ($verdict === 'cancelled') {
+                        $pendingRepo->delete($operationId);
+                        Db::commit();
+                        $cancelled++;
                     } else {
                         Db::rollback();
                         $pendingRepo->incrementAttempts($operationId);
@@ -267,7 +272,7 @@ final class AuditRecoverCommand extends Command
 
     /**
      * admin_revoke 恢复：锁内复核后决定撤销 / already_terminated / blocked。
-     * @return string done|blocked
+     * @return string done|cancelled|blocked
      */
     private function recoverAdminRevoke(
         array $op,
@@ -316,6 +321,10 @@ final class AuditRecoverCommand extends Command
         }
 
         if ($status === 'active') {
+            // 旧版尚未执行的管理员强制下线请求也要遵守内置账号保护。
+            if (SystemAccount::isAdmin($locked[$uid]['username'])) {
+                return 'cancelled';
+            }
             $sessions->revoke($sid, 'admin_revoked', gmdate('Y-m-d H:i:s'));
             $auditWriter->write($this->adminAuditRow($op, 'admin_revoked', null));
             return 'done';

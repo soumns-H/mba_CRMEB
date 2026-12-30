@@ -74,8 +74,7 @@ final class SessionService implements SessionValidatorInterface
             (string) $user['username'],
             (int) $user['status'],
             $absolute,
-            $lastSeen,
-            (int) $user['must_change_password'] === 1
+            $lastSeen
         );
     }
 

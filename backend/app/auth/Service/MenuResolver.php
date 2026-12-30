@@ -22,13 +22,17 @@ final class MenuResolver
     /** @return array<int, array<string,mixed>> */
     public function treeFor(int $userId): array
     {
-        $roleIds = Db::name('sys_user_role')
-            ->alias('ur')
-            ->join('sys_role r', 'r.id = ur.role_id')
-            ->where('ur.user_id', $userId)
-            ->where('r.status', 1)
-            ->column('ur.role_id');
+        $roleIds = $this->resolver->activeRoleIds($userId);
+        return $this->treeForRoles($roleIds, $this->resolver->permissionsForRoles($roleIds));
+    }
 
+    /**
+     * 与 /auth/me 共用同一次解析结果，避免重复读角色和权限。仅用于导航。
+     * @param list<int> $roleIds
+     * @param string[] $permissions
+     */
+    public function treeForRoles(array $roleIds, array $permissions): array
+    {
         if ($roleIds === []) {
             return [];
         }
@@ -38,13 +42,12 @@ final class MenuResolver
             return [];
         }
 
-        $rows = Db::name('sys_menu')->select()->toArray();
+        $rows = Db::name('sys_menu')->whereNotIn('path', config('menu_components.retired_paths'))->select()->toArray();
         $byId = [];
         foreach ($rows as $row) {
             $byId[(int) $row['id']] = $row;
         }
 
-        $permissions = $this->resolver->permissionsFor($userId);
         $allowed = [];
         foreach (array_unique(array_map('intval', $menuIds)) as $id) {
             $this->resolve($id, $byId, $permissions, $allowed);

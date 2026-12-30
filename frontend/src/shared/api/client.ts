@@ -138,7 +138,19 @@ const baseUrlHook: RequestHook = (ctx) => {
 }
 
 const requestIdHook: RequestHook = (ctx) => {
-  ctx.headers['X-Request-Id'] = crypto.randomUUID()
+  const rng = globalThis.crypto
+  if (typeof rng?.randomUUID === 'function') {
+    ctx.headers['X-Request-Id'] = rng.randomUUID()
+    return
+  }
+
+  // HTTP 站点可能没有 randomUUID。使用随机字节生成 UUID v4，缺少随机源时由后端补齐。
+  if (typeof rng?.getRandomValues !== 'function') return
+  const bytes = rng.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('')
+  ctx.headers['X-Request-Id'] = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
 }
 
 const contentTypeHook: RequestHook = (ctx) => {

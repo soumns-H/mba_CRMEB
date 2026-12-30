@@ -280,6 +280,7 @@ final class MenuManagementTest extends BaseTestCase
         // 受保护系统菜单
         $protected = (int) $this->pdo->query("SELECT id FROM sys_menu WHERE path='/system/users' LIMIT 1")->fetchColumn();
         if ($protected > 0) {
+            $this->assertTrue($this->svc()->detail((string) $protected)['is_protected']);
             try {
                 $this->svc()->delete($this->actor(), 't36-d3', '127.0.0.1', 'phpunit', (string) $protected);
                 $this->fail('受保护菜单必须 409');
@@ -289,6 +290,7 @@ final class MenuManagementTest extends BaseTestCase
         }
 
         $free = $this->dir('自由', $this->prefix . '/free');
+        $this->assertFalse($this->svc()->detail($free['id'])['is_protected']);
         $this->svc()->delete($this->actor(), 't36-d4', '127.0.0.1', 'phpunit', $free['id']);
         $this->assertSame(1, $this->auditTotal('menu_deleted'));
     }

@@ -6,12 +6,8 @@ declare(strict_types=1);
  * 用法：php tests/e2e_seed.php seed|cleanup
  */
 
-$dsn = 'mysql:host=127.0.0.1;dbname=ms_test;charset=utf8mb4';
-$pdo = new PDO($dsn, 'root', 'root', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'ms_test') {
-    fwrite(STDERR, "ABORT: 数据库不是 ms_test\n");
-    exit(2);
-}
+require_once __DIR__ . '/Support/TestDatabase.php';
+$pdo = TestDatabase::connect();
 
 $password = 'E2e-Pass-2026!';
 $users = ['e2e_super', 'e2e_limited', 'e2e_force', 'e2e_roles', 'e2e_roles_viewer', 'e2e_users', 'e2e_create_only', 'e2e_reset_only', 'e2e_reset_target', 'e2e_nomenu', 'e2e_menus', 'e2e_audit', 'e2e_sessions', 'e2e_sessions_viewer', 'e2e_session_target', 'e2e_s4c_target'];
@@ -46,7 +42,7 @@ function ensureMenu(PDO $pdo, string $path, ?string $parentPath, string $name, s
             ->execute([$parentId, $parentPath === null ? 'directory' : 'menu', $name, $path, $component, '', $sort, $perm]);
         return (int) $pdo->lastInsertId();
     }
-    $pdo->prepare('UPDATE sys_menu SET parent_id=? WHERE id=?')->execute([$parentId, $id]);
+    $pdo->prepare('UPDATE sys_menu SET parent_id=?, name=? WHERE id=?')->execute([$parentId, $name, $id]);
     return $id;
 }
 
@@ -163,6 +159,11 @@ if (($argv[1] ?? '') === 'seed') {
     cleanupStaticFixtureUsers($pdo, $users);
     cleanupStaticFixtureRoles($pdo, $roles);
 
+    // PHPUnit 的种子重试用例可能留下没有 admin 的测试库。仅补一条不可登录的测试记录。
+    $pdo->exec("INSERT INTO sys_user (username,password_hash,nickname,status,must_change_password)
+        SELECT 'admin','!e2e-admin-protection','E2E 内置管理员',0,0
+        WHERE NOT EXISTS (SELECT 1 FROM sys_user WHERE username='admin')");
+
     // 超管只允许使用规范 super_admin；基线异常时失败，不得创建替代超管
     $super = $pdo->query("SELECT id,is_super,status FROM sys_role WHERE code='super_admin'")->fetch(PDO::FETCH_ASSOC);
     if ($super === false || (int) $super['is_super'] !== 1 || (int) $super['status'] !== 1) {
@@ -183,22 +184,23 @@ if (($argv[1] ?? '') === 'seed') {
 
     // 超管菜单节点带 permission_code，需要对应权限码才能通过菜单过滤
     $stmtPerm = $pdo->prepare('INSERT IGNORE INTO sys_role_permission (role_id,permission_id) VALUES (?,?)');
-    foreach (['sys.user.read', 'sys.role.read', 'sys.menu.read', 'sys.permission.read', 'sys.audit.read', 'sys.session.read'] as $c) {
+    foreach (['sys.user.read', 'sys.role.read', 'sys.menu.read', 'sys.permission.read', 'sys.audit.read', 'sys.session.read', 'sys.member.read', 'sys.member.create', 'sys.member.update', 'sys.member.delete'] as $c) {
         $stmtPerm->execute([$superRole, permId($pdo, $c)]);
     }
 
-    // 菜单（若已存在则校正根节点）
+    // 测试菜单统一使用标准父级与页面标题
     $root = ensureMenu($pdo, '/system', null, '系统管理', '', null, 1);
     $mUsers = ensureMenu($pdo, '/system/users', '/system', '用户管理', 'system/users', 'sys.user.read', 1);
-    $mRoles = ensureMenu($pdo, '/system/roles', '/system', '角色管理', 'system/roles', 'sys.role.read', 2);
+    $mRoles = ensureMenu($pdo, '/system/roles', '/system', '权限与角色', 'system/roles', 'sys.role.read', 2);
     $mMenus = ensureMenu($pdo, '/system/menus', '/system', '菜单管理', 'system/menus', 'sys.menu.read', 3);
-    $mPerms = ensureMenu($pdo, '/system/permissions', '/system', '权限清单', 'system/permissions', 'sys.permission.read', 4);
     $mAudit = ensureMenu($pdo, '/system/audit', '/system', '审计日志', 'system/audit', 'sys.audit.read', 5);
     $mSessions = ensureMenu($pdo, '/system/sessions', '/system', 'Session 管理', 'system/sessions', 'sys.session.read', 6);
 
+    $mMembers = ensureMenu($pdo, '/system/members', '/system', '会员管理', 'system/members', 'sys.member.read', 7);
+
     // 绑定菜单：超管全部；受限角色只绑定根 + 用户管理
     $stmt = $pdo->prepare('INSERT IGNORE INTO sys_role_menu (role_id,menu_id) VALUES (?,?)');
-    foreach ([$root, $mUsers, $mRoles, $mMenus, $mPerms, $mAudit, $mSessions] as $mid) {
+    foreach ([$root, $mUsers, $mRoles, $mMenus, $mAudit, $mSessions, $mMembers] as $mid) {
         $stmt->execute([$superRole, $mid]);
     }
     foreach ([$root, $mUsers] as $mid) {
@@ -375,6 +377,7 @@ if (($argv[1] ?? '') === 'seed') {
 }
 
 if (($argv[1] ?? '') === 'cleanup') {
+    $pdo->exec("DELETE FROM sys_user WHERE username='admin' AND password_hash='!e2e-admin-protection' AND status=0");
     cleanupDynamicFixtures($pdo);
     cleanupStaticFixtureUsers($pdo, $users);
     cleanupStaticFixtureRoles($pdo, $roles);

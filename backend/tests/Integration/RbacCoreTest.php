@@ -131,6 +131,40 @@ final class RbacCoreTest extends BaseTestCase
         $this->assertSame(1, $this->auditCount('permission_denied'));
     }
 
+    public function testCombinedAccessRequiresBothPermissionsAndAuditsTheMissingOne(): void
+    {
+        $path = 'api/v1/system/roles/2/access';
+        $required = RouteAccess::match('PUT', $path)['permission'];
+        $this->assertSame(['sys.role.bind_permission', 'sys.role.bind_menu'], $required);
+        foreach ($required as $code) {
+            $this->permission($code);
+        }
+        foreach ($required as $i => $code) {
+            $user = $this->user('partial' . $i);
+            $role = 'partial_' . $i;
+            $this->role($role);
+            $this->bindRole($user, $role);
+            $this->bindPermission($role, $code);
+            try {
+                $this->authorizer()->assertAllowed($user, $required, 'partial', '127.0.0.1', 'phpunit', 'PUT', $path);
+                $this->fail('只有一种绑定权限时必须拒绝');
+            } catch (ApiException $e) {
+                $this->assertSame(403, $e->getHttpStatus());
+            }
+            $missing = $required[1 - $i];
+            $this->assertSame($missing, $this->pdo->query("SELECT target_id FROM auth_audit_log WHERE event_type='permission_denied' ORDER BY id DESC LIMIT 1")->fetchColumn());
+            $this->bindPermission($role, $missing);
+            $this->authorizer()->assertAllowed($user, $required, 'complete', '127.0.0.1', 'phpunit', 'PUT', $path);
+        }
+        $this->assertSame(2, $this->auditCount('permission_denied'));
+
+        $super = $this->user('all');
+        $this->role('super_all', 1, 1);
+        $this->bindRole($super, 'super_all');
+        $this->authorizer()->assertAllowed($super, $required, 'super-all', '127.0.0.1', 'phpunit', 'PUT', $path);
+        $this->assertSame(2, $this->auditCount('super_access'));
+    }
+
     public function testUnknownOrDeprecatedPermissionDeniedEvenForSuper(): void
     {
         $u = $this->user('super2');

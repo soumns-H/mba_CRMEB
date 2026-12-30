@@ -1,3 +1,5 @@
+import { Folder, Settings, ShoppingCart, Users } from 'lucide-react'
+import { findMenuIcon, MENU_ICONS } from '../../src/shared/menus/menuIcons'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuNode } from '../../src/shared/auth/authApi'
 import {
@@ -7,6 +9,7 @@ import {
   findRouteByComponent,
   findRouteByPath,
   isNavGroup,
+  navigationLinks,
   resolveMenuView,
 } from '../../src/app/routeRegistry'
 
@@ -34,6 +37,7 @@ describe('routeRegistry', () => {
       ['system/menus', '/system/menus', 'sys.menu.read'],
       ['system/audit', '/system/audit', 'sys.audit.read'],
       ['system/sessions', '/system/sessions', 'sys.session.read'],
+      ['system/members', '/system/members', 'sys.member.read'],
     ]
     for (const [component, path, permission] of expected) {
       const entry = findRouteByComponent(component)
@@ -42,7 +46,12 @@ describe('routeRegistry', () => {
       expect(entry?.permission).toBe(permission)
       expect(findRouteByPath(path)?.component).toBe(component)
     }
-    expect(ROUTE_REGISTRY).toHaveLength(5)
+    const paths = ROUTE_REGISTRY.map((route) => route.path)
+    expect(new Set(paths).size).toBe(paths.length)
+    expect(new Set(ROUTE_REGISTRY.map((route) => route.component)).size).toBe(paths.length)
+    for (const reserved of ['/', '/login', '/change-password', '/system', '/system/permissions']) {
+      expect(paths).not.toContain(reserved)
+    }
   })
 
   it('旧的权限清单菜单入口合并后不再生成导航', () => {
@@ -190,12 +199,27 @@ describe('routeRegistry', () => {
     expect(result.skipped[0]?.reason).toBe('malformed')
   })
 
-  it('菜单排序保持后端给定顺序', () => {
+  it('菜单保留管理员自定义的名称和顺序', () => {
     const nav = buildMenuNav([
       menu({ id: 'first', name: '第一', path: '/system/users', component: 'system/users' }),
       menu({ id: 'second', name: '第二', path: '/system/roles', component: 'system/roles' }),
     ])
-    expect(nav.map((g) => g.title)).toEqual(['第一', '权限与角色'])
+    expect(nav.map((g) => g.title)).toEqual(['第一', '第二'])
+    expect(navigationLinks(nav).map((item) => item.title)).toEqual(['第一', '第二'])
+  })
+
+  it('工作台和侧栏共同排除隐藏目录、无页面权限和未绑定页面', () => {
+    const menus = [
+      menu({ id: 'hidden', type: 'directory', visible: false, children: [menu({ id: 'hidden-child' })] }),
+      menu({ id: 'no-role', path: '/system/roles', component: 'system/roles' }),
+      menu({ id: 'shown', type: 'directory', children: [
+        menu({ id: 'session', path: '/system/sessions', component: 'system/sessions' }),
+      ] }),
+    ]
+    const nav = buildMenuNavDetailed(menus, (code) => ['sys.user.read', 'sys.audit.read', 'sys.session.read'].includes(code))
+    expect(nav.items.map(({ id }) => id)).toEqual(['shown'])
+    expect(navigationLinks(nav.items).map(({ id }) => id)).toEqual(['session'])
+    expect(resolveMenuView(menus, buildMenuNavDetailed(menus, () => false))).toBe('empty')
   })
 
   it('区分空菜单与数据无法映射', () => {
@@ -210,5 +234,32 @@ describe('routeRegistry', () => {
 
     const ok = buildMenuNavDetailed([menu({ component: 'system/users' })])
     expect(resolveMenuView([menu({ component: 'system/users' })], ok)).toBe('ok')
+  })
+})
+
+describe('导航图标', () => {
+  it('当前目录、子目录和菜单使用对应的图标，工作台与搜索共用导航图标', () => {
+    const nav = buildMenuNav([menu({
+      id: 'root', type: 'directory', icon: 'settings',
+      children: [menu({
+        id: 'sub', type: 'directory', icon: 'users',
+        children: [menu({ icon: 'shopping-cart' })],
+      })],
+    })])
+    expect(nav[0].icon).toBe(Settings)
+    expect(nav[0].children[0].icon).toBe(Users)
+    expect(navigationLinks(nav)[0].icon).toBe(ShoppingCart)
+  })
+
+  it('旧标识可解析，未登记的图标保持原页面和目录的默认图标', () => {
+    expect(new Set(MENU_ICONS.map((icon) => icon.key)).size).toBe(MENU_ICONS.length)
+    for (const key of ['roles', 'menus', 'members', 'users', 'audit', 'sessions']) {
+      expect(findMenuIcon(key)).toBeDefined()
+    }
+    const nav = buildMenuNav([menu({
+      id: 'root', type: 'directory', icon: '', children: [menu({ icon: 'unknown' })],
+    })])
+    expect(nav[0].icon).toBe(Folder)
+    expect(navigationLinks(nav)[0].icon).toBe(Users)
   })
 })

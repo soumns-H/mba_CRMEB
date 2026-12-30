@@ -33,14 +33,14 @@ export interface AuditListResult {
 
 export function createAuditApi(client: AuthorizedClient = authorized) {
   return {
-    list(query: AuditListQuery): Promise<AuditListResult> {
+    list(query: AuditListQuery, signal?: AbortSignal): Promise<AuditListResult> {
       const params: Record<string, string | number> = {}
       for (const [key, value] of Object.entries(query)) {
         if (value !== undefined && value !== '') {
           params[key] = value
         }
       }
-      return client.get<AuditListResult>('/system/audit', { query: params })
+      return client.get<AuditListResult>('/system/audit', { query: params, signal })
     },
   }
 }

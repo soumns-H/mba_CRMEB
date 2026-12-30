@@ -38,14 +38,17 @@ export interface UserListResult {
 
 export function createUsersApi(client: AuthorizedClient = authorized) {
   return {
-    list(query: UserListQuery): Promise<UserListResult> {
-      return client.get<UserListResult>('/system/users', { query: query as never })
+    list(query: UserListQuery, signal?: AbortSignal): Promise<UserListResult> {
+      return client.get<UserListResult>('/system/users', { query: { ...query }, signal })
     },
     get(id: string): Promise<UserDetail> {
       return client.get<UserDetail>(`/system/users/${id}`)
     },
     create(payload: { username: string; nickname: string; password: string }): Promise<UserDetail> {
       return client.post<UserDetail>('/system/users', { body: payload })
+    },
+    remove(id: string): Promise<null> {
+      return client.del<null>('/system/users/' + id)
     },
     update(id: string, nickname: string): Promise<UserDetail> {
       return client.put<UserDetail>(`/system/users/${id}`, { body: { nickname } })

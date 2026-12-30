@@ -1,3 +1,5 @@
+import { Suspense } from 'react'
+import Loading from '../shared/ui/Loading'
 import { createBrowserRouter, Navigate } from 'react-router'
 import BasicLayout from '../layouts/BasicLayout'
 import ChangePasswordPage from '../pages/ChangePasswordPage'
@@ -6,7 +8,7 @@ import LoginPage from '../pages/LoginPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import RequireAuth from './RequireAuth'
 import RequirePermission from './RequirePermission'
-import { ROUTE_REGISTRY, SYSTEM_HOME_ELEMENT, SYSTEM_HOME_PATH } from './routeRegistry'
+import { LEGACY_PERMISSIONS_PATH, ROUTE_REGISTRY } from './routeRegistry'
 
 /**
  * 路由表：
@@ -32,14 +34,17 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <HomePage /> },
-      {
-        path: SYSTEM_HOME_PATH.replace(/^\//, ''),
-        element: SYSTEM_HOME_ELEMENT,
-      },
-      { path: 'system/permissions', element: <Navigate to="/system/roles" replace /> },
+      { path: 'system', element: <Navigate to="/" replace /> },
+      { path: LEGACY_PERMISSIONS_PATH, element: <Navigate to="/system/roles" replace /> },
       ...ROUTE_REGISTRY.map((entry) => ({
-        path: entry.path.replace(/^\//, ''),
-        element: <RequirePermission permission={entry.permission}>{entry.element}</RequirePermission>,
+        path: entry.path,
+        element: (
+          <RequirePermission permission={entry.permission}>
+            <Suspense fallback={<Loading text={'正在加载' + entry.title + '…'} />}>
+              <entry.Page />
+            </Suspense>
+          </RequirePermission>
+        ),
       })),
       { path: '*', element: <NotFoundPage /> },
     ],

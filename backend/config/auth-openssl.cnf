@@ -1,0 +1,8 @@
+# Local settings for PHP openssl_pkey_new / openssl_pkey_export only.
+[req]
+default_bits = 3072
+default_md = sha256
+distinguished_name = req_dn
+
+[req_dn]
+commonName = Management System

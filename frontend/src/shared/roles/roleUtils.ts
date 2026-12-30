@@ -51,27 +51,6 @@ export function buildMenuTree(options: MenuOption[]): MenuTreeNode[] {
   return roots
 }
 
-export interface PermissionGroup {
-  module: string
-  items: PermissionItem[]
-}
-
-export function groupPermissions(items: PermissionItem[]): PermissionGroup[] {
-  const map = new Map<string, PermissionItem[]>()
-  for (const item of items) {
-    const list = map.get(item.module) ?? []
-    list.push(item)
-    map.set(item.module, list)
-  }
-
-  return [...map.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([module, list]) => ({
-      module,
-      items: [...list].sort((a, b) => a.code.localeCompare(b.code)),
-    }))
-}
-
 /** 切换集合成员（返回新数组，保持稳定顺序）。 */
 export function toggleSelection(list: string[], id: string): string[] {
   return list.includes(id) ? list.filter((item) => item !== id) : [...list, id]

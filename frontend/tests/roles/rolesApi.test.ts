@@ -18,6 +18,7 @@ describe('roles api', () => {
     await roles.updateStatus('7', 0)
     await roles.updatePermissions('7', ['sys.user.read'])
     await roles.updateMenus('7', ['1', '2'])
+    await roles.updateAccess('7', ['sys.user.read'], ['2'])
     await roles.permissions()
     await roles.permissionOptions()
     await roles.menuOptions()
@@ -29,11 +30,13 @@ describe('roles api', () => {
       'PUT /system/roles/7/status',
       'PUT /system/roles/7/permissions',
       'PUT /system/roles/7/menus',
+      'PUT /system/roles/7/access',
       'GET /system/permissions',
       'GET /system/role-permission-options',
       'GET /system/role-menu-options',
     ])
     expect(calls[3]?.options).toEqual({ body: { status: 0 } })
+    expect(calls[6]?.options).toEqual({ body: { permission_codes: ['sys.user.read'], menu_ids: ['2'] } })
     expect(calls[5]?.options).toEqual({ body: { menu_ids: ['1', '2'] } })
   })
 })

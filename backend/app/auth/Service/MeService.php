@@ -24,6 +24,9 @@ final class MeService
             throw new ApiException(Errors::SESSION_REVOKED, '用户不存在', 401);
         }
 
+        $roleIds = $this->resolver->activeRoleIds($userId);
+        $permissions = $this->resolver->permissionsForRoles($roleIds);
+
         return [
             'user' => [
                 'id'                   => (string) $row['id'],
@@ -31,8 +34,8 @@ final class MeService
                 'nickname'             => (string) $row['nickname'],
                 'must_change_password' => (int) $row['must_change_password'] === 1,
             ],
-            'permissions' => $this->resolver->permissionsFor($userId),
-            'menus'       => $this->menus->treeFor($userId),
+            'permissions' => $permissions,
+            'menus'       => $this->menus->treeForRoles($roleIds, $permissions),
         ];
     }
 }

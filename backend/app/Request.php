@@ -12,6 +12,9 @@ class Request extends \think\Request
      */
     public string $requestId = '';
 
+    /** 多应用中间件会移除应用前缀。保留原始路径用于鉴权、异常响应与日志。 */
+    public ?string $entryPath = null;
+
     /**
      * 请求进入时刻（秒，microtime(true)），用于计算访问日志的 duration_ms。
      */

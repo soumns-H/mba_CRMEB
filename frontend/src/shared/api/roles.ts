@@ -6,6 +6,7 @@ export interface RoleItem {
   name: string
   remark: string
   is_super: boolean
+  is_protected?: boolean
   status: number
 }
 
@@ -28,6 +29,7 @@ export interface MenuOption {
   name: string
   path: string
   component: string
+  icon?: string
   permission_code: string | null
   sort: number
   status: number
@@ -56,8 +58,8 @@ export interface RoleWritePayload {
 
 export function createRolesApi(client: AuthorizedClient = authorized) {
   return {
-    list(query: RoleListQuery): Promise<RoleListResult> {
-      return client.get<RoleListResult>('/system/roles', { query: query as never })
+    list(query: RoleListQuery, signal?: AbortSignal): Promise<RoleListResult> {
+      return client.get<RoleListResult>('/system/roles', { query: { ...query }, signal })
     },
     get(id: string): Promise<RoleDetail> {
       return client.get<RoleDetail>(`/system/roles/${id}`)
@@ -65,11 +67,19 @@ export function createRolesApi(client: AuthorizedClient = authorized) {
     create(payload: RoleWritePayload): Promise<RoleDetail> {
       return client.post<RoleDetail>('/system/roles', { body: payload })
     },
+    remove(id: string): Promise<null> {
+      return client.del<null>('/system/roles/' + id)
+    },
     update(id: string, payload: RoleWritePayload): Promise<RoleDetail> {
       return client.put<RoleDetail>(`/system/roles/${id}`, { body: payload })
     },
     updateStatus(id: string, status: 0 | 1): Promise<RoleDetail> {
       return client.put<RoleDetail>(`/system/roles/${id}/status`, { body: { status } })
+    },
+    updateAccess(id: string, codes: string[], menuIds: string[]): Promise<RoleDetail> {
+      return client.put<RoleDetail>('/system/roles/' + id + '/access', {
+        body: { permission_codes: codes, menu_ids: menuIds },
+      })
     },
     updatePermissions(id: string, codes: string[]): Promise<RoleDetail> {
       return client.put<RoleDetail>(`/system/roles/${id}/permissions`, { body: { permission_codes: codes } })

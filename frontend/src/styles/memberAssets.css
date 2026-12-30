@@ -1,0 +1,40 @@
+.dialog.member-assets { width: 720px; padding: 22px 24px; overflow-wrap: anywhere; }
+.member-assets header, .member-assets nav, .asset-bar, .asset-list article {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+}
+.member-assets h2, .member-assets h3 { margin: 0; }
+.member-assets small { display: block; font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.member-assets nav { border-bottom: 1px solid var(--border); justify-content: flex-start; gap: 24px; margin-top: 12px; }
+.member-assets nav button {
+  display: flex; align-items: center; gap: 7px; padding: 12px 0; border: none; color: var(--text-secondary);
+  background: transparent; border-bottom: 2px solid transparent; font-weight: 600; cursor: pointer;
+}
+.member-assets nav button[aria-pressed=true] { color: var(--primary); border-bottom-color: currentColor; }
+.member-assets button { flex-shrink: 0; }
+.asset-bar { min-height: 42px; margin: 14px 0; }
+.asset-bar input { min-width: 0; flex: 1; }
+.asset-bar strong { font-size: 21px; color: var(--primary); margin-left: 6px; }
+.asset-list {
+  position: relative; height: clamp(220px, 41dvh, 460px); overflow: auto; padding: 0 16px;
+  border: 1px solid var(--border); border-radius: 12px; font-size: 14px;
+}
+.asset-list article { padding: 14px 0; line-height: 1.5; }
+.asset-list article + article { border-top: 1px solid var(--border); }
+.asset-list article > div:first-child { min-width: 0; }
+.asset-list article > small, .asset-state { flex-shrink: 0; }
+.asset-state { display: grid; justify-items: end; gap: 8px; font-size: 13px; }
+.asset-list article p, .asset-list details { margin: 6px 0 0; color: var(--text-secondary); font-size: 13px; }
+.asset-list summary { cursor: pointer; color: var(--primary); }
+.asset-list .credit, .asset-notice { color: #087856; }
+.asset-list .debit { color: var(--danger); }
+.asset-empty { text-align: center; margin: 64px 0; color: var(--text-muted); }
+.asset-action { margin-top: 22px; border-top: 1px solid var(--border); padding-top: 18px; }
+.asset-action h3, .asset-action p { margin-bottom: 16px; line-height: 1.6; }
+.asset-notice { padding: 10px 14px; background: #ecfdf5; border-radius: 8px; font-size: 14px; }
+.member-assets .pager { margin-top: 12px; }
+@media (max-width: 540px) {
+  .dialog.member-assets { padding: 16px; }
+  .asset-list { padding: 0 10px; }
+  .asset-bar, .asset-list article { gap: 6px; }
+  .asset-bar input { font-size: 13px; }
+}

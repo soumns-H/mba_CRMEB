@@ -3,6 +3,7 @@
 namespace app\system\Service;
 
 use app\auth\Service\AuditWriter;
+use app\auth\Support\PermissionCatalog;
 use app\system\Repository\RoleRepository;
 use app\support\ApiException;
 use app\support\ErrorCode;
@@ -168,77 +169,71 @@ final class RoleService
 
     public function updatePermissions(int $actorId, string $requestId, string $ip, string $ua, string $id, mixed $codes): array
     {
-        $roleId = $this->roleId($id);
-        if (!is_array($codes) || array_values($codes) !== $codes) {
-            throw $this->invalid('permission_codes 必须是字符串数组');
-        }
-        $codes = array_values(array_unique(array_map('strval', $codes)));
-
-        $rows = $this->repo->permissionsByCodes($codes);
-        if (count($rows) !== count($codes)) {
-            throw $this->invalid('存在不存在的权限码');
-        }
-        foreach ($rows as $row) {
-            if ((int) $row['is_deprecated'] === 1) {
-                throw $this->invalid('存在已废弃的权限码：' . $row['code']);
-            }
-        }
-        $ids = array_map(fn (array $r): int => (int) $r['id'], $rows);
-
-        Db::startTrans();
-        try {
-            $role = $this->repo->lockById($roleId);
-            if ($role === null) {
-                throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '角色不存在', 404);
-            }
-            if ((int) $role['is_super'] === 1) {
-                throw new ApiException(ErrorCode::COMMON_CONFLICT, '超级管理员角色不可修改权限绑定', 409);
-            }
-
-            $before = $this->repo->permissionCodes($roleId);
-            sort($before);
-            sort($codes);
-            if ($before === $codes) {
-                Db::commit();
-                return $this->detail((string) $roleId);
-            }
-
-            $this->repo->replacePermissions($roleId, $ids);
-            $this->audit($actorId, $requestId, $ip, $ua, 'role_permission_changed', $roleId, ['permission_count' => count($codes)]);
-            Db::commit();
-        } catch (\Throwable $e) {
-            $this->rollback();
-            throw $this->wrap($e);
-        }
-
-        return $this->detail((string) $roleId);
+        return $this->replaceBindings($actorId, $requestId, $ip, $ua, $this->roleId($id), $this->permissionCodes($codes), null);
     }
 
     public function updateMenus(int $actorId, string $requestId, string $ip, string $ua, string $id, mixed $menuIds): array
     {
+        return $this->replaceBindings($actorId, $requestId, $ip, $ua, $this->roleId($id), null, $this->menuIds($menuIds, true));
+    }
+
+    public function updateAccess(int $actorId, string $requestId, string $ip, string $ua, string $id, array $input): array
+    {
         $roleId = $this->roleId($id);
-        if (!is_array($menuIds) || array_values($menuIds) !== $menuIds) {
+        if (count($input) !== 2 || !isset($input['permission_codes'], $input['menu_ids'])) {
+            throw $this->invalid('请同时提交 permission_codes 和 menu_ids');
+        }
+        $codes = $this->permissionCodes($input['permission_codes']);
+        $menuIds = $this->menuIds($input['menu_ids'], false);
+        return $this->replaceBindings($actorId, $requestId, $ip, $ua, $roleId, $codes, $menuIds);
+    }
+
+    /** @return list<string> */
+    private function permissionCodes(mixed $codes): array
+    {
+        if (!is_array($codes) || !array_is_list($codes)) {
+            throw $this->invalid('permission_codes 必须是字符串数组');
+        }
+        foreach ($codes as $code) {
+            if (!is_string($code) || preg_match(PermissionCatalog::CODE_PATTERN, $code) !== 1 || trim($code) !== $code) {
+                throw $this->invalid('权限码格式非法');
+            }
+        }
+        $codes = array_unique($codes);
+        sort($codes, SORT_STRING);
+        return $codes;
+    }
+
+    /** @return list<string> 兼容单独绑定菜单接口的整数 ID */
+    private function menuIds(mixed $ids, bool $allowIntegers): array
+    {
+        if (!is_array($ids) || !array_is_list($ids)) {
             throw $this->invalid('menu_ids 必须是数组');
         }
-        $normalizedMap = [];
-        foreach ($menuIds as $value) {
-            if (is_int($value) && $value > 0) {
-                $normalizedMap[$value] = (string) $value;
-                continue;
+        $normalized = [];
+        foreach ($ids as $value) {
+            if ($allowIntegers && is_int($value)) {
+                $value = (string) $value;
             }
-            if (is_string($value) && preg_match('/^[1-9][0-9]*$/', $value) === 1) {
-                $max = (string) PHP_INT_MAX;
-                if (strlen($value) > strlen($max) || (strlen($value) === strlen($max) && strcmp($value, $max) > 0)) {
-                    throw $this->invalid('menu_ids 超出整数范围');
-                }
-                $normalizedMap[(int) $value] = (string) (int) $value;
-                continue;
+            if (!is_string($value) || preg_match('/^[1-9][0-9]*$/D', $value) !== 1 || !IntInput::fits($value)) {
+                throw $this->invalid('menu_ids 必须为整数范围内的规范正整数字符串');
             }
-            throw $this->invalid('menu_ids 必须为正整数或规范数字字符串');
+            $normalized[$value] = $value;
         }
-        $normalized = array_values($normalizedMap);
-        $ids = array_map('intval', $normalized);
+        sort($normalized);
+        return $normalized;
+    }
 
+    /** null 代表保留该类绑定，空数组代表清空。两类绑定共用角色行锁和事务。 */
+    private function replaceBindings(
+        int $actorId,
+        string $requestId,
+        string $ip,
+        string $ua,
+        int $roleId,
+        ?array $codes,
+        ?array $menuIds
+    ): array {
         Db::startTrans();
         try {
             $role = $this->repo->lockById($roleId);
@@ -246,33 +241,51 @@ final class RoleService
                 throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '角色不存在', 404);
             }
             if ((int) $role['is_super'] === 1) {
-                throw new ApiException(ErrorCode::COMMON_CONFLICT, '超级管理员角色不可修改菜单绑定', 409);
+                throw new ApiException(ErrorCode::COMMON_CONFLICT, '超级管理员角色不可修改绑定', 409);
             }
 
-            // 与菜单删除共用 sys_menu 行锁：按 id 升序锁定后复核存在性
-            $lockedMenus = $this->repo->lockMenusByIds($ids);
-            if (count($lockedMenus) !== count($ids)) {
-                throw $this->invalid('存在不存在的菜单 id');
+            if ($codes !== null) {
+                $rows = $this->repo->lockPermissionsByCodes($codes);
+                if (array_diff($codes, array_column($rows, 'code')) !== []) {
+                    throw $this->invalid('存在不存在的权限码');
+                }
+                foreach ($rows as $row) {
+                    if ((int) $row['is_deprecated'] === 1) {
+                        throw $this->invalid('存在已废弃的权限码：' . $row['code']);
+                    }
+                }
+            }
+            if ($menuIds !== null) {
+                // 与删除菜单共用 sys_menu 行锁，按 id 升序锁定后复核存在性。
+                $ids = array_map('intval', $menuIds);
+                if (count($this->repo->lockMenusByIds($ids)) !== count($ids)) {
+                    throw $this->invalid('存在不存在的菜单 id');
+                }
             }
 
-            $before = $this->repo->menuIds($roleId);
-            sort($before);
-            $after = $normalized;
-            sort($after);
-            if ($before === $after) {
-                Db::commit();
-                return $this->detail((string) $roleId);
+            $beforeCodes = $this->repo->permissionCodes($roleId);
+            sort($beforeCodes, SORT_STRING);
+            $beforeMenus = $this->repo->menuIds($roleId);
+            if ($codes !== null && $codes !== $beforeCodes) {
+                $this->repo->replacePermissions($roleId, array_column($rows, 'id'));
+                $this->audit($actorId, $requestId, $ip, $ua, 'role_permission_changed', $roleId, ['permission_count' => count($codes)]);
+            }
+            if ($menuIds !== null && $menuIds !== $beforeMenus) {
+                $this->repo->replaceMenus($roleId, $ids);
+                $this->audit($actorId, $requestId, $ip, $ua, 'role_menu_changed', $roleId, ['menu_count' => count($ids)]);
             }
 
-            $this->repo->replaceMenus($roleId, $ids);
-            $this->audit($actorId, $requestId, $ip, $ua, 'role_menu_changed', $roleId, ['menu_count' => count($ids)]);
+            $detail = [
+                ...$this->mapRole($role),
+                'permission_codes' => $codes ?? $beforeCodes,
+                'menu_ids' => $menuIds ?? $beforeMenus,
+            ];
             Db::commit();
+            return $detail;
         } catch (\Throwable $e) {
             $this->rollback();
             throw $this->wrap($e);
         }
-
-        return $this->detail((string) $roleId);
     }
 
     /** 只读权限清单。 */
@@ -296,11 +309,33 @@ final class RoleService
             'name' => (string) $row['name'],
             'path' => (string) $row['path'],
             'component' => (string) $row['component'],
+            'icon' => (string) $row['icon'],
             'permission_code' => $row['permission_code'] === null ? null : (string) $row['permission_code'],
             'sort' => (int) $row['sort'],
             'status' => (int) $row['status'],
             'visible' => (int) $row['visible'] === 1,
         ], $this->repo->menuCatalog());
+    }
+
+    public function delete(int $actorId, string $requestId, string $ip, string $ua, string $id): void
+    {
+        $target = $this->roleId($id);
+        Db::startTrans();
+        try {
+            $row = $this->repo->lockById($target);
+            if ($row === null) {
+                throw new ApiException(ErrorCode::COMMON_NOT_FOUND, '角色不存在', 404);
+            }
+            if ($this->isProtected($row)) {
+                throw $this->invalid('内置角色不可删除');
+            }
+            $this->repo->delete($target);
+            $this->audit($actorId, $requestId, $ip, $ua, 'role_deleted', $target, null);
+            Db::commit();
+        } catch (\Throwable $e) {
+            $this->rollback();
+            throw $this->wrap($e);
+        }
     }
 
     private function audit(int $actorId, string $requestId, string $ip, string $ua, string $event, int $roleId, ?array $meta): void
@@ -319,6 +354,11 @@ final class RoleService
         ]);
     }
 
+    private function isProtected(array $row): bool
+    {
+        return (int) $row['is_super'] === 1 || in_array(strtolower($row['code']), ['super_admin', 'ops'], true);
+    }
+
     private function mapRole(array $row): array
     {
         return [
@@ -327,6 +367,7 @@ final class RoleService
             'name' => (string) $row['name'],
             'remark' => (string) ($row['remark'] ?? ''),
             'is_super' => (int) $row['is_super'] === 1,
+            'is_protected' => $this->isProtected($row),
             'status' => (int) $row['status'],
         ];
     }

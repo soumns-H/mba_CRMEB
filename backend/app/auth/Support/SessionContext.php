@@ -12,7 +12,6 @@ final class SessionContext
         public readonly int $status,
         public readonly int $absoluteExpiresAt,
         public readonly int $lastSeenAt,
-        public readonly bool $mustChangePassword = false,
     ) {
     }
 }

@@ -35,14 +35,14 @@ export interface AdminSessionListResult {
 
 export function createSessionsApi(client: AuthorizedClient = authorized) {
   return {
-    listAdmin(query: AdminSessionListQuery): Promise<AdminSessionListResult> {
+    listAdmin(query: AdminSessionListQuery, signal?: AbortSignal): Promise<AdminSessionListResult> {
       const params: Record<string, string | number> = {}
       for (const [key, value] of Object.entries(query)) {
         if (value !== undefined && value !== '') {
           params[key] = value
         }
       }
-      return client.get<AdminSessionListResult>('/system/sessions', { query: params })
+      return client.get<AdminSessionListResult>('/system/sessions', { query: params, signal })
     },
     adminRevoke(userId: string, sessionId: string): Promise<null> {
       return client.del<null>(`/auth/users/${userId}/sessions/${sessionId}`)

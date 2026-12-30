@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { NormalizedError } from '../../shared/api'
-import type { AuditListResult, AuditRecord } from '../../shared/api/audit'
+import { useState } from 'react'
 import { auditApi } from '../../shared/api/audit'
+import { usePagedQuery } from '../../shared/hooks/usePagedQuery'
 import {
   auditPagerVisible,
   auditTableVisible,
@@ -17,94 +16,56 @@ import PageHeader from '../../shared/ui/PageHeader'
 import StatusBadge from '../../shared/ui/StatusBadge'
 import EmptyState from '../../shared/ui/EmptyState'
 
-function messageOf(cause: unknown): string {
-  if (cause instanceof NormalizedError) {
-    return `${cause.message}${cause.code ? `（${cause.code}）` : ''}`
-  }
-  return '查询失败，请稍后重试'
-}
-
-const EMPTY_RESULT: AuditListResult = { list: [], total: 0, page: 1, page_size: 20 }
-
-export default function SystemAuditPage() {
+function defaultFilters(): AuditQueryInput {
   const initial = defaultLocalRange()
-  const [input, setInput] = useState<AuditQueryInput>({
+  return {
     fromLocal: initial.from,
     toLocal: initial.to,
     eventType: '',
     actorUserId: '',
     requestId: '',
-  })
-  const [pageSize, setPageSize] = useState(20)
-  const [result, setResult] = useState<AuditListResult>(EMPTY_RESULT)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  }
+}
+
+export default function SystemAuditPage() {
+  const [input, setInput] = useState(defaultFilters)
   const [filtersExpanded, setFiltersExpanded] = useState(false)
-  const seq = useRef(0)
-
-  const execute = useCallback(async (queryInput: AuditQueryInput, page: number, size: number) => {
-    const current = ++seq.current
-    // 新查询开始即丢弃旧结果；失败时不得继续展示上一次查询内容
-    setResult(EMPTY_RESULT)
-    setNotice('')
-    const validation = validateAuditQuery(queryInput)
-    if (validation !== null) {
-      setError(validation)
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setError('')
-    try {
-      const data = await auditApi.list(buildAuditQuery(queryInput, page, size))
-      if (current !== seq.current) {
-        return
-      }
-      setResult(data)
-      setNotice(`共 ${data.total} 条记录`)
-    } catch (cause) {
-      if (current === seq.current) {
-        setResult(EMPTY_RESULT)
-        setError(messageOf(cause))
-      }
-    } finally {
-      if (current === seq.current) {
-        setLoading(false)
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void execute(input, 1, 20)
-    }, 0)
-    return () => clearTimeout(timer)
-    // 仅首次加载使用默认查询
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const [validationError, setValidationError] = useState('')
+  const { result, filters, loading, error: requestError, totalPages, search, goTo, resize } = usePagedQuery(
+    input,
+    (filters, page, size, signal) => auditApi.list(buildAuditQuery(filters, page, size), signal),
+  )
+  const error = validationError || requestError
+  const extraCount = [input.actorUserId, input.requestId].filter(Boolean).length
+  const pending = (Object.keys(input) as (keyof AuditQueryInput)[]).some((key) => input[key] !== filters[key])
 
   function update(patch: Partial<AuditQueryInput>) {
     setInput((current) => ({ ...current, ...patch }))
   }
 
-  function reset() {
-    const range = defaultLocalRange()
-    const next: AuditQueryInput = {
-      fromLocal: range.from,
-      toLocal: range.to,
-      eventType: '',
-      actorUserId: '',
-      requestId: '',
+  function submit() {
+    const next = {
+      ...input,
+      eventType: input.eventType.trim(),
+      actorUserId: input.actorUserId.trim(),
+      requestId: input.requestId.trim(),
     }
+    const validation = validateAuditQuery(next)
     setInput(next)
-    setPageSize(20)
-    void execute(next, 1, 20)
+    setValidationError(validation ?? '')
+    if (validation) {
+      if (extraCount > 0) setFiltersExpanded(true)
+      return
+    }
+    void search(next)
   }
 
-  const totalPages = Math.max(1, Math.ceil(result.total / result.page_size))
-  const canPrev = result.page > 1
-  const canNext = result.page < totalPages
+  function reset() {
+    const next = defaultFilters()
+    setInput(next)
+    setValidationError('')
+    void search(next, 20)
+  }
 
   return (
     <section className="page">
@@ -113,7 +74,7 @@ export default function SystemAuditPage() {
         description="查询认证、授权与管理操作的安全审计记录。"
       />
 
-      <div className="toolbar audit-filters">
+      <form className="toolbar audit-filters" onSubmit={(event) => { event.preventDefault(); submit() }}>
         <label className="audit-field">
           <span>开始时间</span>
           <input type="datetime-local" value={input.fromLocal} onChange={(e) => update({ fromLocal: e.target.value })} />
@@ -144,21 +105,31 @@ export default function SystemAuditPage() {
           aria-expanded={filtersExpanded}
           onClick={() => setFiltersExpanded((value) => !value)}
         >
-          {filtersExpanded ? '收起筛选' : '展开筛选'}
+          {filtersExpanded ? '收起筛选' : '展开筛选'}{extraCount > 0 && `（${extraCount}）`}
         </button>
         <div className="filter-actions">
-          <button type="button" className="btn-primary" disabled={loading} onClick={() => void execute(input, 1, pageSize)}>查询</button>
+          <button type="submit" className="btn-primary" disabled={loading}>查询</button>
           <button type="button" className="btn btn-secondary" disabled={loading} onClick={reset}>重置</button>
         </div>
-      </div>
+      </form>
 
       {error !== '' && <p className="form-error" role="alert">{error}</p>}
-      {notice !== '' && error === '' && <p className="form-success" role="status">{notice}</p>}
-      {loading ? <Loading text="正在查询审计日志…" /> : null}
+      {result && !error && (
+        <p className="form-success" role="status">
+          共 {result.total} 条记录{pending && '，筛选条件已修改，点击查询后生效'}
+        </p>
+      )}
+      {loading && (
+        <>
+          <div className="form-success loading-reserve" aria-hidden="true">&nbsp;</div>
+          <div className="table-card"><Loading /></div>
+          <div className="pager loading-reserve" aria-hidden="true" />
+        </>
+      )}
 
-      {!loading && error === '' && result.list.length === 0 ? (
+      {result && !error && result.list.length === 0 ? (
         <EmptyState title="没有符合条件的审计记录" description="调整时间范围或筛选条件后重试。" />
-      ) : auditTableVisible(error, result.list.length, loading) ? (
+      ) : result && auditTableVisible(error, result.list.length, loading) ? (
         <div className="table-card">
           <div className="table-scroll">
             <table className="data-table audit-table">
@@ -169,21 +140,21 @@ export default function SystemAuditPage() {
                 </tr>
               </thead>
               <tbody>
-                {result.list.map((record: AuditRecord) => (
+                {result.list.map((record) => (
                   <tr key={record.id}>
-                    <td>{isoToLocalDisplay(record.created_at)}</td>
-                    <td><code>{record.event_type}</code></td>
-                    <td>{record.actor_user_id ?? '未登录'}</td>
-                    <td>{record.target_type}</td>
-                    <td><code>{record.target_id}</code></td>
-                    <td>
+                    <td data-label="时间">{isoToLocalDisplay(record.created_at)}</td>
+                    <td data-label="事件类型"><code>{record.event_type}</code></td>
+                    <td data-label="操作者">{record.actor_user_id ?? '未登录'}</td>
+                    <td data-label="目标类型">{record.target_type}</td>
+                    <td data-label="目标 ID"><code>{record.target_id}</code></td>
+                    <td data-label="结果">
                       <StatusBadge tone={record.result === 'success' ? 'success' : record.result === 'failure' ? 'danger' : 'neutral'}>
                         {record.result === 'success' ? '成功' : record.result === 'failure' ? '失败' : record.result}
                       </StatusBadge>
                     </td>
-                    <td><code>{record.request_id}</code></td>
-                    <td>{record.ip || '—'}</td>
-                    <td>
+                    <td data-label="Request ID"><code>{record.request_id}</code></td>
+                    <td data-label="IP">{record.ip || '—'}</td>
+                    <td data-label="附加信息">
                       {record.meta === null ? '—' : (
                         <details>
                           <summary>查看</summary>
@@ -199,18 +170,15 @@ export default function SystemAuditPage() {
         </div>
       ) : null}
 
-      {auditPagerVisible(error, loading) && (
+      {result && auditPagerVisible(error, loading) && (
         <div className="pager">
-          <button type="button" disabled={!canPrev} onClick={() => void execute(input, result.page - 1, result.page_size)}>上一页</button>
+          <button type="button" disabled={result.page <= 1} onClick={() => void goTo(result.page - 1)}>上一页</button>
           <span>第 {result.page} / {totalPages} 页，共 {result.total} 条</span>
-          <button type="button" disabled={!canNext} onClick={() => void execute(input, result.page + 1, result.page_size)}>下一页</button>
+          <button type="button" disabled={result.page >= totalPages} onClick={() => void goTo(result.page + 1)}>下一页</button>
           <select
-            value={String(pageSize)}
-            onChange={(e) => {
-              const size = Number(e.target.value)
-              setPageSize(size)
-              void execute(input, 1, size)
-            }}
+            aria-label="每页条数"
+            value={result.page_size}
+            onChange={(e) => void resize(Number(e.target.value))}
           >
             <option value="20">每页 20</option>
             <option value="50">每页 50</option>

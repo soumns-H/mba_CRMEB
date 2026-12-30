@@ -14,7 +14,7 @@ CREATE TABLE `sys_user` (
   `nickname`             VARCHAR(64)  NOT NULL DEFAULT ''     COMMENT '展示名',
   `email`                VARCHAR(128) NOT NULL DEFAULT ''     COMMENT '联系邮箱（不唯一）',
   `status`               TINYINT UNSIGNED NOT NULL DEFAULT 1  COMMENT '1=启用 0=禁用',
-  `must_change_password` TINYINT UNSIGNED NOT NULL DEFAULT 0  COMMENT '1=下次登录必须改密',
+  `must_change_password` TINYINT UNSIGNED NOT NULL DEFAULT 0  COMMENT '1=登录后提醒改密',
   `last_login_at`        DATETIME     NULL DEFAULT NULL       COMMENT '最近登录成功时间',
   `password_changed_at`  DATETIME     NULL DEFAULT NULL       COMMENT '用户本人最近成功完成密码修改的时间（管理员重置不更新）',
   `created_at`           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',

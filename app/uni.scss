@@ -1,0 +1,41 @@
+/* uni.scss：全局 SCSS 变量，与 prototype/styles/tokens.css 的品牌语义保持一致。
+ * 页面样式只引用变量，不写魔法值（conventions.md 第 4 节）。 */
+
+$brand-50: #fbf6ef;
+$brand-500: #bf874b;
+$brand-600: #a76e39;
+$gold-300: #ead0a5;
+$gold-400: #d6ad76;
+$gold-600: #98683b;
+$ink-900: #29231d;
+$ink-700: #443a31;
+$ink-500: #6e6256;
+$ink-400: #8e8276;
+$ink-200: #d7cec2;
+$ink-100: #ebe4da;
+$ink-050: #f5f0e9;
+$bg: #f8f6f2;
+$white: #ffffff;
+
+$success-500: #0e9f6e;
+$warning-500: #d97706;
+$danger-500: #dc2626;
+
+$radius-sm: 12rpx;
+$radius-md: 16rpx;
+$radius-lg: 24rpx;
+$radius-xl: 32rpx;
+$radius-pill: 999rpx;
+
+$sp-2: 16rpx;
+$sp-3: 24rpx;
+$sp-4: 32rpx;
+$sp-5: 40rpx;
+$sp-6: 48rpx;
+
+$fs-xs: 22rpx;
+$fs-sm: 24rpx;
+$fs-base: 28rpx;
+$fs-lg: 32rpx;
+$fs-xl: 36rpx;
+$fs-2xl: 44rpx;

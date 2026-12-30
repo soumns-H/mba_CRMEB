@@ -12,7 +12,8 @@ final class AuditFailureInjectionTest extends BaseTestCase
     /** 独立连接查询，避免复用测试连接造成假阴性 */
     private function triggerCount(): int
     {
-        $pdo = new PDO('mysql:host=127.0.0.1;dbname=ms_test', 'root', 'root', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        require_once dirname(__DIR__) . '/Support/TestDatabase.php';
+        $pdo = TestDatabase::connect();
         $stmt = $pdo->prepare('SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? AND TRIGGER_NAME = ?');
         $stmt->execute(['ms_test', self::TRIGGER]);
         return (int) $stmt->fetchColumn();

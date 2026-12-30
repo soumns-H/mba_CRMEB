@@ -24,7 +24,13 @@ LUA;
 
         try {
             $client = Cache::store('redis')->handler();
-            $ok = $client->eval($script, 1, $full, $window, $max);
+            // ThinkPHP 在安装 phpredis 时优先使用原生扩展，两种驱动的 EVAL 参数顺序不同。
+            $ok = $client instanceof \Redis
+                ? $client->eval($script, [$full, $window, $max], 1)
+                : $client->eval($script, 1, $full, $window, $max);
+            if ($ok === false) {
+                throw new \RuntimeException('Redis EVAL failed');
+            }
             return (int) $ok === 1;
         } catch (\Throwable $e) {
             throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '限流服务不可用', 503);

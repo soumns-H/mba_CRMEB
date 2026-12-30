@@ -1,6 +1,4 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
-import path from 'node:path'
 
 const PASSWORD = 'E2e-Pass-2026!'
 const MANAGER = { username: 'e2e_sessions', password: PASSWORD }
@@ -13,7 +11,7 @@ async function login(page: Page, user: { username: string; password: string }) {
   await page.getByLabel('用户名').fill(user.username)
   await page.getByLabel('密码').fill(user.password)
   await page.getByRole('button', { name: '登录' }).click()
-  await expect(page.getByRole('button', { name: '退出' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /账户菜单/ })).toBeVisible()
 }
 
 /** 通过独立浏览器上下文登录目标用户，产生真实 active Session。 */
@@ -27,7 +25,7 @@ async function createTargetSession(browser: Browser): Promise<void> {
 test('管理员查看并强制下线目标 Session', async ({ page, browser }) => {
   await createTargetSession(browser)
   await login(page, MANAGER)
-  await page.getByRole('link', { name: 'Session 管理' }).click()
+  await page.getByRole('navigation', { name: '主菜单' }).getByRole('link', { name: 'Session 管理' }).click()
   await expect(page.getByRole('heading', { name: 'Session 管理' })).toBeVisible()
 
   await page.getByPlaceholder('用户名 / 昵称 / Session ID').fill('e2e_session_target')
@@ -38,16 +36,13 @@ test('管理员查看并强制下线目标 Session', async ({ page, browser }) =
   await page.getByRole('button', { name: '强制下线' }).click()
   await expect(page.locator('.dialog')).toContainText('e2e_session_target')
   await page.getByRole('button', { name: '确认下线' }).click()
-  await expect(page.locator('table.session-table tbody')).toHaveCount(0)
-  // 撤销成功会触发 T04 持久熔断，读接口短暂 503；按运维恢复流程释放后继续查询
-  await expect(page.locator('.form-error')).toContainText('认证服务暂时不可用')
-  execFileSync(process.env.PHP_BINARY ?? 'php', [path.resolve(process.cwd(), '../backend/tests/e2e_recover.php')], { stdio: 'ignore' })
-  await page.getByRole('button', { name: '查询' }).click()
+  // 强制下线后管理员必须能立即读取列表，无需执行恢复命令。
+  await expect(page.getByText('Session 已强制下线', { exact: true })).toBeVisible()
+  await expect(page.getByText('没有符合条件的 Session', { exact: true })).toBeVisible()
   await expect(page.locator('.form-error')).toHaveCount(0)
 
   // 切换已撤销并核对结果
   await page.locator('.toolbar select').selectOption('revoked')
-  await page.getByRole('button', { name: '查询' }).click()
   await expect(page.locator('table.session-table tbody')).toContainText('已撤销')
   await expect(page.locator('table.session-table tbody')).toContainText('管理员强制下线')
 })
@@ -55,7 +50,7 @@ test('管理员查看并强制下线目标 Session', async ({ page, browser }) =
 test('只读账号可查看但无强制下线按钮，后端 DELETE 返回 403', async ({ page, browser, request }) => {
   await createTargetSession(browser)
   await login(page, VIEWER)
-  await page.getByRole('link', { name: 'Session 管理' }).click()
+  await page.getByRole('navigation', { name: '主菜单' }).getByRole('link', { name: 'Session 管理' }).click()
   await page.getByPlaceholder('用户名 / 昵称 / Session ID').fill('e2e_session_target')
   await page.getByRole('button', { name: '查询' }).click()
   await expect(page.locator('table.session-table tbody')).toContainText('e2e_session_target')

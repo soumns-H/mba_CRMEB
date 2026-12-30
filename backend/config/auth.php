@@ -6,8 +6,8 @@
 
 return [
     // 会话期限（秒）
-    'refresh_ttl'   => (int) env('AUTH_REFRESH_TTL', 28800),
-    'idle_ttl'      => (int) env('AUTH_IDLE_TTL', 1800),
+    'refresh_ttl'   => (int) env('AUTH_REFRESH_TTL', 3600),
+    'idle_ttl'      => (int) env('AUTH_IDLE_TTL', 10800),
     'absolute_ttl'  => (int) env('AUTH_ABSOLUTE_TTL', 28800),
     'grace_seconds' => (int) env('AUTH_GRACE_SECONDS', 10),
     'max_sessions'  => (int) env('AUTH_MAX_SESSIONS', 5),

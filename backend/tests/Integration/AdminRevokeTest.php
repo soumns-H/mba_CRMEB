@@ -67,7 +67,43 @@ final class AdminRevokeTest extends BaseTestCase
         $this->assertSame((string) $actor, (string) $audit['actor_user_id']);
         $this->assertSame('success', $audit['result']);
         $this->assertSame(['reason' => 'admin_revoked'], json_decode((string) $audit['meta'], true));
-        $this->assertSame(0, $this->pending(), '提交后应删除 pending');
+        $this->assertSame(0, $this->pending(), '成功操作不留待恢复记录');
+        $this->assertSame('healthy', $this->state());
+        app(\app\auth\Service\Breaker::class)->assertHealthy();
+    }
+
+    public function testBuiltInAdminCannotBeForcedOfflineOrRevokedByRecovery(): void
+    {
+        $actor = $this->createUser('tu_actor_protected', 'Qa-Test-Pass-2026!');
+        $id = $this->pdo->query("SELECT id FROM sys_user WHERE username='admin'")->fetchColumn();
+        $target = $id === false ? $this->createUser('admin', 'Qa-Test-Pass-2026!') : (int) $id;
+        $sid = $this->createSession($target, str_repeat('a', 43));
+        try {
+            try {
+                $this->svc()->adminRevoke($actor, $target, $sid, 'it-protected', '127.0.0.1', 'phpunit');
+                $this->fail('内置管理员不可被强制下线');
+            } catch (ApiException $e) {
+                $this->assertSame(422, $e->getHttpStatus());
+            }
+            $this->assertSame('active', $this->sessionRow($sid)['status']);
+            $this->assertSame(0, $this->pending());
+            $this->assertSame('healthy', $this->state());
+
+            $opId = $this->svc()->operationId($target, $sid, $actor, 'it-protected');
+            $this->pdo->prepare('INSERT INTO auth_pending_op (operation_id,intent_type,request_id,session_id,user_id,actor_user_id,end_reason,event_type,created_at,attempts) VALUES (?,?,?,?,?,?,?,?,?,0)')
+                ->execute([$opId, 'admin_revoke', 'it-protected', $sid, $target, $actor, 'admin_revoked', 'session_revoked', gmdate('Y-m-d H:i:s')]);
+            $this->tripOld();
+            $this->assertSame(0, $this->recover());
+            $this->assertSame('active', $this->sessionRow($sid)['status']);
+            $this->assertNull($this->auditOf($sid));
+            $this->assertSame(0, $this->pending());
+            $this->assertSame('healthy', $this->state());
+        } finally {
+            $this->pdo->prepare('DELETE FROM auth_session WHERE id=?')->execute([$sid]);
+            if ($id === false) {
+                $this->pdo->exec("DELETE FROM sys_user WHERE id=$target");
+            }
+        }
     }
 
     public function testAlreadyTerminatedKeepsOriginalReason(): void

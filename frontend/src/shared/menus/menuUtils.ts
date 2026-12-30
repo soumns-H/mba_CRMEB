@@ -1,5 +1,4 @@
 import type {
-  MenuComponentOption,
   MenuItem,
   MenuOptions,
   MenuWritePayload,
@@ -136,20 +135,8 @@ export function findMenu(nodes: MenuItem[], id: string): MenuItem | null {
 
 /** 父节点候选：仅目录，深度 ≤2；编辑时排除自身及后代。 */
 export function parentCandidates(nodes: MenuItem[], excludeId?: string): DirectoryOption[] {
-  const excluded = excludeId === undefined ? new Set<string>() : subtreeIds(findMenu(nodes, excludeId) ?? {
-    id: excludeId,
-    parent_id: '0',
-    type: 'directory',
-    name: '',
-    path: '',
-    component: '',
-    icon: '',
-    sort: 0,
-    permission_code: null,
-    status: 1,
-    visible: true,
-    children: [],
-  })
+  const edited = excludeId === undefined ? null : findMenu(nodes, excludeId)
+  const excluded = edited ? subtreeIds(edited) : new Set<string>()
   return directoryOptions(nodes)
     .filter((option) => option.depth <= 2 && !excluded.has(option.id))
 }
@@ -200,6 +187,9 @@ export function validateMenuForm(
   if (path.length > 128 || !PATH_PATTERN.test(path)) {
     return '路径必须为 / 开头的小写路径'
   }
+  if (tree.some((node) => pathInUse(node, path, editingId))) {
+    return '菜单路径已存在'
+  }
   if (values.type === 'menu') {
     const component = options.components.find((item) => item.component === values.component)
     if (component === undefined || component.path !== path) {
@@ -219,7 +209,7 @@ export function validateMenuForm(
   return null
 }
 
-export function toWritePayload(values: MenuFormValues, editing = false): MenuWritePayload {
+export function toWritePayload(values: MenuFormValues): MenuWritePayload {
   return {
     type: values.type,
     name: values.name.trim(),
@@ -231,14 +221,10 @@ export function toWritePayload(values: MenuFormValues, editing = false): MenuWri
     permission_code: values.permissionCode === '' ? null : values.permissionCode,
     visible: values.visible,
     status: values.status,
-    ...(editing ? {} : {}),
   }
 }
 
-export function validateComponentPath(
-  component: string,
-  components: MenuComponentOption[],
-): string | null {
-  const found = components.find((item) => item.component === component)
-  return found === undefined ? null : found.path
+export function pathInUse(node: MenuItem, path: string, exceptId?: string): boolean {
+  return (node.path === path && node.id !== exceptId)
+    || node.children.some((child) => pathInUse(child, path, exceptId))
 }

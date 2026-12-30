@@ -1,0 +1,23 @@
+.coupon-title { display: flex; align-items: center; gap: 12px; }
+.coupon-title svg { color: var(--primary); flex-shrink: 0; }
+.coupon-title strong { display: block; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coupon-table small, .coupon-dialog small { display: block; color: var(--text-muted); font-size: 12px; }
+.coupon-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+.coupon-fields input { min-width: 0; }
+.coupon-dialog textarea { resize: vertical; }
+.coupon-dialog .hint { color: var(--text-muted); font-size: 13px; }
+.coupon-summary { display: grid; gap: 5px; margin-bottom: 16px; padding: 14px 16px; border-radius: 10px; background: var(--primary-soft); color: var(--text-secondary); font-size: 13px; overflow-wrap: anywhere; }
+.coupon-summary strong, .coupon-pay { color: var(--primary); font-size: 16px; }
+.coupon-dialog h3 { font-size: 14px; }
+.coupon-recipients, .coupon-records { max-height: 36dvh; overflow: auto; min-height: 90px; }
+.coupon-recipients label, .coupon-records > div { display: flex; align-items: center; padding: 10px; border-bottom: 1px solid var(--border); gap: 8px; }
+.coupon-recipients label { cursor: pointer; }
+.coupon-recipients label:hover { background: var(--surface-subtle); }
+.coupon-recipients span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.coupon-recipients input { accent-color: var(--primary); width: 16px; height: 16px; }
+.coupon-records > div { flex-wrap: wrap; justify-content: space-between; }
+.coupon-records small { width: 100%; }
+@media (max-width: 540px) {
+  .coupon-fields { grid-template-columns: minmax(0, 1fr); }
+  .coupon-title strong { max-width: 64vw; }
+}

@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
+require_once __DIR__ . '/Support/TestDatabase.php';
 
 $app = new think\App($root);
 $app->initialize();
@@ -86,17 +87,8 @@ abstract class BaseTestCase extends PHPUnit\Framework\TestCase
 
     private function readEnv(): array
     {
-        $file = dirname(__DIR__) . '/.env';
-        $env = [];
-        foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
-            $line = trim($line);
-            if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
-                continue;
-            }
-            [$k, $v] = explode('=', $line, 2);
-            $env[trim($k)] = trim(trim($v), "\"'");
-        }
-        foreach (['DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASS', 'REDIS_HOST', 'REDIS_PORT'] as $k) {
+        $env = TestDatabase::environment();
+        foreach (['REDIS_HOST', 'REDIS_PORT'] as $k) {
             if (!array_key_exists($k, $env)) {
                 $this->fail("环境隔离失败：.env 缺少 {$k}，禁止使用默认连接");
             }
@@ -106,16 +98,7 @@ abstract class BaseTestCase extends PHPUnit\Framework\TestCase
 
     private function assertDatabaseIsolation(): void
     {
-        $this->pdo = new PDO(
-            sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $this->env['DB_HOST'], $this->env['DB_PORT'], self::TEST_DB),
-            $this->env['DB_USER'],
-            $this->env['DB_PASS'],
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-        );
-
-        if ($this->pdo->query('SELECT DATABASE()')->fetchColumn() !== self::TEST_DB) {
-            $this->fail('环境隔离失败：PDO 未连接到 ' . self::TEST_DB);
-        }
+        $this->pdo = TestDatabase::connect();
 
         // ThinkPHP 实际连接（应用初始化后建立），不是读配置
         $rows = think\facade\Db::query('SELECT DATABASE() AS db');

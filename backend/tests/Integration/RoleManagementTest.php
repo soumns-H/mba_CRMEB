@@ -159,6 +159,121 @@ final class RoleManagementTest extends BaseTestCase
         }
     }
 
+    private function accessFixture(): array
+    {
+        $role = $this->createRole();
+        $this->pdo->exec("INSERT INTO sys_permission (code,name,module,is_deprecated) VALUES ('sys.user.read','查看用户','sys',0),('sys.role.read','已废弃','sys',1)");
+        $this->pdo->exec("INSERT INTO sys_menu (parent_id,type,name,path,component,sort,status,visible) VALUES (0,'directory','系统','/system','',1,1,1)");
+        return [$role, ['permission_codes' => ['sys.user.read'], 'menu_ids' => [(string) $this->pdo->lastInsertId()]]];
+    }
+
+    public function testDeleteRemovesAllBindings(): void
+    {
+        [$role, $input] = $this->accessFixture();
+        $actor = $this->actor();
+        $id = $role['id'];
+        $this->svc()->updateAccess($actor, 'role-access', '127.0.0.1', 'phpunit', $id, $input);
+        $this->pdo->exec("INSERT INTO sys_user_role(user_id,role_id) VALUES ($actor,$id)");
+        $this->svc()->delete($actor, 'role-delete', '127.0.0.1', 'phpunit', $id);
+        foreach (['sys_user_role','sys_role_menu','sys_role_permission'] as $table) {
+            $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM $table WHERE role_id=$id")->fetchColumn());
+        }
+        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_role WHERE id=$id")->fetchColumn());
+        $this->assertSame(1, $this->auditTotal('role_deleted'));
+    }
+
+    public function testDeleteAuditFailureRestoresRoleAndBindings(): void
+    {
+        [$role, $input] = $this->accessFixture();
+        $actor = $this->actor();
+        $id = $role['id'];
+        $before = $this->svc()->updateAccess($actor, 'access', '127.0.0.1', 'phpunit', $id, $input);
+        $this->pdo->exec("INSERT INTO sys_user_role(user_id,role_id) VALUES ($actor,$id)");
+        $this->pdo->exec("CREATE TRIGGER trg_role_delete BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'");
+        try {
+            $this->svc()->delete($actor, 'delete', '127.0.0.1', 'phpunit', $id);
+            $this->fail('审计失败时不允许删除');
+        } catch (ApiException $e) {
+            $this->assertSame(503, $e->getHttpStatus());
+        } finally {
+            $this->pdo->exec('DROP TRIGGER IF EXISTS trg_role_delete');
+        }
+        $this->assertSame($before, $this->svc()->detail($id));
+        $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM sys_user_role WHERE role_id=$id")->fetchColumn());
+    }
+
+    public function testBuiltInsCannotBeDeleted(): void
+    {
+        $this->pdo->exec("INSERT INTO sys_role (code,name) VALUES ('ops','运维')");
+        foreach ($this->pdo->query('SELECT id FROM sys_role')->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            try {
+                $this->svc()->delete($this->actor(), 'role-delete', '127.0.0.1', 'phpunit', (string) $id);
+                $this->fail('内置角色不得被删除');
+            } catch (ApiException $e) {
+                $this->assertStringContainsString('不可删除', $e->getMessage());
+            }
+        }
+    }
+
+    public function testAccessReplacesBothSetsAndAuditsOnlyChanges(): void
+    {
+        [$role, $input] = $this->accessFixture();
+        $actor = $this->actor();
+        $save = fn (array $body) => $this->svc()->updateAccess($actor, 'role-access', '127.0.0.1', 'phpunit', $role['id'], $body);
+        $this->assertSame(array_replace($role, $input), $save($input));
+        $this->assertSame($this->svc()->detail($role['id']), $save($input));
+        $this->assertSame(1, $this->auditTotal('role_permission_changed'));
+        $this->assertSame(1, $this->auditTotal('role_menu_changed'));
+
+        $save(['permission_codes' => [], 'menu_ids' => $input['menu_ids']]);
+        $this->assertSame(2, $this->auditTotal('role_permission_changed'));
+        $this->assertSame(1, $this->auditTotal('role_menu_changed'));
+        $this->assertSame($role, $save(['permission_codes' => [], 'menu_ids' => []]));
+        $this->assertSame($role, $this->svc()->detail($role['id']));
+    }
+
+    public function testInvalidAccessAndSuperRoleLeaveBothSetsUntouched(): void
+    {
+        [$role, $input] = $this->accessFixture();
+        $actor = $this->actor();
+        $super = (string) $this->pdo->query("SELECT id FROM sys_role WHERE is_super=1")->fetchColumn();
+        foreach ([
+            [$super, $input, 409],
+            [$role['id'], array_replace($input, ['menu_ids' => [(string) PHP_INT_MAX]]), 422],
+            [$role['id'], array_replace($input, ['permission_codes' => ['sys.role.read']]), 422],
+            [$role['id'], array_replace($input, ['permission_codes' => ['sys.unknown.read']]), 422],
+        ] as [$id, $body, $status]) {
+            try {
+                $this->svc()->updateAccess($actor, 'role-bad', '127.0.0.1', 'phpunit', $id, $body);
+                $this->fail('无效绑定必须拒绝');
+            } catch (ApiException $e) {
+                $this->assertSame($status, $e->getHttpStatus());
+            }
+        }
+        $this->assertSame($role, $this->svc()->detail($role['id']));
+        $this->assertSame(0, $this->auditTotal('role_permission_changed'));
+        $this->assertSame(0, $this->auditTotal('role_menu_changed'));
+    }
+
+    public function testSecondAuditFailureRollsBackBothSetsAndFirstAudit(): void
+    {
+        [$role, $input] = $this->accessFixture();
+        $actor = $this->actor();
+        $this->pdo->exec("CREATE TRIGGER trg_access_audit BEFORE INSERT ON auth_audit_log FOR EACH ROW
+            BEGIN IF NEW.event_type = 'role_menu_changed' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'; END IF; END");
+        try {
+            $this->svc()->updateAccess($actor, 'role-fail', '127.0.0.1', 'phpunit', $role['id'], $input);
+            $this->fail('第二条绑定审计失败必须整体回滚');
+        } catch (ApiException $e) {
+            $this->assertSame(503, $e->getHttpStatus());
+        } finally {
+            $this->pdo->exec('DROP TRIGGER IF EXISTS trg_access_audit');
+        }
+        $this->assertSame($role, $this->svc()->detail($role['id']));
+        $this->assertSame(0, $this->auditTotal('role_permission_changed'));
+        $this->assertSame(0, $this->auditTotal('role_menu_changed'));
+    }
+
     public function testAuditFailureRollsBackCreate(): void
     {
         $this->pdo->exec("CREATE TRIGGER trg_role_audit BEFORE INSERT ON auth_audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'");

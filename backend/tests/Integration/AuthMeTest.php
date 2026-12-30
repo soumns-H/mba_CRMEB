@@ -91,6 +91,29 @@ final class AuthMeTest extends BaseTestCase
         $this->assertSame([], $me['menus']);
     }
 
+    public function testMenuAndPermissionsShareActiveRolesOnlyWithinOneRequest(): void
+    {
+        $user = $this->user('shared');
+        $reader = $this->role('me_reader');
+        $navigation = $this->role('me_nav');
+        $this->bindUserRole($user, $reader);
+        $this->bindUserRole($user, $navigation);
+        $this->bindRolePerm($reader, $this->perm('me.shared'));
+        $menu = $this->menu(['permission_code' => 'me.shared']);
+        $this->bindRoleMenu($navigation, $menu);
+
+        $service = app(MeService::class);
+        $first = $service->me($user);
+        $this->assertSame(['me.shared'], $first['permissions']);
+        $this->assertSame([(string) $menu], array_column($first['menus'], 'id'));
+        $this->assertSame($this->menus($user), $first['menus']);
+
+        $this->pdo->exec("UPDATE sys_role SET status=0 WHERE id={$reader}");
+        $next = $service->me($user);
+        $this->assertSame([], $next['permissions']);
+        $this->assertSame([], $next['menus']);
+    }
+
     public function testPermissionsUnionAndDisabledRoleExcluded(): void
     {
         $u = $this->user('perm');

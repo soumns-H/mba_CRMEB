@@ -87,6 +87,11 @@ final class RefreshService
                 throw new ApiException(Errors::SESSION_REVOKED, '会话已超时', 401);
             }
 
+            // 旧 Cookie 也必须遵守续期时限。拒绝续期不提前终止 Session。
+            if ($idle >= (int) config('auth.refresh_ttl')) {
+                throw new ApiException(Errors::TOKEN_EXPIRED, '刷新令牌已过期，请重新登录', 401);
+            }
+
             // T04 §14 AE：prev 存在但 rotated_at 为 NULL → 503，不判重放
             if ($s['prev_token_hash'] !== null && $s['rotated_at'] === null) {
                 throw new ApiException(ErrorCode::COMMON_DEPENDENCY_UNAVAILABLE, '认证数据异常', 503);

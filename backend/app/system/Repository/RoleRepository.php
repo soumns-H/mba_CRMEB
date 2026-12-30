@@ -48,6 +48,14 @@ final class RoleRepository
         return $row ?: null;
     }
 
+    public function delete(int $id): void
+    {
+        Db::name('sys_user_role')->where('role_id', $id)->delete();
+        $this->replacePermissions($id, []);
+        $this->replaceMenus($id, []);
+        Db::name('sys_role')->where('id', $id)->delete();
+    }
+
     public function insert(array $row): int
     {
         return (int) Db::name('sys_role')->insertGetId($row);
@@ -75,12 +83,12 @@ final class RoleRepository
     }
 
     /** @return array<int,array<string,mixed>> */
-    public function permissionsByCodes(array $codes): array
+    public function lockPermissionsByCodes(array $codes): array
     {
         if ($codes === []) {
             return [];
         }
-        return Db::name('sys_permission')->whereIn('code', $codes)->select()->toArray();
+        return Db::name('sys_permission')->whereIn('code', $codes)->order('id', 'asc')->lock(true)->select()->toArray();
     }
 
     public function existingMenuCount(array $menuIds): int
@@ -138,7 +146,7 @@ final class RoleRepository
     /** @return array<int,array<string,mixed>> 完整菜单目录（绑定选项，不按角色过滤） */
     public function menuCatalog(): array
     {
-        return Db::name('sys_menu')
+        return Db::name('sys_menu')->whereNotIn('path', config('menu_components.retired_paths'))
             ->order('sort', 'asc')
             ->order('id', 'asc')
             ->select()
